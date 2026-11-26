@@ -46,7 +46,11 @@ struct LiveQueuePage: View {
         .sheet(item: $swapping) { LiveSwapSheet(target: $0) }
         .sheet(isPresented: $adding) { LiveAddExerciseSheet(next: false) }
         .alert(endTitle, isPresented: $confirmEnd) {
-            Button("End workout", role: .destructive) { live.update { s, now in s.end(at: now) } }
+            if session.doneSets == 0 {
+                Button("Discard workout", role: .destructive) { live.close() }
+            } else {
+                Button("End workout", role: .destructive) { live.update { s, now in s.end(at: now) } }
+            }
             Button("Cancel", role: .cancel) {}
         }
     }
@@ -167,6 +171,7 @@ struct LiveQueuePage: View {
     }
 
     private var endTitle: String {
+        if session.doneSets == 0 { return "Discard the workout without a logged set?" }
         let left = session.totalSets - session.doneSets
         return left > 0 ? "End the workout with \(left) set\(left == 1 ? "" : "s") left?" : "End the workout?"
     }

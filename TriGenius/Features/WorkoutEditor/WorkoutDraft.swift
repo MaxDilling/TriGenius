@@ -404,15 +404,16 @@ struct WorkoutDraft {
     }
 
     /// Serialize to the compact `workout_data` dict. The editor is a full-state
-    /// form, so `steps` is always sent — an emptied list deliberately hands the
-    /// normalizer an empty array, which re-synthesizes the structure from the
-    /// duration/distance goal (same as the coach path).
+    /// form, so `steps` and `description` are always sent: an update merges over
+    /// the stored plan, where an omitted key keeps its old value. An emptied step
+    /// list deliberately hands the normalizer an empty array, which re-synthesizes
+    /// the structure from the duration/distance goal (same as the coach path).
     func workoutData() -> [String: Any] {
         var d: [String: Any] = ["name": name, "sport": sport.rawValue]
         if let durationMinutes, durationMinutes > 0 { d["duration_minutes"] = durationMinutes }
         if let distanceMeters, distanceMeters > 0 { d["distance_meters"] = distanceMeters }
         if sport == .swimming, let poolLength, poolLength > 0 { d["pool_length"] = poolLength }
-        if !notes.isEmpty { d["description"] = notes }
+        d["description"] = notes
         d["steps"] = steps.map { $0.dict(swim: sport == .swimming) }
         return d
     }
