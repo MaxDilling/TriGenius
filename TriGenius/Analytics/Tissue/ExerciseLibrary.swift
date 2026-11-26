@@ -3,12 +3,12 @@ import Foundation
 // MARK: - Exercise library
 //
 // ~70 curated exercises, strength moves and one general stretch, each with
-// the tissue groups it works — from Garmin's catalog (`GarminMuscles`), or its
-// own list for the few Garmin lacks — and whether it loads a tendon. Bundled as
-// JSON rather than Assets/Knowledge/ prose: this is picker data the workout
-// editor reads directly, not something the model reasons over. A step's
-// exercise is free to reference none of these (a custom/typed name); an
-// unmapped exercise contributes nothing to the tissue forecast.
+// the muscles it works — from Garmin's catalog (`GarminMuscles`), or its own
+// list by Garmin's names for the few Garmin lacks — and whether it loads a
+// tendon. Bundled as JSON rather than Assets/Knowledge/ prose: this is picker
+// data the workout editor reads directly, not something the model reasons
+// over. A step's exercise is free to reference none of these (a custom/typed
+// name); an unmapped exercise contributes nothing to the tissue forecast.
 
 nonisolated struct Exercise: Codable, Identifiable, Hashable, Sendable {
     nonisolated enum Category: String, Codable, CaseIterable, Hashable, Sendable {
@@ -40,8 +40,11 @@ nonisolated struct Exercise: Codable, Identifiable, Hashable, Sendable {
     /// True for holds (plank, wall sit, carries) — the editor asks for a
     /// duration per set instead of a rep count.
     var isTimeBased: Bool
-    /// From Garmin's catalog (`GarminMuscles`) whenever the exercise has an entry
-    /// there; only the few it lacks carry their own groups in the JSON.
+    /// By Garmin's names, from its catalog (`GarminMuscles`) whenever the exercise has
+    /// an entry there; only the few it lacks name their own in the JSON.
+    var primaryMuscles: [GarminMuscle]
+    var secondaryMuscles: [GarminMuscle]
+    /// What the muscles fold onto.
     var primaryGroups: [TissueGroup]
     var secondaryGroups: [TissueGroup]
     var loadsTendon: Bool
@@ -55,8 +58,8 @@ nonisolated struct Exercise: Codable, Identifiable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, name, category, equipment
         case isTimeBased = "is_time_based"
-        case primaryGroups = "primary_groups"
-        case secondaryGroups = "secondary_groups"
+        case primaryMuscles = "primary_muscles"
+        case secondaryMuscles = "secondary_muscles"
         case loadsTendon = "loads_tendon"
         case garminCategory = "garmin_category"
         case garminName = "garmin_name"
@@ -72,14 +75,14 @@ nonisolated struct Exercise: Codable, Identifiable, Hashable, Sendable {
         loadsTendon = try c.decode(Bool.self, forKey: .loadsTendon)
         garminCategory = try c.decodeIfPresent(String.self, forKey: .garminCategory)
         garminName = try c.decodeIfPresent(String.self, forKey: .garminName)
-        if let garminCategory, let garminName,
-           let groups = GarminMuscles.groups(category: garminCategory, name: garminName) {
-            primaryGroups = groups.primary
-            secondaryGroups = groups.secondary
+        if let garminCategory, let garminName, let muscles = GarminMuscles.muscles(category: garminCategory, name: garminName) {
+            primaryMuscles = muscles.primary
+            secondaryMuscles = muscles.secondary
         } else {
-            primaryGroups = try c.decodeIfPresent([TissueGroup].self, forKey: .primaryGroups) ?? []
-            secondaryGroups = try c.decodeIfPresent([TissueGroup].self, forKey: .secondaryGroups) ?? []
+            primaryMuscles = try c.decodeIfPresent([GarminMuscle].self, forKey: .primaryMuscles) ?? []
+            secondaryMuscles = try c.decodeIfPresent([GarminMuscle].self, forKey: .secondaryMuscles) ?? []
         }
+        (primaryGroups, secondaryGroups) = GarminMuscles.groups(primary: primaryMuscles, secondary: secondaryMuscles)
     }
 }
 

@@ -13,7 +13,7 @@ import Foundation
 // obliques) counts as Low back — the group that replaces "Core / low back" — and the
 // chest as Shoulders, the joint a press loads. Garmin names no shin muscle.
 
-nonisolated enum GarminMuscle: String, CaseIterable, Sendable {
+nonisolated enum GarminMuscle: String, CaseIterable, Codable, Sendable {
     case calves = "CALVES", hamstrings = "HAMSTRINGS", quads = "QUADS", glutes = "GLUTES",
          abductors = "ABDUCTORS", hips = "HIPS", adductors = "ADDUCTORS", lowerBack = "LOWER_BACK",
          abs = "ABS", obliques = "OBLIQUES", lats = "LATS", traps = "TRAPS", shoulders = "SHOULDERS",
@@ -45,9 +45,13 @@ nonisolated enum GarminMuscles {
     }
 
     static func groups(category: String, name: String) -> (primary: [TissueGroup], secondary: [TissueGroup])? {
-        guard let muscles = muscles(category: category, name: name) else { return nil }
-        let primary = unique(muscles.primary.map(\.group))
-        return (primary, unique(muscles.secondary.map(\.group)).filter { !primary.contains($0) })
+        muscles(category: category, name: name).map { groups(primary: $0.primary, secondary: $0.secondary) }
+    }
+
+    /// The groups `primary` and `secondary` fold onto; a group already primary is not secondary too.
+    static func groups(primary: [GarminMuscle], secondary: [GarminMuscle]) -> (primary: [TissueGroup], secondary: [TissueGroup]) {
+        let primaryGroups = unique(primary.map(\.group))
+        return (primaryGroups, unique(secondary.map(\.group)).filter { !primaryGroups.contains($0) })
     }
 
     private static func unique(_ groups: [TissueGroup]) -> [TissueGroup] {
@@ -64,22 +68,14 @@ nonisolated enum GarminMuscles {
 }
 
 /// The muscles an exercise's animation colours, by Garmin's names — finer than the
-/// tissue groups, so a press shows the chest and a raise the shoulders. An exercise
-/// Garmin's catalog lacks gets every muscle folding onto its own groups.
+/// tissue groups, so a press shows the chest and a raise the shoulders.
 nonisolated struct ExerciseMuscles: Sendable {
     var primary: Set<GarminMuscle>
     var secondary: Set<GarminMuscle>
 
     init(_ exercise: Exercise) {
-        if let category = exercise.garminCategory, let name = exercise.garminName,
-           let muscles = GarminMuscles.muscles(category: category, name: name) {
-            primary = Set(muscles.primary)
-            secondary = Set(muscles.secondary)
-        } else {
-            let folding = { (groups: [TissueGroup]) in Set(GarminMuscle.allCases.filter { groups.contains($0.group) }) }
-            primary = folding(exercise.primaryGroups)
-            secondary = folding(exercise.secondaryGroups)
-        }
+        primary = Set(exercise.primaryMuscles)
+        secondary = Set(exercise.secondaryMuscles)
     }
 
     /// The strongest role among `muscles`: 2 primary, 1 secondary, 0 neither.

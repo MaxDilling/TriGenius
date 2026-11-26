@@ -1,9 +1,13 @@
-# Release scripts
+# Scripts
 
 Two manual scripts, run from your own Mac (the one with Xcode-beta) — there is no CI:
 
 - **`release.sh`** — macOS: Developer ID build → notarize → `.dmg` → GitHub Release.
 - **`testflight.sh`** — iOS: Apple Distribution build → upload to App Store Connect / TestFlight.
+
+One development helper:
+
+- **`pose-sheet.sh`** — renders exercise animations into one PNG to review by eye, a row per exercise at evenly spaced points in the rep: `Scripts/pose-sheet.sh hack_squat leg_press` (`-f 6` stills, `-o out.png`, `--light`, `--all`). Runs the gated `renderPoseSheet` in `TriGeniusTests/Tools/PoseSheet.swift` on macOS; takes about a minute with a build.
 
 # macOS release (`release.sh`)
 

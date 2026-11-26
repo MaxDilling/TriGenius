@@ -47,16 +47,38 @@ nonisolated struct ExercisePose: Decodable, Sendable {
         case hands
     }
 
-    nonisolated struct Bench: Decodable, Sendable {
-        /// Pad start and end along x.
-        var x: SIMD2<Double>
-        var top: Double
+    /// A padded block of a bench or machine: a seat, a back pad, a foot plate.
+    nonisolated struct Pad: Decodable, Sendable {
+        nonisolated enum Anchor: String, Decodable, Sendable {
+            /// Rides with the trunk: (front, along) from the pelvis.
+            case torso
+            /// Rides with the feet: (forward, up) from the ankle, turned with the foot.
+            case feet
+        }
+
+        /// What the pad moves with; fixed at world (x, y) when nil.
+        var on: Anchor?
+        /// The face the body touches, in `on`'s axes; the block lies to the right of from → to.
+        var from, to: SIMD2<Double>
+        var depth: Double
+        /// Half its extent across the body.
+        var width: Double
+        /// Its centre across the body: a pad off the middle comes as a pair, one either side.
+        var z: Double?
+    }
+
+    /// A straight metal tube of a bench or machine frame.
+    nonisolated struct Tube: Decodable, Sendable {
+        var from, to: SIMD3<Double>
     }
 
     nonisolated struct Props: Decodable, Sendable {
         var barbell: Barbell?
         var dumbbells: Bool?
-        var bench: Bench?
+        var pads: [Pad]?
+        var frame: [Tube]?
+        /// The pulley [x, y] a cable runs from to a handle between the hands.
+        var cable: SIMD2<Double>?
     }
 
     nonisolated struct Hints: Decodable, Sendable {
@@ -170,6 +192,8 @@ nonisolated struct ExercisePose: Decodable, Sendable {
         static let hipHalfWidth = 0.1
         static let barHalfLength = 1.0
         static let dumbbellPlateZ = 0.09
+        static let tube = 0.045
+        static let pulley = 0.045
     }
 
     nonisolated struct Skeleton: Sendable {
@@ -182,10 +206,22 @@ nonisolated struct ExercisePose: Decodable, Sendable {
             var footAngle: Double
         }
 
+        /// A pad where it stands at this point in the rep: its face from `a` to `b`, `depth`
+        /// from the face to the back of the block, across the body from `z.x` to `z.y`.
+        nonisolated struct Block: Sendable {
+            var a, b, depth, z: SIMD2<Double>
+
+            var center: SIMD3<Double> {
+                let c = (a + b + depth) / 2
+                return [c.x, c.y, (z.x + z.y) / 2]
+            }
+        }
+
         var pelvis, shoulders, head: SIMD3<Double>
         /// Pelvis → shoulders, unit length.
         var up: SIMD3<Double>
         var bar: SIMD3<Double>?
+        var pads: [Block]
         var near, far: Side
     }
 
@@ -214,8 +250,21 @@ nonisolated struct ExercisePose: Decodable, Sendable {
         case .hands: [(sides[0].hand.x + sides[1].hand.x) / 2, (sides[0].hand.y + sides[1].hand.y) / 2, 0]
         case nil: nil
         }
+        let flat = { (v: SIMD3<Double>) in SIMD2(v.x, v.y) }
+        let pads = (props.pads ?? []).flatMap { pad -> [Skeleton.Block] in
+            let (origin, x, y) = switch pad.on {
+            case nil: (SIMD2<Double>.zero, SIMD2<Double>(1, 0), SIMD2<Double>(0, 1))
+            case .torso: (flat(pelvis), flat(front), flat(up))
+            case .feet: (SIMD2(k.foot.x, k.foot.y), flat(Self.direction(k.foot.z)), flat(Self.direction(k.foot.z + 90)))
+            }
+            let a = origin + x * pad.from.x + y * pad.from.y, b = origin + x * pad.to.x + y * pad.to.y
+            let along = simd_normalize(b - a), z = pad.z ?? 0
+            return (z == 0 ? [0] : [z, -z]).map {
+                .init(a: a, b: b, depth: SIMD2(along.y, -along.x) * pad.depth, z: [$0 - pad.width, $0 + pad.width])
+            }
+        }
         return Skeleton(pelvis: pelvis, shoulders: shoulders, head: shoulders + Self.direction(k.head) * Body.neckToHead,
-                        up: up, bar: bar, near: sides[0], far: sides[1])
+                        up: up, bar: bar, pads: pads, near: sides[0], far: sides[1])
     }
 
     /// The middle joint of a two-segment limb reaching from `root` toward `target`, on
@@ -302,15 +351,17 @@ nonisolated struct ExercisePose: Decodable, Sendable {
                 if let bar = s.bar {
                     for z in [-Body.barHalfLength, Body.barHalfLength] { include([bar.x, bar.y, z], 0.05) }
                 }
-            }
-            if let bench = pose.props.bench {
-                for x in [bench.x.x, bench.x.y] {
-                    for z in [-0.2, 0.2] {
-                        include([x, bench.top, z], 0.02)
-                        ground(x, z)
+                for block in s.pads {
+                    for corner in [block.a, block.b, block.a + block.depth, block.b + block.depth] {
+                        for z in [block.z.x, block.z.y] { include([corner.x, corner.y, z], 0.02) }
                     }
                 }
             }
+            for end in (pose.props.frame ?? []).flatMap({ [$0.from, $0.to] }) {
+                include(end, Body.tube)
+                if end.y < 0.05 { ground(end.x, end.z) }
+            }
+            if let pulley = pose.props.cable { include([pulley.x, pulley.y, 0], Body.pulley) }
             self.floor = floor.insetBy(dx: -0.08, dy: -0.04)
             bounds = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0).union(self.floor)
         }

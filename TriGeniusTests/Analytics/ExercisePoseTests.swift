@@ -8,8 +8,8 @@ import Testing
 // (3.2, ±2.4) for a target 5 away; a Catmull-Rom curve through two keyframes passes
 // their mean halfway.
 
-private func pose(props: String = "{}", hand: String = "[0.1, 1.5]", torso: [Double] = [90]) throws -> ExercisePose {
-    let keyframes = torso.map { "{ \"pelvis\": [0, 0.5], \"torso\": \($0), \"head\": 90, \"hand\": \(hand), \"foot\": [0, 0.08, 0] }" }
+private func pose(props: String = "{}", hand: String = "[0.1, 1.5]", torso: [Double] = [90], footAngle: Double = 0) throws -> ExercisePose {
+    let keyframes = torso.map { "{ \"pelvis\": [0, 0.5], \"torso\": \($0), \"head\": 90, \"hand\": \(hand), \"foot\": [0, 0.08, \(footAngle)] }" }
     let json = """
     { "camera": "side", "props": \(props), "grip": 0.3, "stance": 0.1,
       "hints": { "elbow": [0, -1, 0], "knee": [1, 0, 0] }, "tempo": [2, 1, 2, 1],
@@ -20,8 +20,8 @@ private func pose(props: String = "{}", hand: String = "[0.1, 1.5]", torso: [Dou
 
 private func close(_ a: Double, _ b: Double, within tolerance: Double = 1e-9) -> Bool { abs(a - b) < tolerance }
 
-private func close(_ a: SIMD3<Double>, _ b: SIMD3<Double>, within tolerance: Double = 1e-9) -> Bool {
-    close(a.x, b.x, within: tolerance) && close(a.y, b.y, within: tolerance) && close(a.z, b.z, within: tolerance)
+private func close<V: SIMD>(_ a: V, _ b: V, within tolerance: Double = 1e-9) -> Bool where V.Scalar == Double {
+    a.indices.allSatisfy { close(a[$0], b[$0], within: tolerance) }
 }
 
 // MARK: Time
@@ -85,6 +85,32 @@ private func close(_ a: SIMD3<Double>, _ b: SIMD3<Double>, within tolerance: Dou
 
 @Test func aHandOnTheBarNeedsABarbellOnTheBack() {
     #expect(throws: DecodingError.self) { try pose(hand: "\"bar\"") }
+}
+
+// MARK: Pads
+
+/// Torso 0° from a pelvis at (0, 0.5): front points down (0, −1), along points +x. The
+/// face (−0.1, 0.5) → (−0.1, 0) lands at (0.5, 0.6) → (0, 0.6), running −x, so the
+/// block's 0.08 lies above it.
+@Test func aPadOnTheTorsoTurnsWithIt() throws {
+    let props = "{ \"pads\": [{ \"on\": \"torso\", \"from\": [-0.1, 0.5], \"to\": [-0.1, 0], \"depth\": 0.08, \"width\": 0.15 }] }"
+    let pad = try #require(try pose(props: props, torso: [0]).skeleton(at: 0).pads.first)
+    #expect(close(pad.a, [0.5, 0.6]) && close(pad.b, [0, 0.6]) && close(pad.depth, [0, 0.08]))
+}
+
+/// Foot angle 90° at an ankle (0, 0.08): forward points up, up points −x, so
+/// (0.1, −0.08) lands at (0.08, 0.18).
+@Test func aPadOnTheFeetTurnsWithTheFoot() throws {
+    let props = "{ \"pads\": [{ \"on\": \"feet\", \"from\": [0.1, -0.08], \"to\": [0.3, -0.08], \"depth\": 0.05, \"width\": 0.3 }] }"
+    let pad = try #require(try pose(props: props, footAngle: 90).skeleton(at: 0).pads.first)
+    #expect(close(pad.a, [0.08, 0.18]))
+}
+
+/// z 0.12 ± 0.05: one block each side.
+@Test func aPadOffTheMiddleComesAsAPair() throws {
+    let props = "{ \"pads\": [{ \"from\": [0, 1], \"to\": [0.2, 1], \"depth\": 0.08, \"width\": 0.05, \"z\": 0.12 }] }"
+    let pads = try pose(props: props).skeleton(at: 0).pads
+    #expect(pads.count == 2 && close(pads[0].z, [0.07, 0.17]) && close(pads[1].z, [-0.17, -0.07]))
 }
 
 // MARK: Bundled poses

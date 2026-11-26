@@ -85,10 +85,8 @@
     "category": "isolation",
     "equipment": "machine",
     "is_time_based": false,
-    "primary_groups": [
-      "quads"
-    ],
-    "secondary_groups": [],
+    "primary_muscles": ["QUADS"],
+    "secondary_muscles": [],
     "loads_tendon": true
   },
   {
@@ -197,10 +195,8 @@
     "category": "isolation",
     "equipment": "bodyweight",
     "is_time_based": false,
-    "primary_groups": [
-      "hamstrings"
-    ],
-    "secondary_groups": [],
+    "primary_muscles": ["HAMSTRINGS"],
+    "secondary_muscles": [],
     "loads_tendon": true
   },
   {
@@ -289,12 +285,8 @@
     "category": "isometric",
     "equipment": "bodyweight",
     "is_time_based": true,
-    "primary_groups": [
-      "adductors"
-    ],
-    "secondary_groups": [
-      "lowBack"
-    ],
+    "primary_muscles": ["ADDUCTORS"],
+    "secondary_muscles": ["OBLIQUES"],
     "loads_tendon": true
   },
   {
@@ -323,10 +315,8 @@
     "category": "isolation",
     "equipment": "cable",
     "is_time_based": false,
-    "primary_groups": [
-      "hipFlexors"
-    ],
-    "secondary_groups": [],
+    "primary_muscles": ["HIPS"],
+    "secondary_muscles": [],
     "loads_tendon": false
   },
   {
@@ -335,12 +325,8 @@
     "category": "isolation",
     "equipment": "machine",
     "is_time_based": false,
-    "primary_groups": [
-      "glutes"
-    ],
-    "secondary_groups": [
-      "adductors"
-    ],
+    "primary_muscles": ["ABDUCTORS", "GLUTES"],
+    "secondary_muscles": ["ADDUCTORS"],
     "loads_tendon": false
   },
   {
@@ -629,10 +615,18 @@
     "category": "core",
     "equipment": "machine",
     "is_time_based": false,
-    "primary_groups": [
-      "lowBack"
-    ],
-    "secondary_groups": [],
+    "primary_muscles": ["ABS"],
+    "secondary_muscles": ["OBLIQUES", "HIPS"],
+    "loads_tendon": false
+  },
+  {
+    "id": "rotary_torso",
+    "name": "Rotary torso",
+    "category": "core",
+    "equipment": "machine",
+    "is_time_based": false,
+    "primary_muscles": ["OBLIQUES"],
+    "secondary_muscles": ["ABS"],
     "loads_tendon": false
   },
   {
@@ -641,11 +635,8 @@
     "category": "isometric",
     "equipment": "bodyweight",
     "is_time_based": true,
-    "primary_groups": [
-      "lowBack",
-      "hipFlexors"
-    ],
-    "secondary_groups": [],
+    "primary_muscles": ["ABS", "HIPS"],
+    "secondary_muscles": [],
     "loads_tendon": false
   },
   {

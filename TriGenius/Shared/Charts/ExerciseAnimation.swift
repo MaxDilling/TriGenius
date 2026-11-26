@@ -5,8 +5,8 @@ import SwiftUI
 //
 // One exercise's rep, looped at its tempo. `ExercisePose` places the skeleton; this
 // only draws it, Garmin style: a grey androgynous figure in shirt and shorts, far-side
-// limbs a shade darker, props as plain shapes, and the worked muscles in the Tissue Load
-// reds (primary heavy, secondary moderate).
+// limbs a shade darker, props and machines as plain shapes, and the worked muscles in the
+// Tissue Load reds (primary heavy, secondary moderate).
 //
 // The body is one silhouette, not jointed parts: everything in a depth layer shares one
 // outline (`outline`), and clothing is painted over the finished body. Muscles are
@@ -16,16 +16,27 @@ import SwiftUI
 struct ExerciseAnimation: View {
     let pose: ExercisePose
     let muscles: ExerciseMuscles
+    /// One still point in the rep (0 first keyframe, 1 last) instead of the loop.
+    var still: Double?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { context in
-            let progress = reduceMotion ? 1 : pose.progress(at: context.date.timeIntervalSinceReferenceDate)
-            Canvas { gc, size in
-                FigurePainter.draw(pose: pose, skeleton: pose.skeleton(at: progress), muscles: muscles, in: gc, size: size)
+        Group {
+            if let still {
+                frame(at: still)
+            } else {
+                TimelineView(.animation(paused: reduceMotion)) { context in
+                    frame(at: reduceMotion ? 1 : pose.progress(at: context.date.timeIntervalSinceReferenceDate))
+                }
             }
         }
         .accessibilityHidden(true)
+    }
+
+    private func frame(at progress: Double) -> some View {
+        Canvas { gc, size in
+            FigurePainter.draw(pose: pose, skeleton: pose.skeleton(at: progress), muscles: muscles, in: gc, size: size)
+        }
     }
 }
 
@@ -41,6 +52,8 @@ private struct FigurePainter {
     typealias Point = SIMD2<Double>
     private typealias F = Theme.Palette.Figure
     private typealias Body = ExercisePose.Body
+    private typealias Block = ExercisePose.Skeleton.Block
+    private typealias Tube = ExercisePose.Tube
 
     let gc: GraphicsContext
     let pose: ExercisePose
@@ -53,6 +66,8 @@ private struct FigurePainter {
     private typealias Map = (Point) -> Point
     /// A muscle as an ellipse in its body part's axes.
     private typealias Belly = (muscles: [GarminMuscle], center: Point, radius: Point)
+    /// A block's face: its outward normal, a point on it, its outline on the canvas.
+    private typealias Face = (normal: SIMD3<Double>, at: SIMD3<Double>, path: Path)
 
     /// A straight body part: `front` across it, `up` along it.
     private struct Frame {
@@ -134,13 +149,26 @@ private struct FigurePainter {
         return s.hand.z < s.hip.z + (s.knee.z - s.hip.z) * t - 0.05
     }
 
-    /// The point on the spine and neck closest to `q`: what decides whether `q` is in
+    /// The point on `chains` of joints closest to `q`: what decides whether `q` is in
     /// front of the body (a bar overhead is judged against the head, not the waist).
-    private func nearestOnBody(_ q: SIMD3<Double>) -> SIMD3<Double> {
-        let line = [sk.pelvis, sk.shoulders, sk.head]
-        return zip(line, line.dropFirst()).map { a, b in
+    private func nearest(_ q: SIMD3<Double>, on chains: [[SIMD3<Double>]]) -> SIMD3<Double> {
+        chains.flatMap { zip($0, $0.dropFirst()) }.map { a, b in
             a + (b - a) * min(max(simd_dot(q - a, b - a) / simd_length_squared(b - a), 0), 1)
         }.min { simd_distance($0, q) < simd_distance($1, q) }!
+    }
+
+    private func clipped(to shape: Path) -> FigurePainter {
+        var inner = gc
+        inner.clip(to: shape)
+        return FigurePainter(gc: inner, pose: pose, sk: sk, muscles: muscles, ow: ow)
+    }
+
+    /// `joint` moved onto the spine's line. The side profile of the trunk is narrower than
+    /// a trunk seen three-quarter: from its true place, a shoulder whose arm lies behind the
+    /// trunk puts the arm's root out past it, and a hip folded far the thigh's past the buttock.
+    private func onSpine(_ joint: SIMD3<Double>) -> Point {
+        let a = p(sk.pelvis), axis = normalized(p(sk.shoulders) - a)
+        return a + axis * simd_dot(p(joint) - a, axis)
     }
 
     private func paint() {
@@ -150,39 +178,72 @@ private struct FigurePainter {
         let neck = Path { $0.move(to: cg(p(sk.shoulders + sk.up * 0.03))); $0.addLine(to: cg(p(sk.head))) }
             .strokedPath(StrokeStyle(lineWidth: 0.075, lineCap: .round))
         let head = circle(p(sk.head), Body.headRadius), core = [neck, head, trunk]
-        let nearLeg = leg(sk.near), farLeg = leg(sk.far), nearArm = arm(sk.near), farArm = arm(sk.far)
+        // A near hand across the midline lies on the chest, which faces away from this camera.
+        let armAcross = side && sk.near.hand.z < 0
+        let nearLeg = leg(sk.near), farLeg = leg(sk.far)
+        let nearArm = arm(sk.near, from: armAcross ? onSpine(sk.near.shoulder) : nil)
+        let farArm = arm(sk.far, from: side ? onSpine(sk.far.shoulder) : nil)
+        let tubes = pose.props.frame ?? []
         let figure = farLeg.paths + core + nearLeg.paths + nearArm.paths
         if side {
-            let barInFront = sk.bar.map { pose.camera.depth($0) > pose.camera.depth(nearestOnBody($0)) }
-            let armInsideKnee = handInsideThigh(sk.near)
+            let trunkLine = [[sk.pelvis, sk.shoulders, sk.head]]
+            let barInFront = sk.bar.map { depth($0) > depth(nearest($0, on: trunkLine)) }
+            // Pads carry the trunk and the legs; the hands hold handles, never a pad.
+            let legs = [sk.near, sk.far].map { [$0.hip, $0.knee, $0.ankle] }
+            let inFront = { (block: Block) in depth(block.center) > depth(nearest(block.center, on: trunkLine + legs)) }
+            // A seat nearer than the far knee hides the far shin, never the thigh resting on it.
+            let overFarShin = { (block: Block) in !inFront(block) && depth(block.center) > depth(sk.far.knee) }
+            let padsInFront = sk.pads.filter(inFront)
+            // A tube beyond the far foot goes behind the whole figure; one ahead of a pad that
+            // covers the body (the rails behind a sled's back pad) over everything.
+            let beyondFarFoot = { (tube: Tube) in max(tube.from.z, tube.to.z) < -pose.stance }
+            let overPads = { (tube: Tube) in !beyondFarFoot(tube) && padsInFront.contains { ahead(tube, of: $0) } }
+            let armInsideKnee = !armAcross && handInsideThigh(sk.near)
             if let bar = sk.bar, barInFront == false { drawBar(bar) }
+            drawFrame(tubes.filter(beyondFarFoot))
             dress(arm: farArm, sk.far, far: true, Self.heavy, on: nil)
-            if let bench = pose.props.bench { drawPad(bench) }
+            drawPads(sk.pads.filter { !inFront($0) && !overFarShin($0) })
             outline(figure, Self.heavy)
             outline(farLeg.paths)
             dress(leg: farLeg, sk.far, far: true)
-            if let bench = pose.props.bench { drawFrame(bench) }
+            let seats = sk.pads.filter(overFarShin)
+            if !seats.isEmpty {
+                drawPads(seats)
+                clipped(to: farLeg.upper).dress(leg: farLeg, sk.far, far: true)
+            }
+            drawFrame(tubes.filter { !beyondFarFoot($0) && !overPads($0) })
+            if armAcross { dress(arm: nearArm, sk.near, far: false, on: nil) }
             outline(core + nearLeg.paths)
             headAndNeck(neck, head)
             torso(body, trunk)
+            if let pulley = pose.props.cable {
+                drawCable(pulley)
+                solid([farArm.tip], shade(F.skin))
+            }
             if armInsideKnee {
                 dress(arm: nearArm, sk.near, far: false, on: trunk)
                 outline(nearLeg.paths)
             }
             dress(leg: nearLeg, sk.near, far: false)
+            // The thigh's root lies inside the buttock: the glutes go over it, whole.
+            tint(trunk, body, Self.trunkSide.filter { $0.muscles.contains(.glutes) })
+            drawPads(padsInFront)
+            drawFrame(tubes.filter(overPads))
             if let bar = sk.bar, barInFront == true {
                 drawBar(bar)
                 solid([farArm.tip], shade(F.skin))
             }
-            if !armInsideKnee { dress(arm: nearArm, sk.near, far: false, on: trunk) }
+            if !armInsideKnee && !armAcross { dress(arm: nearArm, sk.near, far: false, on: trunk) }
         } else {
-            if let bench = pose.props.bench { drawFrame(bench); drawPad(bench) }
+            drawFrame(tubes)
+            drawPads(sk.pads)
             outline(farArm.paths + figure, Self.heavy)
             outline(farLeg.paths + nearLeg.paths + core)
             dress(leg: farLeg, sk.far, far: false)
             dress(leg: nearLeg, sk.near, far: false)
             headAndNeck(neck, head)
             torso(body, trunk)
+            if let pulley = pose.props.cable { drawCable(pulley) }
             dress(arm: farArm, sk.far, far: false, on: trunk)
             dress(arm: nearArm, sk.near, far: false, on: trunk)
         }
@@ -203,6 +264,9 @@ private struct FigurePainter {
     // MARK: Primitives
 
     private func p(_ v: SIMD3<Double>) -> Point { pose.camera.project(v) }
+
+    /// How near the camera `v` lies: larger is nearer.
+    private func depth(_ v: SIMD3<Double>) -> Double { pose.camera.depth(v) }
 
     private func cg(_ v: Point) -> CGPoint { CGPoint(x: v.x, y: v.y) }
 
@@ -312,7 +376,7 @@ private struct FigurePainter {
     }
 
     private func leg(_ s: ExercisePose.Skeleton.Side) -> Limb {
-        limb(p(s.hip), p(s.knee), p(s.ankle), flip: side ? 1 : s.sign, Self.thigh, Self.shin, joint: 0.053) { _ in
+        limb(side ? onSpine(s.hip) : p(s.hip), p(s.knee), p(s.ankle), flip: side ? 1 : s.sign, Self.thigh, Self.shin, joint: 0.053) { _ in
             smooth((side ? Self.shoeSide : Self.shoeFront).map(foot(s)))
         }
     }
@@ -331,8 +395,8 @@ private struct FigurePainter {
     }
 
     /// A hand closes to a fist around whatever it holds; on the floor it lies flat.
-    private func arm(_ s: ExercisePose.Skeleton.Side) -> Limb {
-        let a = p(s.shoulder), b = p(s.elbow), c = p(s.hand)
+    private func arm(_ s: ExercisePose.Skeleton.Side, from root: Point? = nil) -> Limb {
+        let a = root ?? p(s.shoulder), b = p(s.elbow), c = p(s.hand)
         let bend = simd_dot(c - b, turnedLeft(normalized(b - a))) < 0 ? -1.0 : 1.0
         let flat = pose.props.barbell == nil && pose.props.dumbbells != true && s.hand.y < 0.1
         return limb(a, b, c, flip: bend, Self.upperArm, Self.forearm, joint: 0.04) { forearm in
@@ -374,7 +438,7 @@ private struct FigurePainter {
     /// The circle of `radius` around the bar's axis at `z`, as the camera sees it; with
     /// `front`, only the half facing the viewer.
     private func ring(_ bar: SIMD3<Double>, _ z: Double, _ radius: Double, front: Bool = false) -> Path {
-        let c = SIMD3(bar.x, bar.y, z), t0 = atan2(pose.camera.depth([0, 1, 0]), pose.camera.depth([1, 0, 0]))
+        let c = SIMD3(bar.x, bar.y, z), t0 = atan2(depth([0, 1, 0]), depth([1, 0, 0]))
         return Path { path in
             path.addLines((0...24).map { i in
                 let t = front ? t0 + Double.pi * (Double(i) / 24 - 0.5) : Double.pi * Double(i) / 12
@@ -404,7 +468,7 @@ private struct FigurePainter {
         }
         rings(front: false)
         solid(tube(bar, -collar, collar, 0.014) + ends.flatMap { tube(bar, $0 * collar, $0 * Body.barHalfLength, sleeve) }, F.metal)
-        let face = pose.camera.depth([0, 0, 1]) > 0 ? 1.0 : -1.0
+        let face = depth([0, 0, 1]) > 0 ? 1.0 : -1.0
         gc.stroke(ring(bar, face * Body.barHalfLength, sleeve), with: .color(F.outline), lineWidth: Self.thin * ow)
         rings(front: true)
     }
@@ -431,34 +495,57 @@ private struct FigurePainter {
         }
     }
 
-    /// The legs, drawn after the far leg (its foot stands behind them) but kept under the pad.
-    private func drawFrame(_ bench: ExercisePose.Bench) {
-        var frame = gc
-        for face in pad(bench) { frame.clip(to: face, options: .inverse) }
-        let legs = [bench.x.x + 0.1, bench.x.y - 0.1]
-        for x in legs {
-            let a = p([x, 0.02, -0.2]), b = p([x, 0.02, 0.2])
-            line(a, b, 0.04 + 2 * ow, F.outline, cap: .butt, on: frame)
-            line(a, b, 0.04, F.metal, cap: .butt, on: frame)
+    /// `tubes`, the farthest first, each cut where a pad hides it.
+    private func drawFrame(_ tubes: [Tube]) {
+        for tube in tubes.sorted(by: { depth(($0.from + $0.to) / 2) < depth(($1.from + $1.to) / 2) }) {
+            var frame = gc
+            for face in sk.pads.filter({ !ahead(tube, of: $0) }).flatMap(faces) { frame.clip(to: face.path, options: .inverse) }
+            let z = max(tube.from.z, tube.to.z), a = p(tube.from), b = p(tube.to)
+            line(a, b, Body.tube + 2 * ow, F.outline, cap: .butt, on: frame)
+            line(a, b, Body.tube, z < 0 ? shade(F.metal) : F.metal, cap: .butt, on: frame)
         }
-        for z in [-0.1, 0.1] {
-            for x in legs {
-                let a = p([x, 0.02, z]), b = p([x, bench.top - 0.09, z])
-                line(a, b, 0.05 + 2 * ow, F.outline, cap: .butt, on: frame)
-                line(a, b, 0.05, z < 0 ? shade(F.metal) : F.metal, cap: .butt, on: frame)
+    }
+
+    /// A block's faces turned to the camera.
+    private func faces(_ block: Block) -> [Face] {
+        let (a, b, d, z) = (block.a, block.b, block.depth, block.z)
+        let along = normalized(b - a), back = normalized(d)
+        func at(_ q: Point, _ z: Double) -> SIMD3<Double> { [q.x, q.y, z] }
+        func strip(_ u: Point, _ v: Point) -> Path { polygon([at(u, z.x), at(v, z.x), at(v, z.y), at(u, z.y)].map(p)) }
+        func side(_ z: Double) -> Path { polygon([a, b, b + d, a + d].map { p(at($0, z)) }) }
+        let all: [Face] = [
+            ([-back.x, -back.y, 0], at(a, z.x), strip(a, b)), ([back.x, back.y, 0], at(a + d, z.x), strip(a + d, b + d)),
+            ([-along.x, -along.y, 0], at(a, z.x), strip(a, a + d)), ([along.x, along.y, 0], at(b, z.x), strip(b, b + d)),
+            ([0, 0, 1], at(a, z.y), side(z.y)), ([0, 0, -1], at(a, z.x), side(z.x))]
+        return all.filter { depth($0.normal) > 1e-9 }
+    }
+
+    /// Whether `tube`, where it passes closest to `block`, lies outside one of the block's
+    /// faces turned to the camera: the block, all behind that face, cannot hide it there.
+    private func ahead(_ tube: Tube, of block: Block) -> Bool {
+        let q = nearest(block.center, on: [[tube.from, tube.to]])
+        return faces(block).contains { simd_dot(q - $0.at, $0.normal) > 1e-9 }
+    }
+
+    /// `blocks`, the farthest first; a face lit facing up, darker facing away, between on the side.
+    private func drawPads(_ blocks: [Block]) {
+        for block in blocks.sorted(by: { depth($0.center) < depth($1.center) }) {
+            for face in faces(block) {
+                solid([face.path], face.normal.z != 0 ? shade(F.pad) : face.normal.y > 0.3 ? F.pad : shade(shade(F.pad)))
             }
         }
     }
 
-    /// The pad's top, head end and near side.
-    private func pad(_ bench: ExercisePose.Bench) -> [Path] {
-        let x0 = bench.x.x, x1 = bench.x.y, top = bench.top, bottom = top - 0.09, w = 0.14
-        return [polygon([p([x0, top, -w]), p([x1, top, -w]), p([x1, top, w]), p([x0, top, w])]),
-                polygon([p([x0, top, -w]), p([x0, top, w]), p([x0, bottom, w]), p([x0, bottom, -w])]),
-                polygon([p([x0, top, w]), p([x1, top, w]), p([x1, bottom, w]), p([x0, bottom, w])])]
-    }
-
-    private func drawPad(_ bench: ExercisePose.Bench) {
-        for (face, fill) in zip(pad(bench), [F.pad, shade(shade(F.pad)), shade(F.pad)]) { solid([face], fill) }
+    /// The cable from its pulley to a handle, whose two ends run into the fists.
+    private func drawCable(_ pulley: Point) {
+        let anchor = SIMD3(pulley.x, pulley.y, 0), grip = (sk.near.hand + sk.far.hand) / 2
+        let knot = grip + simd_normalize(anchor - grip) * 0.12
+        line(p(anchor), p(knot), 0.012, F.outline)
+        for hand in [sk.far.hand, sk.near.hand] {
+            line(p(knot), p(hand), 0.024 + 2 * ow, F.outline)
+            line(p(knot), p(hand), 0.024, F.metal)
+        }
+        disc(p(anchor), Body.pulley + ow, F.outline)
+        disc(p(anchor), Body.pulley, F.metal)
     }
 }
