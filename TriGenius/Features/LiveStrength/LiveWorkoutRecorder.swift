@@ -46,7 +46,7 @@ final class LiveWorkoutRecorder: NSObject {
         let config = HKWorkoutConfiguration()
         config.activityType = .traditionalStrengthTraining
         config.locationType = .indoor
-        try await store.requestAuthorization(toShare: [.workoutType(), Self.heartRate], read: [Self.heartRate])
+        try await HealthKitService.shared.requestAuthorization(recording: true)
         let session = try HKWorkoutSession(healthStore: store, configuration: config)
         let builder = session.associatedWorkoutBuilder()
         builder.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: config)

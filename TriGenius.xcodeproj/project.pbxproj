@@ -437,7 +437,7 @@
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "TriGenius reads your calendar's busy/free windows so the coach can plan workouts around busy days. It never changes your events.";
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "TriGenius reads your calendar's busy/free windows so the coach can plan workouts around busy days. It never changes your events.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "TriGenius reads your workouts, heart rate, sleep, and body metrics from Apple Health so your coach can analyze your training load and recovery.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "TriGenius writes planned workouts to Apple Health so they appear on your Apple Watch and you can start them from the Workout app.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "TriGenius saves the strength workouts you do in the app, with their heart rate, to Apple Health, and sends planned workouts to your Apple Watch.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -501,7 +501,7 @@
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "TriGenius reads your calendar's busy/free windows so the coach can plan workouts around busy days. It never changes your events.";
 				INFOPLIST_KEY_NSCalendarsUsageDescription = "TriGenius reads your calendar's busy/free windows so the coach can plan workouts around busy days. It never changes your events.";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "TriGenius reads your workouts, heart rate, sleep, and body metrics from Apple Health so your coach can analyze your training load and recovery.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "TriGenius writes planned workouts to Apple Health so they appear on your Apple Watch and you can start them from the Workout app.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "TriGenius saves the strength workouts you do in the app, with their heart rate, to Apple Health, and sends planned workouts to your Apple Watch.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;

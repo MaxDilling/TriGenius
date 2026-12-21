@@ -10,7 +10,6 @@ import CoreLocation
 final class HealthKitService {
     static let shared = HealthKitService()
     private let store = HKHealthStore()
-    private var authorized = false
 
     private init() {}
 
@@ -25,12 +24,17 @@ final class HealthKitService {
 
     // MARK: - Authorization
 
-    func requestAuthorization() async throws {
+    /// The app's only HealthKit request. Asking for a type's read and write access
+    /// in separate requests can revoke the one left out, so once write access has
+    /// been decided every request carries both. `recording` — a live strength
+    /// workout — is what first asks for write access.
+    func requestAuthorization(recording: Bool = false) async throws {
         guard HKHealthStore.isHealthDataAvailable() else {
             throw HKServiceError.notAvailable
         }
 
-        let readTypes: Set<HKObjectType> = [
+        let recorded: Set<HKSampleType> = [.workoutType(), HKQuantityType(.heartRate)]
+        let imported: Set<HKObjectType> = [
             HKObjectType.workoutType(),
             HKQuantityType(.heartRate),
             HKQuantityType(.restingHeartRate),
@@ -55,8 +59,9 @@ final class HealthKitService {
             HKSeriesType.workoutRoute()
         ]
 
-        try await store.requestAuthorization(toShare: [], read: readTypes)
-        authorized = true
+        let imports = !recording || AppSettings.storedReadSources().contains(.appleHealth)
+        let writes = recording || store.authorizationStatus(for: .workoutType()) != .notDetermined
+        try await store.requestAuthorization(toShare: writes ? recorded : [], read: imports ? imported : recorded)
     }
 
     // MARK: - Recent Workouts
