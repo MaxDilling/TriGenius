@@ -4,7 +4,7 @@ Detail doc for `DataManagement/HealthKit/`, `DataManagement/Garmin/`, `DataManag
 
 ## HealthKit (`HealthKit/HealthKitService.swift`)
 
-Read-only Apple Health: workouts, performance markers (FTP/VO2max/weight), daily wellness (`fetchWellnessMetrics`). Per-workout records mirror the Garmin schema — `normalizedRecord(for:)` writes the same `detailsJSON` keys the detail view and `TLCalculator` consume, and returns the `ZoneSamples` the store buckets into time-in-zone.
+Read-only Apple Health: workouts, performance markers (FTP/VO2max/weight), daily wellness (`fetchWellnessMetrics`). Per-workout records mirror the Garmin schema — `normalizedRecord(for:)` writes the same `detailsJSON` keys the detail view and `TSSCalculator` consume, and returns the `ZoneSamples` the store buckets into time-in-zone.
 
 - **One authorization request**: `requestAuthorization(recording:)` serves both the sync and `LiveWorkoutRecorder`. Asking for read and write access to the same type in separate requests can revoke the one left out, and the permission sheet then keeps coming back. The sync asks read-only until write access has been decided; a live strength workout asks for both, and from then on so does every sync. With Apple Health off as a read source, a live workout asks only for workouts and heart rate.
 - **Own workouts are not imported**: `fetchWorkouts` drops TriGenius's own — the live strength workouts `LiveWorkoutRecorder` saves (`docs/app.md`), already in the store as their `app:` activity — beside the Garmin-authored mirrors.
