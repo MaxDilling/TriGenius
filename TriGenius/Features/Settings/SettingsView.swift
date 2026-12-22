@@ -321,18 +321,17 @@ final class AppSettings: ObservableObject {
     /// are the ones worth defaulting to for the coach.
     static let availableOpenRouterModels: [OpenRouterModel] = [
         ("openrouter/auto", "medium"),
+        ("meta/muse-ember-1.1", "xhigh"),
+        ("meta/muse-ember", "xhigh"),
+        ("mistralai/mistral-5-flash", "medium"),
+        ("google/gemini-helium", "medium"),
         ("google/gemini-3.8-flash", "medium"),
         ("openai/gpt-6.1-terra", "high"),
-        ("google/gemini-4-hydrogen", "medium"),
-        ("meta/muse-ember", "xhigh"),
-        ("z-ai/glm-5.3-flash", "medium"),
     ]
 
     /// The dashboard AI summary's models, same pairing; the first entry is the default.
     static let availableSummaryModels: [OpenRouterModel] = [
-        ("z-ai/glm-5.3", "low"),
-        ("z-ai/glm-5.3-flash", "low"),
-        ("google/gemini-3.8-flash", "low"),
+        ("meta/muse-ember-1.1", "low"),
         ("openrouter/auto", "low")
     ]
 
