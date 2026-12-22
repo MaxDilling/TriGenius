@@ -600,6 +600,16 @@
     "garmin_name": "DEAD_BUG"
   },
   {
+    "id": "weighted_side_bend",
+    "name": "Weighted side bend",
+    "category": "core",
+    "equipment": "dumbbell",
+    "is_time_based": false,
+    "loads_tendon": false,
+    "garmin_category": "CORE",
+    "garmin_name": "WEIGHTED_SIDE_BEND"
+  },
+  {
     "id": "russian_twist",
     "name": "Russian twist",
     "category": "core",

@@ -52,7 +52,7 @@ Backend defaults to on-device **Apple Intelligence**; the cloud **OpenRouter** b
 - **App** — **`DashboardLayoutView`** (per-section visibility + drag order, `dashboardLayout`; the Pinned section's cards picked and ordered out of every `StatCard`, `pinnedCards`). The dashboard's "Edit Dashboard" button opens the same view as a sheet. Both lists mirror across the athlete's devices (`AthleteSettingsSync`).
 - **Privacy & Data** — privacy-policy link (`privacyPolicyURL`), **`FeedbackView`** (the chat's reply ratings and the pain reports listed, the feedback export, delete of all chat ratings — see `docs/coach.md`), the medical disclaimer, **"Export my data"** (`TrainingDataStore.exportCopy` — the store as one file via `VACUUM INTO` — plus the app's UserDefaults domain as a plist, since the estimate opt-ins and the LT-pace fraction live there), and **"Delete all my data"** — a full personal-data + consent erase (`deleteTrainingAndATP` + `CoachMemory.reset` + `ReplyRatingStore.deleteAll` + `PainReportStore.deleteAll` + `IgnoredWorkouts.clearAll` + Garmin logout + key/consent clear).
 
-The **Developer** section is `#if DEBUG`-only. A first-launch `MedicalDisclaimerView` gate (`AppStorage("medical_disclaimer_accepted")`) shows from `RootTabView`.
+The **Developer** section is `#if DEBUG`-only; its `ExerciseGalleryView` pages through every exercise animation (`docs/analytics.md`). A first-launch `MedicalDisclaimerView` gate (`AppStorage("medical_disclaimer_accepted")`) shows from `RootTabView`.
 
 ## Siri / App Intents (`AppIntents/`)
 

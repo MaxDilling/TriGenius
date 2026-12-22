@@ -1,247 +1,1249 @@
 {
-  "back_squat": {
-    "camera": "side", "props": { "barbell": "back" }, "grip": 0.36, "stance": 0.15,
-    "hints": { "elbow": [-0.6, -1, 0.3], "knee": [1, 0, 0.35] },
-    "tempo": [2.0, 0.2, 1.2, 0.6],
-    "keyframes": [
-      { "pelvis": [0, 0.955], "torso": 78, "head": 92, "hand": "bar", "foot": [0, 0.08, 0] },
-      { "pelvis": [-0.186, 0.5], "torso": 50, "head": 68, "hand": "bar", "foot": [0, 0.08, 0] }
-    ]
-  },
-  "bench_press": {
-    "camera": "side", "props": { "barbell": "hands", "pads": [{ "from": [-0.8, 0.45], "to": [0.42, 0.45], "depth": 0.09, "width": 0.14 }],
-      "frame": [{ "from": [-0.7, 0.02, -0.2], "to": [-0.7, 0.02, 0.2] }, { "from": [0.32, 0.02, -0.2], "to": [0.32, 0.02, 0.2] },
-        { "from": [-0.7, 0.02, -0.1], "to": [-0.7, 0.36, -0.1] }, { "from": [0.32, 0.02, -0.1], "to": [0.32, 0.36, -0.1] },
-        { "from": [-0.7, 0.02, 0.1], "to": [-0.7, 0.36, 0.1] }, { "from": [0.32, 0.02, 0.1], "to": [0.32, 0.36, 0.1] }] }, "grip": 0.4, "stance": 0.28,
-    "hints": { "elbow": [0.35, -1, 0.6], "knee": [1, 1, 0] },
-    "tempo": [2.0, 0.3, 1.0, 0.5],
-    "keyframes": [
-      { "pelvis": [0.25, 0.575], "torso": 180, "head": 180, "hand": [-0.24, 1.13], "foot": [0.62, 0.08, 0] },
-      { "pelvis": [0.25, 0.575], "torso": 180, "head": 180, "hand": [-0.07, 0.71], "foot": [0.62, 0.08, 0] }
-    ]
-  },
-  "push_up": {
-    "camera": "side", "grip": 0.26, "stance": 0.1,
-    "hints": { "elbow": [-1, 1, 0.5], "knee": [0, -1, 0] },
-    "tempo": [1.6, 0.2, 1.0, 0.4],
-    "keyframes": [
-      { "pelvis": [-0.465, 0.476], "torso": 20.4, "head": 20, "hand": [0.02, 0.05], "foot": [-1.29, 0.17, -62] },
-      { "pelvis": [-0.41, 0.189], "torso": 1.3, "head": 4, "hand": [0.02, 0.05], "foot": [-1.29, 0.17, -62] }
-    ]
-  },
-  "lateral_raise": {
-    "camera": "front", "props": { "dumbbells": true }, "grip": 0.25, "stance": 0.12,
-    "hints": { "elbow": [-1, 0.6, 0.4], "knee": [1, 0, 0] },
-    "tempo": [1.2, 0.3, 2.0, 0.3],
-    "keyframes": [
-      { "pelvis": [0, 0.955], "torso": 88, "head": 90, "hand": [0.08, 0.86, 0.25], "foot": [0, 0.08, 0] },
-      { "pelvis": [0, 0.955], "torso": 88, "head": 90, "hand": [0.08, 1.04, 0.61], "foot": [0, 0.08, 0] },
-      { "pelvis": [0, 0.955], "torso": 88, "head": 90, "hand": [0.08, 1.4, 0.78], "foot": [0, 0.08, 0] }
-    ]
-  },
-  "romanian_deadlift": {
-    "camera": "side", "props": { "barbell": "hands" }, "grip": 0.24, "stance": 0.12,
-    "hints": { "elbow": [-1, 0, 0], "knee": [1, 0, 0] },
-    "tempo": [2.2, 0.2, 1.4, 0.5],
-    "keyframes": [
-      { "pelvis": [0, 0.955], "torso": 88, "head": 92, "hand": [0.1, 0.84], "foot": [0, 0.08, 0] },
-      { "pelvis": [-0.13, 0.92], "torso": 50, "head": 60, "hand": [0.08, 0.69], "foot": [0, 0.08, 0] },
-      { "pelvis": [-0.22, 0.88], "torso": 25, "head": 38, "hand": [0.1, 0.49], "foot": [0, 0.08, 0] }
-    ]
-  },
-  "front_squat": {
-    "camera": "side", "props": { "barbell": "hands" }, "grip": 0.2, "stance": 0.15,
-    "hints": { "elbow": [1, -0.3, 0.2], "knee": [1, 0, 0.35] },
-    "tempo": [2.0, 0.2, 1.2, 0.6],
-    "keyframes": [
-      { "pelvis": [-0.1, 0.955], "torso": 82, "head": 90, "hand": [0.059,  1.508], "foot": [0, 0.08, 0] },
-      { "pelvis": [-0.18, 0.72], "torso": 74, "head": 84, "hand": [0.054,  1.246], "foot": [0, 0.08, 0] },
-      { "pelvis": [-0.26, 0.5], "torso": 65, "head": 76, "hand": [0.053,  0.983], "foot": [0, 0.08, 0] }
-    ]
-  },
-  "goblet_squat": {
-    "camera": "side", "props": { "dumbbells": true }, "grip": 0.07, "stance": 0.2,
-    "hints": { "elbow": [-0.2, -1, 0.6], "knee": [1, 0, 0.5] },
-    "tempo": [2.0, 0.2, 1.2, 0.6],
-    "keyframes": [
-      { "pelvis": [-0.05, 0.955], "torso": 86, "head": 90, "hand": [0.149, 1.362], "foot": [0, 0.08, 0] },
-      { "pelvis": [-0.15, 0.72], "torso": 80, "head": 86, "hand": [0.09, 1.104], "foot": [0, 0.08, 0] },
-      { "pelvis": [-0.22, 0.5], "torso": 72, "head": 80, "hand": [0.071, 0.847], "foot": [0, 0.08, 0] }
-    ]
-  },
-  "conventional_deadlift": {
-    "camera": "side", "props": { "barbell": "hands" }, "grip": 0.24, "stance": 0.1,
-    "hints": { "elbow": [-1, 0, 0], "knee": [1, 0, 0] },
-    "tempo": [1.8, 0.4, 1.8, 0.6],
-    "keyframes": [
-      { "pelvis": [-0.38, 0.62], "torso": 26, "head": 44, "hand": [0.07, 0.225], "foot": [0, 0.08, 0] },
-      { "pelvis": [-0.22, 0.76], "torso": 45, "head": 60, "hand": [0.14, 0.5], "foot": [0, 0.08, 0] },
-      { "pelvis": [0, 0.955], "torso": 90, "head": 92, "hand": [0.08, 0.85], "foot": [0, 0.08, 0] }
-    ]
-  },
-  "sumo_deadlift": {
-    "camera": "side", "props": { "barbell": "hands" }, "grip": 0.15, "stance": 0.38,
-    "hints": { "elbow": [-1, 0, 0], "knee": [1, 0, 0.6] },
-    "tempo": [1.8, 0.4, 1.8, 0.6],
-    "keyframes": [
-      { "pelvis": [-0.29, 0.5], "torso": 42, "head": 56, "hand": [0.08, 0.225], "foot": [0, 0.08, 0] },
-      { "pelvis": [-0.15, 0.68], "torso": 62, "head": 74, "hand": [0.12, 0.5], "foot": [0, 0.08, 0] },
-      { "pelvis": [0, 0.9], "torso": 90, "head": 92, "hand": [0.07, 0.8], "foot": [0, 0.08, 0] }
-    ]
-  },
-  "good_morning": {
-    "camera": "side", "props": { "barbell": "back" }, "grip": 0.44, "stance": 0.12,
-    "hints": { "elbow": [-0.6, -1, 0.3], "knee": [1, 0, 0.2] },
-    "tempo": [2.2, 0.3, 1.4, 0.5],
-    "keyframes": [
-      { "pelvis": [0, 0.955], "torso": 86, "head": 92, "hand": "bar", "foot": [0, 0.08, 0] },
-      { "pelvis": [-0.2, 0.9], "torso": 58, "head": 64, "hand": "bar", "foot": [0, 0.08, 0] },
-      { "pelvis": [-0.37, 0.83], "torso": 28, "head": 33, "hand": "bar", "foot": [0, 0.08, 0] }
-    ]
-  },
-  "barbell_row": {
-    "camera": "side", "props": { "barbell": "hands" }, "grip": 0.24, "stance": 0.12,
-    "hints": { "elbow": [-1, 0.5, 0.3], "knee": [1, 0, 0] },
-    "tempo": [1.2, 0.4, 1.6, 0.4],
-    "keyframes": [
-      { "pelvis": [-0.38, 0.8], "torso": 35, "head": 50, "hand": [0.05, 0.5], "foot": [0, 0.08, 0] },
-      { "pelvis": [-0.38, 0.8], "torso": 35, "head": 50, "hand": [-0.08, 0.82], "foot": [0, 0.08, 0] }
-    ]
-  }
-  ,
-  "overhead_press": {
-    "camera": "side", "props": { "barbell": "hands" }, "grip": 0.22, "stance": 0.12,
-    "hints": { "elbow": [1, -1, 0.2], "knee": [1, 0, 0] },
-    "tempo": [1.6, 0.3, 1.8, 0.5],
-    "keyframes": [
-      { "pelvis": [0, 0.955], "torso": 90, "head": 90, "hand": [0.12, 1.42], "foot": [0, 0.08, 0] },
-      { "pelvis": [0, 0.955], "torso": 92, "head": 100, "hand": [0.15, 1.68], "foot": [0, 0.08, 0] },
-      { "pelvis": [0, 0.955], "torso": 92, "head": 92, "hand": [0.0, 1.98], "foot": [0, 0.08, 0] }
-    ]
-  },
-  "push_press": {
-    "camera": "side", "props": { "barbell": "hands" }, "grip": 0.22, "stance": 0.12,
-    "hints": { "elbow": [1, -1, 0.2], "knee": [1, 0, 0.2] },
-    "tempo": [1.2, 0.4, 1.8, 0.5],
-    "keyframes": [
-      { "pelvis": [0, 0.955], "torso": 90, "head": 90, "hand": [0.12, 1.42], "foot": [0, 0.08, 0] },
-      { "pelvis": [0, 0.84], "torso": 90, "head": 90, "hand": [0.12, 1.30], "foot": [0, 0.08, 0] },
-      { "pelvis": [0, 0.955], "torso": 92, "head": 100, "hand": [0.15, 1.68], "foot": [0, 0.08, 0] },
-      { "pelvis": [0, 0.955], "torso": 92, "head": 92, "hand": [0.0, 1.98], "foot": [0, 0.08, 0] }
-    ]
-  },
-  "dumbbell_shoulder_press": {
-    "camera": "front", "props": { "dumbbells": true }, "grip": 0.3, "stance": 0.12,
-    "hints": { "elbow": [0, -1, 1], "knee": [1, 0, 0] },
-    "tempo": [1.6, 0.3, 1.8, 0.5],
-    "keyframes": [
-      { "pelvis": [0, 0.955], "torso": 90, "head": 90, "hand": [0.05, 1.45, 0.3], "foot": [0, 0.08, 0] },
-      { "pelvis": [0, 0.955], "torso": 90, "head": 90, "hand": [0.05, 1.72, 0.3], "foot": [0, 0.08, 0] },
-      { "pelvis": [0, 0.955], "torso": 90, "head": 90, "hand": [0.05, 1.98, 0.2], "foot": [0, 0.08, 0] }
-    ]
-  },
-  "dumbbell_bench_press": {
-    "camera": "side", "props": { "dumbbells": true, "pads": [{ "from": [-0.8, 0.45], "to": [0.42, 0.45], "depth": 0.09, "width": 0.14 }],
-      "frame": [{ "from": [-0.7, 0.02, -0.2], "to": [-0.7, 0.02, 0.2] }, { "from": [0.32, 0.02, -0.2], "to": [0.32, 0.02, 0.2] },
-        { "from": [-0.7, 0.02, -0.1], "to": [-0.7, 0.36, -0.1] }, { "from": [0.32, 0.02, -0.1], "to": [0.32, 0.36, -0.1] },
-        { "from": [-0.7, 0.02, 0.1], "to": [-0.7, 0.36, 0.1] }, { "from": [0.32, 0.02, 0.1], "to": [0.32, 0.36, 0.1] }] }, "grip": 0.28, "stance": 0.28,
-    "hints": { "elbow": [0.6, -0.3, 1], "knee": [1, 1, 0] },
-    "tempo": [2.0, 0.3, 1.0, 0.5],
-    "keyframes": [
-      { "pelvis": [0.25, 0.575], "torso": 180, "head": 180, "hand": [-0.24, 1.13], "foot": [0.62, 0.08, 0] },
-      { "pelvis": [0.25, 0.575], "torso": 180, "head": 180, "hand": [-0.05, 0.78], "foot": [0.62, 0.08, 0] }
-    ]
-  },
-  "hack_squat": {
-    "camera": "side", "props": {
-      "pads": [{ "on": "torso", "from": [-0.125, 0.6], "to": [-0.125, -0.08], "depth": 0.09, "width": 0.15 },
-        { "on": "torso", "from": [0.1, 0.6], "to": [-0.12, 0.6], "depth": 0.08, "width": 0.05, "z": 0.12 },
-        { "from": [0.416, 0.079], "to": [0.792, 0.216], "depth": 0.04, "width": 0.3 }],
-      "frame": [{ "from": [0.299, 0.02, -0.1], "to": [-1.053, 1.95, -0.1] }, { "from": [0.299, 0.02, 0.1], "to": [-1.053, 1.95, 0.1] },
-        { "from": [-0.9, 0.02, 0], "to": [0.75, 0.02, 0] }, { "from": [0.616, 0.115, 0], "to": [0.55, 0.02, 0] }] },
-    "grip": 0.27, "stance": 0.15,
-    "hints": { "elbow": [0.3, -1, 0.4], "knee": [1, 0.3, 0.3] },
-    "tempo": [2.0, 0.2, 1.4, 0.5],
-    "keyframes": [
-      { "pelvis": [0, 0.9], "torso": 125, "head": 95, "hand": [-0.171, 1.354], "foot": [0.5, 0.2, 20] },
-      { "pelvis": [0.241, 0.556], "torso": 125, "head": 95, "hand": [0.07, 1.01], "foot": [0.5, 0.2, 20] }
-    ]
-  },
-  "leg_press": {
-    "camera": "side", "props": {
-      "pads": [{ "from": [-0.3, 0.4], "to": [0.16, 0.46], "depth": 0.09, "width": 0.16 },
-        { "on": "torso", "from": [-0.125, 0.68], "to": [-0.125, 0], "depth": 0.09, "width": 0.16 },
-        { "on": "feet", "from": [-0.14, -0.085], "to": [0.3, -0.085], "depth": 0.05, "width": 0.32 }],
-      "frame": [{ "from": [0.053, 0.3, -0.22], "to": [1.06, 1.307, -0.22] }, { "from": [0.053, 0.3, 0.22], "to": [1.06, 1.307, 0.22] },
-        { "from": [-0.55, 0.02, 0], "to": [1.06, 0.02, 0] }, { "from": [-0.05, 0.02, 0], "to": [-0.05, 0.33, 0] },
-        { "from": [0.053, 0.3, 0], "to": [0.053, 0.02, 0] }] },
-    "grip": 0.3, "stance": 0.15,
-    "hints": { "elbow": [0, -1, 0.5], "knee": [-0.5, 1, 0.3] },
-    "tempo": [1.8, 0.2, 1.4, 0.4],
-    "keyframes": [
-      { "pelvis": [0, 0.55], "torso": 140, "head": 120, "hand": [0.06, 0.6, 0.3], "foot": [0.6, 1.13, 135] },
-      { "pelvis": [0, 0.55], "torso": 140, "head": 120, "hand": [0.06, 0.6, 0.3], "foot": [0.317, 0.847, 135] }
-    ]
-  },
-  "seated_cable_row": {
-    "camera": "side", "props": { "cable": [0.98, 0.5],
-      "pads": [{ "from": [-0.3, 0.45], "to": [0.18, 0.45], "depth": 0.09, "width": 0.14 },
-        { "from": [0.806, 0.207], "to": [0.929, 0.545], "depth": 0.04, "width": 0.3 }],
-      "frame": [{ "from": [-0.3, 0.02, 0], "to": [1.05, 0.02, 0] }, { "from": [-0.05, 0.02, 0], "to": [-0.05, 0.36, 0] },
-        { "from": [0.98, 0.02, 0], "to": [0.98, 0.5, 0] }, { "from": [0.84, 0.02, 0], "to": [0.8, 0.22, 0] }] },
-    "grip": 0.07, "stance": 0.12,
-    "hints": { "elbow": [-1, -0.6, 0.3], "knee": [0.2, 1, 0.2] },
-    "tempo": [1.2, 0.4, 1.8, 0.3],
-    "keyframes": [
-      { "pelvis": [0, 0.575], "torso": 72, "head": 68, "hand": [0.74, 0.86], "foot": [0.76, 0.33, 70] },
-      { "pelvis": [0, 0.575], "torso": 84, "head": 80, "hand": [0.45, 0.85], "foot": [0.76, 0.33, 70] },
-      { "pelvis": [0, 0.575], "torso": 95, "head": 91, "hand": [0.2, 0.86], "foot": [0.76, 0.33, 70] }
-    ]
-  },
-  "triceps_pushdown": {
-    "camera": "side", "props": { "cable": [0.42, 2.05],
-      "frame": [{ "from": [0.5, 0.02, 0], "to": [0.5, 2.2, 0] }, { "from": [0.5, 2.12, 0], "to": [0.4, 2.12, 0] }] },
-    "grip": 0.06, "stance": 0.13,
-    "hints": { "elbow": [-1, -0.4, 0.3], "knee": [1, 0, 0.3] },
-    "tempo": [1.0, 0.3, 1.6, 0.3],
-    "keyframes": [
-      { "pelvis": [-0.03, 0.935], "torso": 80, "head": 80, "hand": [0.32, 1.366, 0.08], "foot": [0.02, 0.08, 0] },
-      { "pelvis": [-0.03, 0.935], "torso": 80, "head": 80, "hand": [0.416, 1.161, 0.09], "foot": [0.02, 0.08, 0] },
-      { "pelvis": [-0.03, 0.935], "torso": 80, "head": 80, "hand": [0.357, 0.943, 0.11], "foot": [0.02, 0.08, 0] },
-      { "pelvis": [-0.03, 0.935], "torso": 80, "head": 80, "hand": [0.172, 0.814, 0.13], "foot": [0.02, 0.08, 0] }
-    ]
-  },
   "ab_crunch_machine": {
-    "camera": "side", "props": {
-      "pads": [{ "from": [-0.28, 0.45], "to": [0.2, 0.45], "depth": 0.09, "width": 0.16 },
-        { "from": [-0.189, 1.179], "to": [-0.13, 0.612], "depth": 0.09, "width": 0.16 },
-        { "on": "torso", "from": [0.11, 0.36], "to": [0.11, 0.52], "depth": 0.07, "width": 0.06, "z": 0.1 }],
-      "frame": [{ "from": [-0.45, 0.02, 0], "to": [0.3, 0.02, 0] }, { "from": [-0.05, 0.02, 0], "to": [-0.05, 0.36, 0] },
-        { "from": [-0.35, 0.02, 0], "to": [-0.25, 0.85, 0] }] },
-    "grip": 0.17, "stance": 0.14,
-    "hints": { "elbow": [1, -0.8, 0.6], "knee": [1, 0.4, 0.3] },
+    "yaw": -50,
     "tempo": [1.4, 0.4, 1.8, 0.3],
-    "keyframes": [
-      { "pelvis": [0, 0.575], "torso": 96, "head": 96, "hand": [0.052, 1.325], "foot": [0.5, 0.08, 0] },
-      { "pelvis": [0, 0.575], "torso": 78, "head": 70, "hand": [0.281, 1.272], "foot": [0.5, 0.08, 0] },
-      { "pelvis": [0, 0.575], "torso": 60, "head": 44, "hand": [0.483, 1.151], "foot": [0.5, 0.08, 0] }
+    "elbow": [[1, -0.8, 0.6]],
+    "knee": [[1, 0.4, 0.3]],
+    "pads": [
+      {"center": [-0.04, 0.405, 0], "half": [0.24, 0.045, 0.16], "angle": 0},
+      {"center": [-0.2043, 0.8908, 0], "half": [0.285, 0.045, 0.16], "angle": -84.0594},
+      {"on": "torso", "center": [0.145, 0.44, 0.1], "half": [0.08, 0.035, 0.06], "angle": 90},
+      {"on": "torso", "center": [0.145, 0.44, -0.1], "half": [0.08, 0.035, 0.06], "angle": 90}
+    ],
+    "tubes": [
+      {"from": [-0.45, 0.02, 0], "to": [0.3, 0.02, 0]},
+      {"from": [-0.05, 0.02, 0], "to": [-0.05, 0.36, 0]},
+      {"from": [-0.35, 0.02, 0], "to": [-0.25, 0.85, 0]}
+    ],
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.575], "torso": 96, "head": 96, "hands": [{"at": [0.052, 1.325, 0.17]}], "feet": [{"ankle": [0.5, 0.08, 0.14], "toe_out": 8}], "curl": 0},
+      {"pelvis": [0, 0.575], "torso": 87, "head": 70, "hands": [{"at": [0.281, 1.272, 0.17]}], "feet": [{"ankle": [0.5, 0.08, 0.14], "toe_out": 8}], "curl": 17},
+      {"pelvis": [0, 0.575], "torso": 79, "head": 44, "hands": [{"at": [0.483, 1.151, 0.17]}], "feet": [{"ankle": [0.5, 0.08, 0.14], "toe_out": 8}], "curl": 34}
     ]
   },
   "back_extension": {
-    "camera": "side", "props": {
-      "pads": [{ "from": [-0.15, 0.558], "to": [0.03, 0.773], "depth": 0.09, "width": 0.15 },
-        { "from": [-0.557, 0.338], "to": [-0.602, 0.284], "depth": 0.08, "width": 0.14 },
-        { "from": [-0.698, 0.159], "to": [-0.35, 0.066], "depth": 0.03, "width": 0.22 }],
-      "frame": [{ "from": [-0.85, 0.02, 0], "to": [0.45, 0.02, 0] }, { "from": [0.3, 0.02, 0], "to": [-0.058, 0.481, 0] },
-        { "from": [-0.617, 0.02, 0], "to": [-0.61, 0.337, 0] }, { "from": [-0.532, 0.02, 0], "to": [-0.532, 0.083, 0] }] },
-    "grip": 0.2, "stance": 0.12,
-    "hints": { "elbow": [0, 0, 1], "knee": [1, -1, 0.2] },
+    "yaw": 30,
     "tempo": [1.8, 0.3, 1.4, 0.4],
-    "keyframes": [
-      { "pelvis": [-0.001, 0.876], "torso": 50, "head": 55, "hand": [0.356, 1.099, -0.06], "foot": [-0.56, 0.21, -15] },
-      { "pelvis": [-0.001, 0.876], "torso": 20, "head": 20, "hand": [0.42, 0.891, -0.06], "foot": [-0.56, 0.21, -15] },
-      { "pelvis": [-0.001, 0.876], "torso": -10, "head": -20, "hand": [0.371, 0.679, -0.06], "foot": [-0.56, 0.21, -15] },
-      { "pelvis": [-0.001, 0.876], "torso": -40, "head": -55, "hand": [0.222, 0.52, -0.06], "foot": [-0.56, 0.21, -15] }
+    "elbow": [[0, -0.3, 1]],
+    "knee": [[1, -1, 0.2]],
+    "pads": [
+      {"center": [0.0165, 0.5946, 0], "half": [0.1402, 0.045, 0.15], "angle": 50.0636},
+      {"center": [-0.6102, 0.3366, 0], "half": [0.0351, 0.04, 0.14], "angle": -129.8056},
+      {"center": [-0.5279, 0.098, 0], "half": [0.1801, 0.015, 0.22], "angle": -14.9622}
+    ],
+    "tubes": [
+      {"from": [-0.85, 0.02, 0], "to": [0.45, 0.02, 0]},
+      {"from": [0.3, 0.02, 0], "to": [-0.058, 0.481, 0]},
+      {"from": [-0.617, 0.02, 0], "to": [-0.61, 0.337, 0]},
+      {"from": [-0.532, 0.02, 0], "to": [-0.532, 0.083, 0]}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [-0.001, 0.876], "torso": 50, "head": 55, "hands": [{"trunk": [0.16, 0.4, 0.05]}], "feet": [{"ankle": [-0.56, 0.21, 0.12], "pitch": -15}]},
+      {"pelvis": [-0.001, 0.876], "torso": 20, "head": 20, "hands": [{"trunk": [0.16, 0.4, 0.05]}], "feet": [{"ankle": [-0.56, 0.21, 0.12], "pitch": -15}]},
+      {"pelvis": [-0.001, 0.876], "torso": -10, "head": -20, "hands": [{"trunk": [0.16, 0.4, 0.05]}], "feet": [{"ankle": [-0.56, 0.21, 0.12], "pitch": -15}]},
+      {"pelvis": [-0.001, 0.876], "torso": -40, "head": -55, "hands": [{"trunk": [0.16, 0.4, 0.05]}], "feet": [{"ankle": [-0.56, 0.21, 0.12], "pitch": -15}]}
+    ]
+  },
+  "back_squat": {
+    "yaw": 30,
+    "tempo": [2, 0.2, 1.2, 0.6],
+    "elbow": [[-0.6, -1, 0.3]],
+    "knee": [[1, 0, 0.35]],
+    "prop": "barbell",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.955], "torso": 78, "head": 92, "hands": [{"back": [0.45, 0.39]}], "feet": [{"ankle": [0, 0.08, 0.15], "toe_out": 8}]},
+      {"pelvis": [-0.186, 0.5], "torso": 50, "head": 68, "hands": [{"back": [0.45, 0.39]}], "feet": [{"ankle": [0, 0.08, 0.15], "toe_out": 8}]}
+    ]
+  },
+  "barbell_row": {
+    "yaw": 30,
+    "tempo": [1.2, 0.4, 1.6, 0.4],
+    "elbow": [[-1, 0.5, 0.3]],
+    "knee": [[1, 0, 0]],
+    "prop": "barbell",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [-0.38, 0.8], "torso": 35, "head": 50, "hands": [{"at": [0.05, 0.5, 0.24]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [-0.38, 0.8], "torso": 35, "head": 50, "hands": [{"at": [-0.08, 0.82, 0.24]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]}
+    ]
+  },
+  "bench_press": {
+    "yaw": 30,
+    "tempo": [2, 0.3, 1, 0.5],
+    "elbow": [[0.35, -1, 0.6]],
+    "knee": [[1, 1, 0]],
+    "prop": "barbell",
+    "bench": {"x": -0.19, "top": 0.45, "half_length": 0.61, "half_width": 0.15},
+    "contacts": ["feet:floor", "back:bench"],
+    "keys": [
+      {"shoulders": [-0.25], "torso": 180, "head": 180, "hands": [{"at": [-0.24, 1.13, 0.4]}], "feet": [{"ankle": [0.62, 0.08, 0.28], "toe_out": 8}]},
+      {"shoulders": [-0.25], "torso": 180, "head": 180, "hands": [{"at": [-0.07, 0.71, 0.4]}], "feet": [{"ankle": [0.62, 0.08, 0.28], "toe_out": 8}]}
+    ]
+  },
+  "bicep_curl": {
+    "tempo": [1.2, 0.3, 1.7, 0.3],
+    "elbow": [[-1, -0.35, 0.08]],
+    "knee": [[1, 0, 0]],
+    "prop": "dumbbells",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.1737, 0.8642, 0.24]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.3008, 0.9851, 0.24]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.3649, 1.1627, 0.24]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.326, 1.343, 0.24]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.2272, 1.4482, 0.24]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]}
+    ],
+    "yaw": -30,
+    "grip": "across"
+  },
+  "box_jump": {
+    "yaw": -30,
+    "tempo": [1.5, 0.5, 1.8, 0.5],
+    "elbow": [[-0.35, -0.2, 1]],
+    "knee": [[1, 0, 0.1]],
+    "pads": [
+      {"center": [0.6, 0.25, 0], "half": [0.22, 0.25, 0.3], "angle": 0}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0.0, 0.955], "torso": 88, "head": 90, "hands": [{"trunk": [0.0, -0.1, 0.25]}], "feet": [{"ankle": [0.0, 0.08, 0.12], "toe_out": 5}]},
+      {"pelvis": [-0.05, 0.81], "torso": 62, "head": 73, "hands": [{"trunk": [-0.2369, 0.1057, 0.25]}], "feet": [{"ankle": [0.0, 0.08, 0.12], "toe_out": 5}]},
+      {"pelvis": [0.0, 0.92], "torso": 68, "head": 78, "hands": [{"trunk": [0.0844, 0.1346, 0.25]}], "feet": [{"ankle": [0.0125, 0.1064, 0.12], "pitch": -12, "toe_out": 5}]},
+      {"pelvis": [0.1, 1.02], "torso": 81, "head": 87, "hands": [{"trunk": [0.3394, 0.2442, 0.25]}], "feet": [{"ankle": [0.0612, 0.155, 0.12], "pitch": -42, "toe_out": 5}]},
+      {"pelvis": [0.22, 1.22], "torso": 80, "head": 86, "hands": [{"trunk": [0.4755, 0.3455, 0.25]}], "feet": [{"ankle": [0.14, 0.48, 0.12], "pitch": -30, "toe_out": 5}]},
+      {"pelvis": [0.37, 1.34], "torso": 66, "head": 76, "hands": [{"trunk": [0.4951, 0.4304, 0.25]}], "feet": [{"ankle": [0.36, 0.7, 0.12], "pitch": -5, "toe_out": 5}]},
+      {"pelvis": [0.47, 1.28], "torso": 62, "head": 75, "hands": [{"trunk": [0.2952, 0.1604, 0.25]}], "feet": [{"ankle": [0.5, 0.58, 0.12], "toe_out": 5}]},
+      {"pelvis": [0.5, 1.455], "torso": 88, "head": 90, "hands": [{"trunk": [0.0, -0.1, 0.25]}], "feet": [{"ankle": [0.5, 0.58, 0.12], "toe_out": 5}]}
+    ]
+  },
+  "bulgarian_split_squat": {
+    "yaw": -38,
+    "tempo": [2, 0.2, 1.3, 0.5],
+    "elbow": [[-1, 0, 0.2]],
+    "knee": [[1, 0, 0.05], [1, -1, 0.05]],
+    "prop": "dumbbells",
+    "bench": {"x": -0.72, "top": 0.455, "half_length": 0.15, "half_width": 0.42},
+    "contacts": ["near_foot:floor", "far_foot:bench"],
+    "keys": [
+      {"pelvis": [0.02, 0.925], "torso": 84, "head": 90, "hands": [{"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.2, 0.08, 0.11], "toe_out": 4}, {"ankle": [-0.535, 0.499, 0.11], "pitch": 203}]},
+      {"pelvis": [-0.02, 0.72], "torso": 78, "head": 86, "hands": [{"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.2, 0.08, 0.11], "toe_out": 4}, {"ankle": [-0.535, 0.499, 0.11], "pitch": 203}]},
+      {"pelvis": [-0.07, 0.51], "torso": 73, "head": 82, "hands": [{"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.2, 0.08, 0.11], "toe_out": 4}, {"ankle": [-0.535, 0.499, 0.11], "pitch": 203}]}
+    ]
+  },
+  "cable_hip_adduction": {
+    "yaw": -70,
+    "tempo": [1.4, 0.4, 1.8, 0.3],
+    "elbow": [[-0.6, 0, 1], [-0.3, -1, 0.4]],
+    "knee": [[1, 0, 0]],
+    "grip": "up",
+    "cable": {"pulley": [0.08, 0.14, 1.05], "hand": "ankle"},
+    "tubes": [
+      {"from": [0.12, 0.02, -0.48], "to": [0.12, 1.046, -0.48]},
+      {"from": [-0.15, 0.02, -0.48], "to": [0.4, 0.02, -0.48]}
+    ],
+    "contacts": ["far_foot:floor"],
+    "keys": [
+      {"pelvis": [0, 0.95, -0.03], "torso": 90, "head": 90, "hands": [{"trunk": [0.05, 0.1, 0.2]}, {"at": [0.12, 1.1, 0.48]}], "feet": [{"ankle": [0.03, 0.2196, 0.5268], "pitch": 0, "toe_out": 5}, {"ankle": [0, 0.08, 0.11], "toe_out": 6}]},
+      {"pelvis": [0, 0.95, -0.03], "torso": 90, "head": 90, "hands": [{"trunk": [0.05, 0.1, 0.2]}, {"at": [0.12, 1.1, 0.48]}], "feet": [{"ankle": [0.08, 0.1341, 0.3364], "pitch": 0, "toe_out": 5}, {"ankle": [0, 0.08, 0.11], "toe_out": 6}]},
+      {"pelvis": [0, 0.95, -0.03], "torso": 90, "head": 90, "hands": [{"trunk": [0.05, 0.1, 0.2]}, {"at": [0.12, 1.1, 0.48]}], "feet": [{"ankle": [0.14, 0.1006, 0.1151], "pitch": 0, "toe_out": 5}, {"ankle": [0, 0.08, 0.11], "toe_out": 6}]},
+      {"pelvis": [0, 0.95, -0.03], "torso": 90, "head": 90, "hands": [{"trunk": [0.05, 0.1, 0.2]}, {"at": [0.12, 1.1, 0.48]}], "feet": [{"ankle": [0.19, 0.1254, -0.0945], "pitch": 0, "toe_out": 5}, {"ankle": [0, 0.08, 0.11], "toe_out": 6}]}
+    ]
+  },
+  "cable_hip_flexion": {
+    "yaw": -30,
+    "tempo": [1.2, 0.4, 1.8, 0.3],
+    "elbow": [[-1, 0, 0.7], [-0.3, -1, 0.4]],
+    "knee": [[1, 0.3, 0], [1, 0, 0]],
+    "grip": "up",
+    "cable": {"pulley": [-1.0, 0.14, 0.1], "hand": "ankle"},
+    "tubes": [
+      {"from": [0.3, 0.02, -0.4], "to": [0.3, 1.026, -0.4]},
+      {"from": [0, 0.02, -0.4], "to": [0.55, 0.02, -0.4]}
+    ],
+    "contacts": ["far_foot:floor"],
+    "keys": [
+      {"pelvis": [0, 0.95], "torso": 88, "head": 90, "hands": [{"trunk": [0.05, 0.1, 0.2]}, {"at": [0.3, 1.08, 0.4]}], "feet": [{"ankle": [-0.2993, 0.1276, 0.1], "pitch": -15.6}, {"ankle": [0, 0.08, 0.1], "toe_out": 6}]},
+      {"pelvis": [0, 0.95], "torso": 88, "head": 90, "hands": [{"trunk": [0.05, 0.1, 0.2]}, {"at": [0.3, 1.08, 0.4]}], "feet": [{"ankle": [-0.1061, 0.1439, 0.1], "pitch": -18.0}, {"ankle": [0, 0.08, 0.1], "toe_out": 6}]},
+      {"pelvis": [0, 0.95], "torso": 88, "head": 90, "hands": [{"trunk": [0.05, 0.1, 0.2]}, {"at": [0.3, 1.08, 0.4]}], "feet": [{"ankle": [0.1305, 0.2787, 0.1], "pitch": -16.8}, {"ankle": [0, 0.08, 0.1], "toe_out": 6}]},
+      {"pelvis": [0, 0.95], "torso": 90, "head": 90, "hands": [{"trunk": [0.05, 0.1, 0.2]}, {"at": [0.3, 1.08, 0.4]}], "feet": [{"ankle": [0.3861, 0.4979, 0.1], "pitch": -4.2}, {"ankle": [0, 0.08, 0.1], "toe_out": 6}]}
+    ]
+  },
+  "cable_woodchopper": {
+    "yaw": -30,
+    "tempo": [1.4, 0.4, 1.8, 0.4],
+    "elbow": [[-0.2, -1, 0.6]],
+    "knee": [[1, 0, 0.15]],
+    "grip": "across",
+    "cable": {"pulley": [0.4, 1.95, -1], "hand": "both"},
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.925], "torso": 90, "head": 90, "twist": -40, "hands": [{"at": [0.34, 1.655, -0.39]}, {"at": [0.34, 1.655, 0.494]}], "feet": [{"ankle": [0, 0.08, 0.19], "toe_out": 12}]},
+      {"pelvis": [0, 0.92], "torso": 89, "head": 89, "twist": -22, "hands": [{"at": [0.532, 1.471, -0.256]}, {"at": [0.532, 1.471, 0.36]}], "feet": [{"ankle": [0, 0.08, 0.19], "toe_out": 12}]},
+      {"pelvis": [0, 0.915], "torso": 87, "head": 87, "twist": 0, "hands": [{"at": [0.608, 1.234, 0.052]}, {"at": [0.608, 1.234, 0.052]}], "feet": [{"ankle": [0, 0.08, 0.19], "toe_out": 12}]},
+      {"pelvis": [0, 0.905], "torso": 83, "head": 83, "twist": 20, "hands": [{"at": [0.47, 1.029, 0.302]}, {"at": [0.47, 1.029, -0.198]}], "feet": [{"ankle": [0, 0.08, 0.19], "toe_out": 12}]},
+      {"pelvis": [0, 0.895], "torso": 79, "head": 79, "twist": 36, "hands": [{"at": [0.278, 0.902, 0.367]}, {"at": [0.278, 0.902, -0.263]}], "feet": [{"ankle": [0, 0.08, 0.19], "toe_out": 12}]}
+    ]
+  },
+  "chin_up": {
+    "yaw": 30,
+    "tempo": [1.4, 0.4, 2, 0.5],
+    "elbow": [[1, -0.45, 0.25]],
+    "knee": [[1, 0, 0.05]],
+    "grip": "across",
+    "pullup_bar": {"x": 0, "y": 2.3},
+    "contacts": ["hands:bar"],
+    "keys": [
+      {"shoulders": [0.0, 1.685], "torso": 90, "head": 86, "hands": [{"bar": [0.17]}], "feet": [{"ankle": [0.061, 0.317, 0.09], "pitch": -35, "toe_out": 6}]},
+      {"shoulders": [-0.045, 1.79], "torso": 94, "head": 90, "hands": [{"bar": [0.17]}], "feet": [{"ankle": [0.075, 0.424, 0.09], "pitch": -35, "toe_out": 6}]},
+      {"shoulders": [-0.09, 1.91], "torso": 98, "head": 93, "hands": [{"bar": [0.17]}], "feet": [{"ankle": [0.1, 0.552, 0.09], "pitch": -35, "toe_out": 6}]},
+      {"shoulders": [-0.125, 2.045], "torso": 101, "head": 93, "hands": [{"bar": [0.17]}], "feet": [{"ankle": [0.126, 0.697, 0.09], "pitch": -35, "toe_out": 6}]},
+      {"shoulders": [-0.14, 2.175], "torso": 101, "head": 84, "hands": [{"bar": [0.17]}], "feet": [{"ankle": [0.145, 0.832, 0.09], "pitch": -35, "toe_out": 6}]}
+    ]
+  },
+  "conventional_deadlift": {
+    "yaw": 30,
+    "tempo": [1.8, 0.4, 1.8, 0.6],
+    "elbow": [[-1, 0, 0]],
+    "knee": [[1, 0, 0.02]],
+    "prop": "barbell",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [-0.3006, 0.5622], "torso": 32.8522, "head": 49.6391, "hands": [{"at": [0.13, 0.225, 0.28]}], "feet": [{"ankle": [0, 0.08, 0.09], "toe_out": 8}]},
+      {"pelvis": [-0.3238, 0.6787], "torso": 36.6828, "head": 52.5121, "hands": [{"at": [0.13, 0.3713, 0.28]}], "feet": [{"ankle": [0, 0.08, 0.09], "toe_out": 8}]},
+      {"pelvis": [-0.3066, 0.7806], "torso": 43.0274, "head": 57.2705, "hands": [{"at": [0.13, 0.5175, 0.28]}], "feet": [{"ankle": [0, 0.08, 0.09], "toe_out": 8}]},
+      {"pelvis": [-0.1954, 0.8369], "torso": 59.565, "head": 69.6737, "hands": [{"at": [0.13, 0.6638, 0.28]}], "feet": [{"ankle": [0, 0.08, 0.09], "toe_out": 8}]},
+      {"pelvis": [-0.0164, 0.9059], "torso": 87.576, "head": 90.682, "hands": [{"at": [0.13, 0.81, 0.28]}], "feet": [{"ankle": [0, 0.08, 0.09], "toe_out": 8}]}
+    ]
+  },
+  "copenhagen_plank": {
+    "yaw": 25,
+    "tempo": [2, 0.6, 2, 0.6],
+    "elbow": [[0, 1, -0.6], [0, -1, 0]],
+    "knee": [[0, 0, 1], [0, 0, -1]],
+    "bench": {"x": -1.38, "top": 0.455, "half_length": 0.2, "half_width": 0.25},
+    "contacts": [],
+    "keys": [
+      {"pelvis": [-0.4905, 0.42], "torso": 11.1863, "roll": 90, "head": 11.1863, "hands": [{"at": [-0.3905, 0.62, 0.03]}, {"at": [0.02, 0.045, -0.33]}], "feet": [{"ankle": [-1.385, 0.505, 0.0], "pitch": -88}, {"ankle": [-1.33, 0.15, 0.0], "pitch": -80}]},
+      {"pelvis": [-0.4955, 0.45], "torso": 7.7008, "roll": 90, "head": 7.7008, "hands": [{"at": [-0.3955, 0.65, 0.03]}, {"at": [0.02, 0.045, -0.33]}], "feet": [{"ankle": [-1.385, 0.505, 0.0], "pitch": -88}, {"ankle": [-1.33, 0.159, 0.0], "pitch": -80}]}
+    ]
+  },
+  "dead_bug": {
+    "yaw": 30,
+    "tempo": [1.8, 0.5, 1.8, 0.4],
+    "elbow": [[0.1, 0.1, 1]],
+    "knee": [[0, 1, 0]],
+    "grip": "across",
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0, 0.115], "torso": 180, "head": 174, "hands": [{"at": [-0.5, 0.739, 0.17]}, {"at": [-0.5, 0.739, 0.17]}], "feet": [{"ankle": [0.44, 0.555, 0.11], "pitch": 90}, {"ankle": [0.44, 0.555, 0.11], "pitch": 90}]},
+      {"pelvis": [0, 0.115], "torso": 180, "head": 174, "hands": [{"at": [-0.5, 0.739, 0.17]}, {"at": [-0.812, 0.6554, 0.17]}], "feet": [{"ankle": [0.6397, 0.5147, 0.11], "pitch": 91}, {"ankle": [0.44, 0.555, 0.11], "pitch": 90}]},
+      {"pelvis": [0, 0.115], "torso": 180, "head": 174, "hands": [{"at": [-0.5, 0.739, 0.17]}, {"at": [-1.0404, 0.427, 0.17]}], "feet": [{"ankle": [0.8002, 0.3827, 0.11], "pitch": 92}, {"ankle": [0.44, 0.555, 0.11], "pitch": 90}]},
+      {"pelvis": [0, 0.115], "torso": 180, "head": 174, "hands": [{"at": [-0.5, 0.739, 0.17]}, {"at": [-1.1225, 0.1585, 0.17]}], "feet": [{"ankle": [0.8767, 0.1763, 0.11], "pitch": 91}, {"ankle": [0.44, 0.555, 0.11], "pitch": 90}]}
+    ]
+  },
+  "dip": {
+    "yaw": 30,
+    "tempo": [1.6, 0.2, 1.2, 0.4],
+    "elbow": [[-1, 0.1, 0.15]],
+    "knee": [[1, 0, 0.05]],
+    "handles": true,
+    "grip": "along",
+    "tubes": [
+      {"from": [0.08, 1.15, 0.27], "to": [0.4, 1.15, 0.27]},
+      {"from": [-0.08, 1.15, 0.27], "to": [-0.35, 1.15, 0.27]},
+      {"from": [0.4, 1.15, 0.27], "to": [0.4, 0.02, 0.27]},
+      {"from": [0.4, 0.02, 0.27], "to": [-0.35, 0.02, 0.27]},
+      {"from": [-0.35, 1.15, 0.27], "to": [-0.35, 0.02, 0.27]},
+      {"from": [0.08, 1.15, -0.27], "to": [0.4, 1.15, -0.27]},
+      {"from": [-0.08, 1.15, -0.27], "to": [-0.35, 1.15, -0.27]},
+      {"from": [0.4, 1.15, -0.27], "to": [0.4, 0.02, -0.27]},
+      {"from": [0.4, 0.02, -0.27], "to": [-0.35, 0.02, -0.27]},
+      {"from": [-0.35, 1.15, -0.27], "to": [-0.35, 0.02, -0.27]},
+      {"from": [0.4, 0.02, -0.27], "to": [0.4, 0.02, 0.27]}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [-0.0323, 1.2527], "torso": 84, "head": 88, "hands": [{"at": [0, 1.15, 0.27]}], "feet": [{"ankle": [-0.3923, 0.6327, 0.08], "pitch": -50}]},
+      {"pelvis": [-0.054, 1.1809], "torso": 78, "head": 82, "hands": [{"at": [0, 1.15, 0.27]}], "feet": [{"ankle": [-0.414, 0.5609, 0.08], "pitch": -50}]},
+      {"pelvis": [-0.0645, 1.1045], "torso": 72, "head": 76, "hands": [{"at": [0, 1.15, 0.27]}], "feet": [{"ankle": [-0.4245, 0.4845, 0.08], "pitch": -50}]},
+      {"pelvis": [-0.0754, 1.0297], "torso": 67, "head": 71, "hands": [{"at": [0, 1.15, 0.27]}], "feet": [{"ankle": [-0.4354, 0.4097, 0.08], "pitch": -50}]}
+    ]
+  },
+  "dumbbell_bench_press": {
+    "yaw": 30,
+    "tempo": [2, 0.3, 1, 0.5],
+    "elbow": [[0.6, -0.3, 1]],
+    "knee": [[1, 1, 0]],
+    "prop": "dumbbells",
+    "bench": {"x": -0.19, "top": 0.45, "half_length": 0.61, "half_width": 0.15},
+    "contacts": ["feet:floor", "back:bench"],
+    "keys": [
+      {"shoulders": [-0.25], "torso": 180, "head": 180, "hands": [{"at": [-0.24, 1.13, 0.28]}], "feet": [{"ankle": [0.62, 0.08, 0.28], "toe_out": 8}]},
+      {"shoulders": [-0.25], "torso": 180, "head": 180, "hands": [{"at": [-0.05, 0.78, 0.28]}], "feet": [{"ankle": [0.62, 0.08, 0.28], "toe_out": 8}]}
+    ]
+  },
+  "dumbbell_shoulder_press": {
+    "yaw": 75,
+    "tempo": [1.6, 0.3, 1.8, 0.5],
+    "elbow": [[0, -1, 1]],
+    "knee": [[1, 0, 0]],
+    "prop": "dumbbells",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.955], "torso": 90, "head": 90, "hands": [{"at": [0.05, 1.53, 0.37]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.955], "torso": 90, "head": 90, "hands": [{"at": [0.04, 1.76, 0.33]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.955], "torso": 90, "head": 90, "hands": [{"at": [0.03, 1.99, 0.22]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]}
+    ]
+  },
+  "face_pull": {
+    "yaw": 50,
+    "tempo": [1.2, 0.5, 1.7, 0.3],
+    "elbow": [[-0.35, 0.45, 1]],
+    "knee": [[1, 0, 0.15]],
+    "grip": "up",
+    "cable": {"pulley": [0.98, 1.66, 0], "hand": "both", "handle": "rope"},
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [-0.01, 0.93], "torso": 90, "head": 90, "hands": [{"at": [0.59, 1.5, 0.06]}], "feet": [{"ankle": [0.0, 0.08, 0.15], "pitch": 0, "toe_out": 10}]},
+      {"pelvis": [-0.01, 0.93], "torso": 91, "head": 90, "hands": [{"at": [0.43, 1.56, 0.12]}], "feet": [{"ankle": [0.0, 0.08, 0.15], "pitch": 0, "toe_out": 10}]},
+      {"pelvis": [-0.01, 0.93], "torso": 92, "head": 90, "hands": [{"at": [0.27, 1.61, 0.18]}], "feet": [{"ankle": [0.0, 0.08, 0.15], "pitch": 0, "toe_out": 10}]},
+      {"pelvis": [-0.01, 0.93], "torso": 93, "head": 90, "hands": [{"at": [0.13, 1.64, 0.22]}], "feet": [{"ankle": [0.0, 0.08, 0.15], "pitch": 0, "toe_out": 10}]}
+    ]
+  },
+  "farmers_carry": {
+    "yaw": 30,
+    "tempo": [0.75, 0.05, 0.75, 0.05],
+    "elbow": [[-1, 0, 0.2]],
+    "knee": [[1, 0, 0]],
+    "prop": "dumbbells",
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0, 0.945], "torso": 88, "head": 90, "hands": [{"hang": [0.02, 0.29]}, {"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.12, 0.32, 0.1], "pitch": -14, "toe_out": 4}, {"ankle": [0.02, 0.08, 0.1], "pitch": 0, "toe_out": 4}]},
+      {"pelvis": [0, 0.945], "torso": 88, "head": 90, "hands": [{"hang": [0.02, 0.29]}, {"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.065, 0.188, 0.1], "pitch": -6.3, "toe_out": 4}, {"ankle": [0.02, 0.08, 0.1], "pitch": 0, "toe_out": 4}]},
+      {"pelvis": [0, 0.945], "torso": 88, "head": 90, "hands": [{"hang": [0.02, 0.29]}, {"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.02, 0.08, 0.1], "pitch": 0, "toe_out": 4}, {"ankle": [0.02, 0.08, 0.1], "pitch": 0, "toe_out": 4}]},
+      {"pelvis": [0, 0.945], "torso": 88, "head": 90, "hands": [{"hang": [0.02, 0.29]}, {"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.02, 0.08, 0.1], "pitch": 0, "toe_out": 4}, {"ankle": [0.065, 0.188, 0.1], "pitch": -6.3, "toe_out": 4}]},
+      {"pelvis": [0, 0.945], "torso": 88, "head": 90, "hands": [{"hang": [0.02, 0.29]}, {"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.02, 0.08, 0.1], "pitch": 0, "toe_out": 4}, {"ankle": [0.12, 0.32, 0.1], "pitch": -14, "toe_out": 4}]}
+    ]
+  },
+  "front_raise": {
+    "yaw": 30,
+    "tempo": [1.3, 0.3, 1.8, 0.4],
+    "elbow": [[-0.3, -1, 0.5]],
+    "knee": [[1, 0, 0]],
+    "prop": "dumbbells",
+    "grip": "across",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.2471, 0.8884, 0.2]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.4325, 1.0111, 0.2]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.566, 1.2018, 0.2]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.6184, 1.4286, 0.2]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]}
+    ]
+  },
+  "front_squat": {
+    "yaw": 30,
+    "tempo": [2, 0.2, 1.2, 0.6],
+    "elbow": [[0.45, -1, 0.1]],
+    "knee": [[1, 0, 0.35]],
+    "prop": "barbell",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [-0.1, 0.955], "torso": 82, "head": 90, "hands": [{"trunk": [0.14, 0.54, 0.3]}], "feet": [{"ankle": [0, 0.08, 0.15], "toe_out": 8}]},
+      {"pelvis": [-0.18, 0.72], "torso": 74, "head": 84, "hands": [{"trunk": [0.14, 0.54, 0.3]}], "feet": [{"ankle": [0, 0.08, 0.15], "toe_out": 8}]},
+      {"pelvis": [-0.26, 0.5], "torso": 65, "head": 76, "hands": [{"trunk": [0.14, 0.54, 0.3]}], "feet": [{"ankle": [0, 0.08, 0.15], "toe_out": 8}]}
+    ]
+  },
+  "glute_bridge": {
+    "yaw": -35,
+    "tempo": [1.4, 0.8, 1.6, 0.4],
+    "elbow": [[0, 0.3, 1]],
+    "knee": [[0, 1, 0.05]],
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"shoulders": [0, 0.118], "torso": 180, "head": 178, "hands": [{"palm": [0.61, 0.03, 0.27]}], "feet": [{"ankle": [0.95, 0.08, 0.13], "toe_out": 6}]},
+      {"shoulders": [0, 0.118], "torso": 188.5, "head": 178, "hands": [{"palm": [0.61, 0.03, 0.27]}], "feet": [{"ankle": [0.95, 0.08, 0.13], "toe_out": 6}]},
+      {"shoulders": [0, 0.118], "torso": 197, "head": 178, "hands": [{"palm": [0.61, 0.03, 0.27]}], "feet": [{"ankle": [0.95, 0.08, 0.13], "toe_out": 6}]},
+      {"shoulders": [0, 0.118], "torso": 205, "head": 178, "hands": [{"palm": [0.61, 0.03, 0.27]}], "feet": [{"ankle": [0.95, 0.08, 0.13], "toe_out": 6}]}
+    ]
+  },
+  "goblet_squat": {
+    "yaw": 30,
+    "tempo": [2, 0.2, 1.2, 0.6],
+    "elbow": [[-0.2, -1, 0.6]],
+    "knee": [[1, 0, 0.5]],
+    "prop": "goblet",
+    "grip": "up",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [-0.05, 0.955], "torso": 86, "head": 90, "hands": [{"trunk": [0.2, 0.36, 0.05]}], "feet": [{"ankle": [0, 0.08, 0.2], "toe_out": 8}]},
+      {"pelvis": [-0.15, 0.72], "torso": 80, "head": 86, "hands": [{"trunk": [0.2, 0.36, 0.05]}], "feet": [{"ankle": [0, 0.08, 0.2], "toe_out": 8}]},
+      {"pelvis": [-0.22, 0.5], "torso": 72, "head": 80, "hands": [{"trunk": [0.2, 0.36, 0.05]}], "feet": [{"ankle": [0, 0.08, 0.2], "toe_out": 8}]}
+    ]
+  },
+  "good_morning": {
+    "yaw": 30,
+    "tempo": [2.2, 0.3, 1.4, 0.5],
+    "elbow": [[-0.6, -1, 0.3]],
+    "knee": [[1, 0, 0.2]],
+    "prop": "barbell",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.955], "torso": 86, "head": 92, "hands": [{"back": [0.45, 0.44]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [-0.2, 0.9], "torso": 58, "head": 64, "hands": [{"back": [0.45, 0.44]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [-0.37, 0.83], "torso": 28, "head": 33, "hands": [{"back": [0.45, 0.44]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]}
+    ]
+  },
+  "hack_squat": {
+    "yaw": -30,
+    "tempo": [2, 0.2, 1.4, 0.5],
+    "elbow": [[0.3, -1, 0.4]],
+    "knee": [[1, 0.3, 0.3]],
+    "handles": true,
+    "pads": [
+      {"on": "torso", "center": [-0.17, 0.26, 0], "half": [0.34, 0.045, 0.15], "angle": -90},
+      {"on": "torso", "center": [-0.01, 0.64, 0.155], "half": [0.11, 0.04, 0.045], "angle": 180},
+      {"on": "torso", "center": [-0.01, 0.64, -0.155], "half": [0.11, 0.04, 0.045], "angle": 180},
+      {"center": [0.6108, 0.1287, 0], "half": [0.2001, 0.02, 0.3], "angle": 20.0198}
+    ],
+    "tubes": [
+      {"from": [0.299, 0.02, -0.1], "to": [-1.053, 1.95, -0.1]},
+      {"from": [0.299, 0.02, 0.1], "to": [-1.053, 1.95, 0.1]},
+      {"from": [-0.9, 0.02, 0], "to": [0.75, 0.02, 0]},
+      {"from": [0.616, 0.115, 0], "to": [0.55, 0.02, 0]}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0, 0.9], "torso": 125, "head": 112, "hands": [{"trunk": [0.17, 0.52, 0.28]}], "feet": [{"ankle": [0.5, 0.2, 0.15], "pitch": 20}]},
+      {"pelvis": [0.241, 0.556], "torso": 125, "head": 112, "hands": [{"trunk": [0.17, 0.52, 0.28]}], "feet": [{"ankle": [0.5, 0.2, 0.15], "pitch": 20}]}
+    ]
+  },
+  "hammer_curl": {
+    "tempo": [1.2, 0.3, 1.7, 0.3],
+    "elbow": [[-1, -0.35, 0.08]],
+    "knee": [[1, 0, 0]],
+    "prop": "dumbbells",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.1737, 0.8642, 0.24]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.3008, 0.9851, 0.24]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.3649, 1.1627, 0.24]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.326, 1.343, 0.24]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.2272, 1.4482, 0.24]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]}
+    ],
+    "yaw": -30,
+    "grip": "neutral"
+  },
+  "hanging_leg_raise": {
+    "yaw": -40,
+    "tempo": [1.4, 0.4, 2, 0.4],
+    "elbow": [[0.2, -0.5, 1]],
+    "knee": [[1, 1, 0]],
+    "grip": "across",
+    "pullup_bar": {"x": 0, "y": 2.3},
+    "contacts": ["hands:bar"],
+    "keys": [
+      {"shoulders": [0, 1.6898], "torso": 91.0, "head": 87, "hands": [{"bar": [0.3]}], "feet": [{"ankle": [0.0697, 0.318, 0.07], "pitch": -26}], "curl": 0},
+      {"shoulders": [-0.04, 1.6911], "torso": 94.8, "head": 89, "hands": [{"bar": [0.3]}], "feet": [{"ankle": [0.4749, 0.4672, 0.07], "pitch": 4}], "curl": 3},
+      {"shoulders": [-0.085, 1.6957], "torso": 104.4, "head": 95, "hands": [{"bar": [0.3]}], "feet": [{"ankle": [0.7788, 0.8187, 0.07], "pitch": 34}], "curl": 9},
+      {"shoulders": [-0.12, 1.7017], "torso": 118.8, "head": 104, "hands": [{"bar": [0.3]}], "feet": [{"ankle": [0.9064, 1.2871, 0.07], "pitch": 64}], "curl": 18}
+    ]
+  },
+  "hip_abduction_machine": {
+    "yaw": 30,
+    "tempo": [1.2, 0.5, 1.6, 0.3],
+    "elbow": [[-1, -0.2, 0.6]],
+    "knee": [[0.0, 1.0, 0.0]],
+    "grip": "along",
+    "handles": true,
+    "pads": [
+      {"center": [0.03, 0.485, 0], "half": [0.16, 0.045, 0.17], "angle": 0},
+      {"center": [-0.1915, 0.9116, 0], "half": [0.24, 0.045, 0.11], "angle": -84},
+      {"center": [0.45, 0.0675, 0], "half": [0.12, 0.0325, 0.47], "angle": 0},
+      {"on": "near_knee", "center": [-0.05, 0, 0.1], "half": [0.09, 0.06, 0.028]},
+      {"on": "far_knee", "center": [-0.05, 0, 0.1], "half": [0.09, 0.06, 0.028]}
+    ],
+    "tubes": [
+      {"from": [-0.4, 0.025, 0], "to": [0.47, 0.025, 0]},
+      {"from": [0.02, 0.025, 0], "to": [0.02, 0.45, 0]},
+      {"from": [-0.28, 0.025, 0], "to": [-0.2415, 0.8116, 0]},
+      {"from": [0.02, 0.42, -0.275], "to": [0.02, 0.42, 0.275]},
+      {"from": [0.02, 0.42, 0.275], "to": [0.095, 0.55, 0.275]},
+      {"from": [0.02, 0.42, -0.275], "to": [0.095, 0.55, -0.275]}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0, 0.62], "torso": 94, "head": 92, "hands": [{"at": [0.02, 0.55, 0.275]}], "feet": [{"ankle": [0.44, 0.18, 0.0962], "pitch": 0, "toe_out": 0.0}]},
+      {"pelvis": [0, 0.62], "torso": 94, "head": 92, "hands": [{"at": [0.02, 0.55, 0.275]}], "feet": [{"ankle": [0.4287, 0.18, 0.199], "pitch": 0, "toe_out": 10.4}]},
+      {"pelvis": [0, 0.62], "torso": 94, "head": 92, "hands": [{"at": [0.02, 0.55, 0.275]}], "feet": [{"ankle": [0.3938, 0.18, 0.2963], "pitch": 0, "toe_out": 21.2}]},
+      {"pelvis": [0, 0.62], "torso": 94, "head": 92, "hands": [{"at": [0.02, 0.55, 0.275]}], "feet": [{"ankle": [0.3371, 0.18, 0.3828], "pitch": 0, "toe_out": 32.0}]}
+    ]
+  },
+  "hip_thrust": {
+    "yaw": 30,
+    "tempo": [1.4, 0.8, 1.6, 0.4],
+    "elbow": [[-0.2, -0.3, 1]],
+    "knee": [[0.2, 1, 0.1]],
+    "prop": "barbell",
+    "bench": {"x": -0.14, "top": 0.4, "half_length": 0.14, "half_width": 0.6},
+    "contacts": ["feet:floor", "back:bench", "bar:hips"],
+    "keys": [
+      {"shoulders": [0], "torso": 140, "head": 112, "hands": [{"hips": [0.08, 0.27]}], "feet": [{"ankle": [0.94, 0.08, 0.17], "toe_out": 10}]},
+      {"shoulders": [0], "torso": 151, "head": 122, "hands": [{"hips": [0.08, 0.27]}], "feet": [{"ankle": [0.94, 0.08, 0.17], "toe_out": 10}]},
+      {"shoulders": [0], "torso": 162, "head": 132, "hands": [{"hips": [0.08, 0.27]}], "feet": [{"ankle": [0.94, 0.08, 0.17], "toe_out": 10}]},
+      {"shoulders": [0], "torso": 173, "head": 142, "hands": [{"hips": [0.08, 0.27]}], "feet": [{"ankle": [0.94, 0.08, 0.17], "toe_out": 10}]},
+      {"shoulders": [0], "torso": 183, "head": 151, "hands": [{"hips": [0.08, 0.27]}], "feet": [{"ankle": [0.94, 0.08, 0.17], "toe_out": 10}]}
+    ]
+  },
+  "hollow_body_hold": {
+    "yaw": -30,
+    "tempo": [1.6, 0.2, 1.6, 0.2],
+    "elbow": [[0, 0.2, 1]],
+    "knee": [[0, 1, 0]],
+    "grip": "across",
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0, 0.115], "torso": 172, "head": 150, "hands": [{"at": [-1.0697, 0.4534, 0.15]}], "feet": [{"ankle": [0.8535, 0.3121, 0.065], "pitch": 58}], "curl": 20},
+      {"pelvis": [0, 0.115], "torso": 175, "head": 153, "hands": [{"at": [-1.086, 0.3969, 0.15]}], "feet": [{"ankle": [0.8421, 0.3565, 0.065], "pitch": 61}], "curl": 20}
+    ]
+  },
+  "incline_bench_press": {
+    "yaw": -35,
+    "tempo": [2, 0.3, 1.1, 0.5],
+    "elbow": [[0.2, -1, 0.6]],
+    "knee": [[1, 1, 0.1]],
+    "prop": "barbell",
+    "pads": [
+      {"center": [0.03, 0.385, 0], "half": [0.2, 0.045, 0.16], "angle": 8},
+      {"on": "torso", "center": [-0.17, 0.34, 0], "half": [0.36, 0.045, 0.16], "angle": -90}
+    ],
+    "tubes": [
+      {"from": [-0.75, 0.02, 0], "to": [0.35, 0.02, 0]},
+      {"from": [0.03, 0.02, 0], "to": [0.03, 0.35, 0]},
+      {"from": [-0.5, 0.02, 0], "to": [-0.45, 0.6, 0]},
+      {"from": [-0.75, 0.02, -0.25], "to": [-0.75, 0.02, 0.25]}
+    ],
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.55], "torso": 140, "head": 136, "hands": [{"at": [-0.37, 1.43, 0.4]}], "feet": [{"ankle": [0.5, 0.08, 0.24], "toe_out": 8}]},
+      {"pelvis": [0, 0.55], "torso": 140, "head": 136, "hands": [{"at": [-0.31, 1.18, 0.4]}], "feet": [{"ankle": [0.5, 0.08, 0.24], "toe_out": 8}]},
+      {"pelvis": [0, 0.55], "torso": 140, "head": 136, "hands": [{"at": [-0.215, 0.95, 0.4]}], "feet": [{"ankle": [0.5, 0.08, 0.24], "toe_out": 8}]}
+    ]
+  },
+  "inverted_row": {
+    "yaw": 45,
+    "tempo": [1.2, 0.4, 1.8, 0.3],
+    "elbow": [[0.6, -1, 0.8]],
+    "knee": [[0, 1, 0]],
+    "grip": "across",
+    "pullup_bar": {"x": 0.0, "y": 0.95},
+    "contacts": ["hands:bar"],
+    "keys": [
+      {"pelvis": [0.1465, 0.3034], "torso": 164.6, "head": 159.6, "hands": [{"bar": [0.29]}], "feet": [{"ankle": [0.9937, 0.07, 0.1], "pitch": 74.6, "toe_out": 4}]},
+      {"pelvis": [0.1711, 0.3792], "torso": 159.4, "head": 154.4, "hands": [{"bar": [0.29]}], "feet": [{"ankle": [0.9937, 0.07, 0.1], "pitch": 69.4, "toe_out": 4}]},
+      {"pelvis": [0.2025, 0.4525], "torso": 154.2, "head": 149.2, "hands": [{"bar": [0.29]}], "feet": [{"ankle": [0.9937, 0.07, 0.1], "pitch": 64.2, "toe_out": 4}]},
+      {"pelvis": [0.2396, 0.5213], "torso": 149.1, "head": 144.1, "hands": [{"bar": [0.29]}], "feet": [{"ankle": [0.9937, 0.07, 0.1], "pitch": 59.1, "toe_out": 4}]},
+      {"pelvis": [0.2813, 0.5846], "torso": 144.16, "head": 139.16, "hands": [{"bar": [0.29]}], "feet": [{"ankle": [0.9937, 0.07, 0.1], "pitch": 54.16, "toe_out": 4}]}
+    ]
+  },
+  "kettlebell_swing": {
+    "yaw": 30,
+    "tempo": [0.8, 0.2, 0.9, 0.15],
+    "elbow": [[0, -1, 0.1]],
+    "knee": [[1, 0, 0.6]],
+    "prop": "kettlebell",
+    "grip": "across",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [-0.3, 0.79], "torso": 28, "head": 44, "hands": [{"at": [-0.2019, 0.5157, 0.05]}], "feet": [{"ankle": [0, 0.08, 0.27], "toe_out": 16}]},
+      {"pelvis": [-0.21, 0.85], "torso": 46, "head": 62, "hands": [{"at": [-0.0008, 0.6114, 0.05]}], "feet": [{"ankle": [0, 0.08, 0.27], "toe_out": 16}]},
+      {"pelvis": [-0.1, 0.92], "torso": 68, "head": 84, "hands": [{"at": [0.277, 0.7996, 0.05]}], "feet": [{"ankle": [0, 0.08, 0.27], "toe_out": 16}]},
+      {"pelvis": [-0.02, 0.945], "torso": 86, "head": 92, "hands": [{"at": [0.4987, 1.0658, 0.05]}], "feet": [{"ankle": [0, 0.08, 0.27], "toe_out": 16}]},
+      {"pelvis": [0, 0.945], "torso": 91, "head": 92, "hands": [{"at": [0.6038, 1.4021, 0.05]}], "feet": [{"ankle": [0, 0.08, 0.27], "toe_out": 16}]}
+    ]
+  },
+  "landmine_press": {
+    "yaw": 30,
+    "tempo": [1.1, 0.3, 1.6, 0.4],
+    "elbow": [[-0.3, -1, 0.3], [-1, 0, 0.7]],
+    "knee": [[1, 0, 0]],
+    "landmine": [1.75, 0.03, 0.2],
+    "pads": [
+      {"center": [1.8, 0.03, 0.2], "half": [0.13, 0.03, 0.13]}
+    ],
+    "contacts": ["near_foot:floor"],
+    "keys": [
+      {"pelvis": [-0.02, 0.92], "torso": 84, "head": 88, "hands": [{"at": [0.2406, 1.3421, 0.2]}, {"trunk": [0.05, 0.1, 0.2]}], "feet": [{"ankle": [0.17, 0.08, 0.13], "toe_out": 6}, {"ankle": [-0.22, 0.1, 0.13], "pitch": -18, "toe_out": 10}]},
+      {"pelvis": [-0.0, 0.92], "torso": 82, "head": 86, "hands": [{"at": [0.3733, 1.4807, 0.2]}, {"trunk": [0.05, 0.1, 0.2]}], "feet": [{"ankle": [0.17, 0.08, 0.13], "toe_out": 6}, {"ankle": [-0.22, 0.1, 0.13], "pitch": -18, "toe_out": 10}]},
+      {"pelvis": [0.02, 0.92], "torso": 80, "head": 84, "hands": [{"at": [0.5187, 1.606, 0.2]}, {"trunk": [0.05, 0.1, 0.2]}], "feet": [{"ankle": [0.17, 0.08, 0.13], "toe_out": 6}, {"ankle": [-0.22, 0.1, 0.13], "pitch": -18, "toe_out": 10}]},
+      {"pelvis": [0.04, 0.92], "torso": 78, "head": 82, "hands": [{"at": [0.6607, 1.7073, 0.2]}, {"trunk": [0.05, 0.1, 0.2]}], "feet": [{"ankle": [0.17, 0.08, 0.13], "toe_out": 6}, {"ankle": [-0.22, 0.1, 0.13], "pitch": -18, "toe_out": 10}]}
+    ]
+  },
+  "lat_pulldown": {
+    "yaw": 30,
+    "tempo": [1.3, 0.4, 1.9, 0.3],
+    "elbow": [[-0.25, -1, 0.55]],
+    "knee": [[1, 0.5, 0.05]],
+    "grip": "across",
+    "cable": {"pulley": [0.55, 2.3, 0], "hand": "both"},
+    "pads": [
+      {"center": [-0.02, 0.445, 0], "half": [0.17, 0.045, 0.17], "angle": 0},
+      {"center": [0.29, 0.725, 0], "half": [0.065, 0.045, 0.21], "angle": 0}
+    ],
+    "tubes": [
+      {"from": [-0.22, 0.02, 0], "to": [0.75, 0.02, 0]},
+      {"from": [-0.02, 0.02, 0], "to": [-0.02, 0.4, 0]},
+      {"from": [0.29, 0.725, 0], "to": [0.55, 0.725, 0]},
+      {"from": [-0.22, 0.02, -0.28], "to": [-0.22, 0.02, 0.28], "r": 0.022}
+    ],
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.6], "torso": 97, "head": 94, "hands": [{"at": [0.075, 1.665, 0.4]}], "feet": [{"ankle": [0.44, 0.08, 0.13], "pitch": 0, "toe_out": 6}]},
+      {"pelvis": [0, 0.6], "torso": 101, "head": 97, "hands": [{"at": [0.115, 1.52, 0.4]}], "feet": [{"ankle": [0.44, 0.08, 0.13], "pitch": 0, "toe_out": 6}]},
+      {"pelvis": [0, 0.6], "torso": 104, "head": 99, "hands": [{"at": [0.13, 1.33, 0.39]}], "feet": [{"ankle": [0.44, 0.08, 0.13], "pitch": 0, "toe_out": 6}]},
+      {"pelvis": [0, 0.6], "torso": 107, "head": 98, "hands": [{"at": [0.095, 1.17, 0.37]}], "feet": [{"ankle": [0.44, 0.08, 0.13], "pitch": 0, "toe_out": 6}]},
+      {"pelvis": [0, 0.6], "torso": 108, "head": 97, "hands": [{"at": [0.05, 1.06, 0.35]}], "feet": [{"ankle": [0.44, 0.08, 0.13], "pitch": 0, "toe_out": 6}]}
+    ]
+  },
+  "lateral_lunge": {
+    "yaw": -50,
+    "tempo": [1.8, 0.3, 1.5, 0.5],
+    "elbow": [[-1, 0, 0.2]],
+    "knee": [[1, 0, 0.1]],
+    "prop": "dumbbells",
+    "contacts": ["far_foot:floor"],
+    "keys": [
+      {"pelvis": [0, 0.95, 0], "torso": 88, "head": 100, "hands": [{"at": [0.0374, 0.8434, 0.29]}, {"at": [0.0374, 0.8434, 0.29]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}, {"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [-0.05, 0.92, 0.1], "torso": 78, "head": 90, "hands": [{"at": [0.094, 0.8038, 0.39]}, {"at": [0.154, 0.8056, 0.16]}], "feet": [{"ankle": [0, 0.16, 0.45], "toe_out": 8}, {"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [-0.15, 0.76, 0.36], "torso": 66, "head": 78, "hands": [{"at": [0.1134, 0.628, 0.71]}, {"at": [0.2734, 0.6393, -0.19]}], "feet": [{"ankle": [0, 0.08, 0.78], "toe_out": 8}, {"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [-0.27, 0.52, 0.6], "torso": 52, "head": 64, "hands": [{"at": [0.0678, 0.3328, 0.98]}, {"at": [0.2278, 0.3261, -0.44]}], "feet": [{"ankle": [0, 0.08, 0.78], "toe_out": 8}, {"ankle": [0, 0.08, 0.12], "toe_out": 8}]}
+    ]
+  },
+  "lateral_raise": {
+    "yaw": -75,
+    "tempo": [1.2, 0.3, 2, 0.3],
+    "elbow": [[-1, 0.6, 0.4]],
+    "knee": [[1, 0, 0]],
+    "prop": "dumbbells",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.955], "torso": 88, "head": 90, "hands": [{"at": [0.08, 0.86, 0.25]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.955], "torso": 88, "head": 90, "hands": [{"at": [0.08, 1.04, 0.61]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.955], "torso": 88, "head": 90, "hands": [{"at": [0.08, 1.4, 0.78]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]}
+    ]
+  },
+  "leg_extension": {
+    "yaw": 30,
+    "tempo": [1.2, 0.4, 1.8, 0.3],
+    "elbow": [[-1, -0.2, 0.5]],
+    "knee": [[0.3, 1, 0.02]],
+    "grip": "along",
+    "handles": true,
+    "pads": [
+      {"center": [0.095, 0.565, 0], "half": [0.235, 0.045, 0.17], "angle": 0},
+      {"center": [-0.2097, 0.9677, 0], "half": [0.27, 0.045, 0.15], "angle": -80},
+      {"center": [0.085, 0.07, 0], "half": [0.042, 0.042, 0.2], "angle": 0, "on": "feet"},
+      {"center": [0.0425, 0.255, 0.215], "half": [0.018, 0.1898, 0.012], "angle": 12.9381, "on": "feet"}
+    ],
+    "tubes": [
+      {"from": [-0.45, 0.025, 0], "to": [0.55, 0.025, 0]},
+      {"from": [0.06, 0.025, 0], "to": [0.06, 0.53, 0]},
+      {"from": [-0.3, 0.025, 0], "to": [-0.2597, 0.8677, 0]},
+      {"from": [0.06, 0.5, 0], "to": [0.135, 0.5, 0.25]},
+      {"from": [0.135, 0.5, 0.25], "to": [0.135, 0.63, 0.25]},
+      {"from": [0.06, 0.5, 0.23], "to": [0.438, 0.7, 0.245]},
+      {"from": [0.438, 0.7, 0.223], "to": [0.438, 0.7, 0.268], "r": 0.03},
+      {"from": [0.06, 0.5, 0], "to": [0.135, 0.5, -0.25]},
+      {"from": [0.135, 0.5, -0.25], "to": [0.135, 0.63, -0.25]}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0, 0.7], "torso": 100, "head": 94, "hands": [{"at": [0.06, 0.63, 0.25]}], "feet": [{"ankle": [0.392, 0.2624, 0.11], "pitch": -6}]},
+      {"pelvis": [0, 0.7], "torso": 100, "head": 94, "hands": [{"at": [0.06, 0.63, 0.25]}], "feet": [{"ankle": [0.617, 0.298, 0.11], "pitch": 24}]},
+      {"pelvis": [0, 0.7], "torso": 100, "head": 94, "hands": [{"at": [0.06, 0.63, 0.25]}], "feet": [{"ankle": [0.794, 0.4414, 0.11], "pitch": 54}]},
+      {"pelvis": [0, 0.7], "torso": 100, "head": 94, "hands": [{"at": [0.06, 0.63, 0.25]}], "feet": [{"ankle": [0.8747, 0.6464, 0.11], "pitch": 83}]}
+    ]
+  },
+  "leg_press": {
+    "yaw": 30,
+    "tempo": [1.8, 0.2, 1.4, 0.4],
+    "elbow": [[0, -1, 0.5]],
+    "knee": [[-0.5, 1, 0.3]],
+    "pads": [
+      {"center": [-0.0642, 0.3854, 0], "half": [0.2319, 0.045, 0.16], "angle": 7.4314},
+      {"on": "torso", "center": [-0.17, 0.34, 0], "half": [0.34, 0.045, 0.16], "angle": -90},
+      {"on": "feet", "center": [0.08, -0.11, 0], "half": [0.22, 0.025, 0.32], "angle": 0}
+    ],
+    "tubes": [
+      {"from": [0.053, 0.3, -0.22], "to": [1.06, 1.307, -0.22]},
+      {"from": [0.053, 0.3, 0.22], "to": [1.06, 1.307, 0.22]},
+      {"from": [-0.55, 0.02, 0], "to": [1.06, 0.02, 0]},
+      {"from": [-0.05, 0.02, 0], "to": [-0.05, 0.33, 0]},
+      {"from": [0.053, 0.3, 0], "to": [0.053, 0.02, 0]}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0, 0.55], "torso": 140, "head": 120, "hands": [{"at": [0.06, 0.6, 0.3]}], "feet": [{"ankle": [0.6, 1.13, 0.15], "pitch": 135}]},
+      {"pelvis": [0, 0.55], "torso": 140, "head": 120, "hands": [{"at": [0.06, 0.6, 0.3]}], "feet": [{"ankle": [0.317, 0.847, 0.15], "pitch": 135}]}
+    ]
+  },
+  "lying_leg_curl": {
+    "yaw": 30,
+    "tempo": [1.2, 0.4, 1.8, 0.3],
+    "elbow": [[-0.3, 0.1, 1]],
+    "knee": [[0, -1, 0.02]],
+    "grip": "along",
+    "pads": [
+      {"center": [0.04, 0.56, 0], "half": [0.39, 0.045, 0.16], "angle": 0},
+      {"center": [-0.085, 0.07, 0], "half": [0.042, 0.042, 0.2], "angle": 0, "on": "feet"},
+      {"center": [-0.0425, 0.255, 0.215], "half": [0.018, 0.1898, 0.012], "angle": -12.9381, "on": "feet"}
+    ],
+    "tubes": [
+      {"from": [-0.55, 0.025, 0], "to": [0.75, 0.025, 0]},
+      {"from": [-0.25, 0.025, 0], "to": [-0.25, 0.52, 0]},
+      {"from": [0.32, 0.025, 0], "to": [0.32, 0.52, 0]},
+      {"from": [-0.25, 0.47, 0], "to": [-0.25, 0.47, 0.24]},
+      {"from": [-0.25, 0.47, 0.23], "to": [-0.438, 0.715, 0.245]},
+      {"from": [-0.438, 0.715, 0.223], "to": [-0.438, 0.715, 0.268], "r": 0.03},
+      {"from": [0.32, 0.36, -0.25], "to": [0.32, 0.36, 0.25]},
+      {"from": [0.32, 0.36, 0.25], "to": [0.68, 0.36, 0.25]},
+      {"from": [0.32, 0.36, -0.25], "to": [0.68, 0.36, -0.25]},
+      {"from": [0.68, 0.36, 0.25], "to": [0.68, 0.44, 0.25]},
+      {"from": [0.68, 0.36, -0.25], "to": [0.68, 0.44, -0.25]}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0, 0.72], "torso": 0, "head": 12, "hands": [{"at": [0.6, 0.44, 0.25]}], "feet": [{"ankle": [-0.8737, 0.7762, 0.11], "pitch": 262}]},
+      {"pelvis": [0, 0.72], "torso": 0, "head": 12, "hands": [{"at": [0.6, 0.44, 0.25]}], "feet": [{"ankle": [-0.7701, 1.0037, 0.11], "pitch": 229}]},
+      {"pelvis": [0, 0.72], "torso": 0, "head": 12, "hands": [{"at": [0.6, 0.44, 0.25]}], "feet": [{"ankle": [-0.5593, 1.138, 0.11], "pitch": 196}]},
+      {"pelvis": [0, 0.72], "torso": 0, "head": 12, "hands": [{"at": [0.6, 0.44, 0.25]}], "feet": [{"ankle": [-0.3094, 1.1358, 0.11], "pitch": 163}]}
+    ]
+  },
+  "monster_walk_band": {
+    "yaw": -40,
+    "tempo": [2, 0.3, 2, 0.3],
+    "elbow": [[-0.2, -1, 0.6]],
+    "knee": [[1, 0, 0.25]],
+    "band": true,
+    "contacts": [],
+    "keys": [
+      {"pelvis": [-0.16, 0.82, 0], "torso": 70, "head": 80, "hands": [{"trunk": [0.24, 0.36, 0.04]}], "feet": [{"ankle": [0, 0.08, 0.15], "toe_out": 4}, {"ankle": [0, 0.08, 0.15], "toe_out": 4}]},
+      {"pelvis": [-0.16, 0.82, 0.05], "torso": 70, "head": 80, "hands": [{"trunk": [0.24, 0.36, 0.04]}], "feet": [{"ankle": [0, 0.13, 0.33], "toe_out": 4}, {"ankle": [0, 0.08, 0.15], "toe_out": 4}]},
+      {"pelvis": [-0.16, 0.82, 0.16], "torso": 70, "head": 80, "hands": [{"trunk": [0.24, 0.36, 0.04]}], "feet": [{"ankle": [0, 0.08, 0.5], "toe_out": 4}, {"ankle": [0, 0.08, 0.15], "toe_out": 4}]},
+      {"pelvis": [-0.16, 0.82, 0.27], "torso": 70, "head": 80, "hands": [{"trunk": [0.24, 0.36, 0.04]}], "feet": [{"ankle": [0, 0.08, 0.5], "toe_out": 4}, {"ankle": [0, 0.13, -0.02], "toe_out": 4}]},
+      {"pelvis": [-0.16, 0.82, 0.35], "torso": 70, "head": 80, "hands": [{"trunk": [0.24, 0.36, 0.04]}], "feet": [{"ankle": [0, 0.08, 0.5], "toe_out": 4}, {"ankle": [0, 0.08, -0.2], "toe_out": 4}]}
+    ]
+  },
+  "nordic_hamstring_curl": {
+    "yaw": 30,
+    "tempo": [2.8, 0.3, 1.6, 0.5],
+    "elbow": [[-0.3, -1, 0.5]],
+    "knee": [[0.5, -1, 0]],
+    "pads": [
+      {"center": [-0.17, 0.0375, 0], "half": [0.34, 0.0375, 0.24], "angle": 0},
+      {"center": [-0.36, 0.228, 0], "half": [0.045, 0.045, 0.23], "angle": 0}
+    ],
+    "tubes": [
+      {"from": [-0.36, 0.228, -0.29], "to": [-0.36, 0.228, 0.29], "r": 0.016},
+      {"from": [-0.36, 0.02, 0.29], "to": [-0.36, 0.228, 0.29]},
+      {"from": [-0.36, 0.02, -0.29], "to": [-0.36, 0.228, -0.29]},
+      {"from": [-0.55, 0.02, 0.29], "to": [0.2, 0.02, 0.29]},
+      {"from": [-0.55, 0.02, -0.29], "to": [0.2, 0.02, -0.29]}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0.0, 0.58], "torso": 90, "head": 92, "hands": [{"trunk": [0.21, 0.36, 0.11]}], "feet": [{"ankle": [-0.439, 0.128, 0.11], "pitch": 186}]},
+      {"pelvis": [0.1064, 0.5669], "torso": 76, "head": 78, "hands": [{"trunk": [0.21, 0.36, 0.11]}], "feet": [{"ankle": [-0.439, 0.128, 0.11], "pitch": 186}]},
+      {"pelvis": [0.2133, 0.5248], "torso": 61, "head": 63, "hands": [{"trunk": [0.21, 0.36, 0.11]}], "feet": [{"ankle": [-0.439, 0.128, 0.11], "pitch": 186}]},
+      {"pelvis": [0.3056, 0.4565], "torso": 46, "head": 48, "hands": [{"trunk": [0.21, 0.36, 0.11]}], "feet": [{"ankle": [-0.439, 0.128, 0.11], "pitch": 186}]},
+      {"pelvis": [0.3772, 0.3666], "torso": 31, "head": 33, "hands": [{"trunk": [0.21, 0.36, 0.11]}], "feet": [{"ankle": [-0.439, 0.128, 0.11], "pitch": 186}]}
+    ]
+  },
+  "overhead_press": {
+    "yaw": 30,
+    "tempo": [1.6, 0.3, 1.8, 0.5],
+    "elbow": [[1, -1, 0.2]],
+    "knee": [[1, 0, 0]],
+    "prop": "barbell",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.955], "torso": 90, "head": 90, "hands": [{"at": [0.135, 1.47, 0.28]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.955], "torso": 92, "head": 100, "hands": [{"at": [0.17, 1.68, 0.28]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.955], "torso": 92, "head": 92, "hands": [{"at": [0, 2.04, 0.28]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]}
+    ]
+  },
+  "overhead_triceps_extension": {
+    "yaw": -35,
+    "tempo": [1.2, 0.3, 1.7, 0.3],
+    "elbow": [[1, 0.5, 0.12], [-0.6, 0, 1]],
+    "knee": [[1, 0, 0]],
+    "prop": "dumbbell",
+    "grip": "across",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.95], "torso": 91, "head": 88, "hands": [{"at": [-0.1895, 1.5058, 0.19]}, {"trunk": [0.05, 0.1, 0.2]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 91, "head": 88, "hands": [{"at": [-0.2775, 1.668, 0.19]}, {"trunk": [0.05, 0.1, 0.2]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 91, "head": 88, "hands": [{"at": [-0.2588, 1.8626, 0.19]}, {"trunk": [0.05, 0.1, 0.2]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 91, "head": 88, "hands": [{"at": [-0.1319, 2.0112, 0.19]}, {"trunk": [0.05, 0.1, 0.2]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.95], "torso": 91, "head": 88, "hands": [{"at": [0.029, 2.0604, 0.19]}, {"trunk": [0.05, 0.1, 0.2]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]}
+    ]
+  },
+  "pallof_press": {
+    "yaw": -50,
+    "tempo": [1.3, 1.2, 1.3, 0.5],
+    "elbow": [[-0.35, -1, 0.8]],
+    "knee": [[1, 0, 0.15]],
+    "grip": "up",
+    "cable": {"pulley": [0.42, 1.29, -1.05], "hand": "both", "handle": "strap"},
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [-0.04, 0.9], "torso": 87, "head": 89, "hands": [{"at": [0.21, 1.27, 0.037]}], "feet": [{"ankle": [0, 0.08, 0.2], "pitch": 0, "toe_out": 10}]},
+      {"pelvis": [-0.04, 0.9], "torso": 87, "head": 89, "hands": [{"at": [0.33, 1.285, 0.037]}], "feet": [{"ankle": [0, 0.08, 0.2], "pitch": 0, "toe_out": 10}]},
+      {"pelvis": [-0.04, 0.9], "torso": 87, "head": 89, "hands": [{"at": [0.46, 1.3, 0.037]}], "feet": [{"ankle": [0, 0.08, 0.2], "pitch": 0, "toe_out": 10}]},
+      {"pelvis": [-0.04, 0.9], "torso": 87, "head": 89, "hands": [{"at": [0.575, 1.31, 0.037]}], "feet": [{"ankle": [0, 0.08, 0.2], "pitch": 0, "toe_out": 10}]}
+    ]
+  },
+  "plank": {
+    "yaw": 30,
+    "tempo": [2, 0.2, 2, 0.2],
+    "elbow": [[-1, -1, 0.1]],
+    "knee": [[0, -1, 0]],
+    "grip": "up",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"shoulders": [0.45, 0.345], "torso": 8.6, "head": 5.6, "hands": [{"at": [0.776, 0.047, 0.13]}], "feet": [{"ankle": [-0.9148, 0.155, 0.09], "pitch": -78}]},
+      {"shoulders": [0.45, 0.345], "torso": 9.6, "head": 6.6, "hands": [{"at": [0.776, 0.047, 0.13]}], "feet": [{"ankle": [-0.9148, 0.155, 0.09], "pitch": -78}]}
+    ]
+  },
+  "pull_up": {
+    "yaw": 30,
+    "tempo": [1.4, 0.4, 2, 0.5],
+    "elbow": [[0.2, -0.5, 1]],
+    "knee": [[1, 0, 0.05]],
+    "grip": "across",
+    "pullup_bar": {"x": 0, "y": 2.3},
+    "contacts": ["hands:bar"],
+    "keys": [
+      {"shoulders": [0, 1.693], "torso": 90, "head": 88, "hands": [{"bar": [0.3]}], "feet": [{"ankle": [0.061, 0.325, 0.09], "pitch": -35, "toe_out": 6}]},
+      {"shoulders": [-0.035, 1.8], "torso": 93, "head": 90, "hands": [{"bar": [0.3]}], "feet": [{"ankle": [0.082, 0.435, 0.09], "pitch": -35, "toe_out": 6}]},
+      {"shoulders": [-0.08, 1.925], "torso": 97, "head": 93, "hands": [{"bar": [0.3]}], "feet": [{"ankle": [0.102, 0.567, 0.09], "pitch": -35, "toe_out": 6}]},
+      {"shoulders": [-0.12, 2.055], "torso": 101, "head": 94, "hands": [{"bar": [0.3]}], "feet": [{"ankle": [0.126, 0.707, 0.09], "pitch": -35, "toe_out": 6}]},
+      {"shoulders": [-0.13, 2.175], "torso": 102, "head": 84, "hands": [{"bar": [0.3]}], "feet": [{"ankle": [0.14, 0.832, 0.09], "pitch": -35, "toe_out": 6}]}
+    ]
+  },
+  "push_press": {
+    "yaw": 30,
+    "tempo": [1.0, 0.5, 1.7, 0.25],
+    "elbow": [[1, -1, 0.2]],
+    "knee": [[1, 0, 0.2]],
+    "prop": "barbell",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.86], "torso": 90, "head": 90, "hands": [{"at": [0.165, 1.375, 0.28]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.955], "torso": 92, "head": 100, "hands": [{"at": [0.17, 1.68, 0.28]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]},
+      {"pelvis": [0, 0.955], "torso": 92, "head": 92, "hands": [{"at": [0, 2.04, 0.28]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}]}
+    ]
+  },
+  "push_up": {
+    "yaw": -50,
+    "tempo": [1.6, 0.2, 1, 0.4],
+    "elbow": [[-1, 1, 0.5]],
+    "knee": [[0, -1, 0]],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [-0.465, 0.476], "torso": 20.4, "head": 20, "hands": [{"palm": [0.02, 0.03, 0.26]}], "feet": [{"ankle": [-1.29, 0.17, 0.1], "pitch": -62}]},
+      {"pelvis": [-0.41, 0.189], "torso": 1.3, "head": 4, "hands": [{"palm": [0.02, 0.03, 0.26]}], "feet": [{"ankle": [-1.29, 0.17, 0.1], "pitch": -62}]}
+    ]
+  },
+  "rear_delt_fly": {
+    "yaw": -70,
+    "tempo": [1.3, 0.4, 1.8, 0.3],
+    "elbow": [[-0.3, 1, 0.6]],
+    "knee": [[1, 0, 0.05]],
+    "grip": "along",
+    "prop": "dumbbells",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [-0.3, 0.85], "torso": 17, "head": 26, "hands": [{"at": [0.2182, 0.4015, 0.1512]}], "feet": [{"ankle": [-0.03, 0.08, 0.11], "pitch": 0, "toe_out": 6}]},
+      {"pelvis": [-0.3, 0.85], "torso": 17, "head": 26, "hands": [{"at": [0.2182, 0.4752, 0.449]}], "feet": [{"ankle": [-0.03, 0.08, 0.11], "pitch": 0, "toe_out": 6}]},
+      {"pelvis": [-0.3, 0.85], "torso": 17, "head": 26, "hands": [{"at": [0.2182, 0.6862, 0.6681]}], "feet": [{"ankle": [-0.03, 0.08, 0.11], "pitch": 0, "toe_out": 6}]},
+      {"pelvis": [-0.3, 0.85], "torso": 17, "head": 26, "hands": [{"at": [0.2182, 0.9557, 0.7506]}], "feet": [{"ankle": [-0.03, 0.08, 0.11], "pitch": 0, "toe_out": 6}]}
+    ]
+  },
+  "romanian_deadlift": {
+    "yaw": 30,
+    "tempo": [2.2, 0.2, 1.4, 0.5],
+    "elbow": [[-1, 0, 0]],
+    "knee": [[1, 0, 0.05]],
+    "prop": "barbell",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0.0019, 0.9481], "torso": 89.7198, "head": 92, "hands": [{"at": [0.125, 0.85, 0.27]}], "feet": [{"ankle": [0, 0.08, 0.1], "toe_out": 8}]},
+      {"pelvis": [-0.1458, 0.921], "torso": 61.2688, "head": 70.9516, "hands": [{"at": [0.125, 0.75, 0.27]}], "feet": [{"ankle": [0, 0.08, 0.1], "toe_out": 8}]},
+      {"pelvis": [-0.2366, 0.9047], "torso": 45.2919, "head": 58.969, "hands": [{"at": [0.125, 0.65, 0.27]}], "feet": [{"ankle": [0, 0.08, 0.1], "toe_out": 8}]},
+      {"pelvis": [-0.3013, 0.8832], "torso": 33.6217, "head": 50.2163, "hands": [{"at": [0.125, 0.55, 0.27]}], "feet": [{"ankle": [0, 0.08, 0.1], "toe_out": 8}]},
+      {"pelvis": [-0.3462, 0.8601], "torso": 23.5765, "head": 42.6824, "hands": [{"at": [0.125, 0.45, 0.27]}], "feet": [{"ankle": [0, 0.08, 0.1], "toe_out": 8}]}
+    ]
+  },
+  "rotary_torso": {
+    "yaw": -30,
+    "tempo": [1.8, 0.4, 1.8, 0.4],
+    "elbow": [[0, -1, 0.3]],
+    "knee": [[1, 0.4, 0.2]],
+    "grip": "up",
+    "handles": true,
+    "pads": [
+      {"center": [0, 0.41, 0], "half": [0.2, 0.045, 0.19], "angle": 0},
+      {"center": [-0.17, 0.72, 0], "half": [0.03, 0.13, 0.14], "angle": 0},
+      {"center": [0.34, 0.53, 0], "half": [0.05, 0.09, 0.05], "angle": 0}
+    ],
+    "tubes": [
+      {"from": [0, 0.02, 0], "to": [0, 0.36, 0]},
+      {"from": [-0.3, 0.02, 0], "to": [0.45, 0.02, 0]},
+      {"from": [-0.24, 0.02, 0], "to": [-0.24, 0.72, 0]},
+      {"from": [-0.24, 0.72, 0], "to": [-0.18, 0.72, 0]},
+      {"from": [0.34, 0.02, 0], "to": [0.34, 0.45, 0]}
+    ],
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.575], "torso": 90, "head": 90, "twist": -42, "hands": [{"trunk": [0.3, 0.42, 0.2]}], "feet": [{"ankle": [0.46, 0.08, 0.15], "toe_out": 6}]},
+      {"pelvis": [0, 0.575], "torso": 90, "head": 90, "twist": -21, "hands": [{"trunk": [0.3, 0.42, 0.2]}], "feet": [{"ankle": [0.46, 0.08, 0.15], "toe_out": 6}]},
+      {"pelvis": [0, 0.575], "torso": 90, "head": 90, "twist": 0, "hands": [{"trunk": [0.3, 0.42, 0.2]}], "feet": [{"ankle": [0.46, 0.08, 0.15], "toe_out": 6}]},
+      {"pelvis": [0, 0.575], "torso": 90, "head": 90, "twist": 21, "hands": [{"trunk": [0.3, 0.42, 0.2]}], "feet": [{"ankle": [0.46, 0.08, 0.15], "toe_out": 6}]},
+      {"pelvis": [0, 0.575], "torso": 90, "head": 90, "twist": 42, "hands": [{"trunk": [0.3, 0.42, 0.2]}], "feet": [{"ankle": [0.46, 0.08, 0.15], "toe_out": 6}]}
+    ]
+  },
+  "russian_twist": {
+    "yaw": -30,
+    "tempo": [1.4, 0.2, 1.4, 0.2],
+    "elbow": [[0.1, -0.6, 1]],
+    "knee": [[0, 1, 0.05]],
+    "grip": "up",
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0, 0.125], "torso": 128, "twist": 42, "head": 112, "hands": [{"trunk": [0.37, 0.12, 0.18]}, {"trunk": [0.37, 0.12, -0.08]}], "feet": [{"ankle": [0.6, 0.1, 0.11], "pitch": 25, "toe_out": 4}]},
+      {"pelvis": [0, 0.125], "torso": 128, "twist": 23, "head": 112, "hands": [{"trunk": [0.32, 0.16, 0.11]}, {"trunk": [0.32, 0.16, -0.03]}], "feet": [{"ankle": [0.6, 0.1, 0.11], "pitch": 25, "toe_out": 4}]},
+      {"pelvis": [0, 0.125], "torso": 128, "twist": 0, "head": 112, "hands": [{"trunk": [0.32, 0.19, 0.04]}, {"trunk": [0.32, 0.19, 0.04]}], "feet": [{"ankle": [0.6, 0.1, 0.11], "pitch": 25, "toe_out": 4}]},
+      {"pelvis": [0, 0.125], "torso": 128, "twist": -23, "head": 112, "hands": [{"trunk": [0.32, 0.16, -0.03]}, {"trunk": [0.32, 0.16, 0.11]}], "feet": [{"ankle": [0.6, 0.1, 0.11], "pitch": 25, "toe_out": 4}]},
+      {"pelvis": [0, 0.125], "torso": 128, "twist": -42, "head": 112, "hands": [{"trunk": [0.37, 0.12, -0.08]}, {"trunk": [0.37, 0.12, 0.18]}], "feet": [{"ankle": [0.6, 0.1, 0.11], "pitch": 25, "toe_out": 4}]}
+    ]
+  },
+  "seated_cable_row": {
+    "yaw": 30,
+    "tempo": [1.2, 0.4, 1.8, 0.3],
+    "elbow": [[-1, -0.6, 0.3]],
+    "knee": [[0.2, 1, 0.2]],
+    "cable": {"pulley": [1.1, 0.86, 0], "hand": "both"},
+    "pads": [
+      {"center": [-0.06, 0.405, 0], "half": [0.24, 0.045, 0.14], "angle": 0},
+      {"center": [0.8863, 0.3692, 0], "half": [0.1798, 0.02, 0.3], "angle": 70.0033}
+    ],
+    "tubes": [
+      {"from": [-0.3, 0.02, 0], "to": [1.12, 0.02, 0]},
+      {"from": [-0.05, 0.02, 0], "to": [-0.05, 0.36, 0]},
+      {"from": [0.84, 0.02, 0], "to": [0.8, 0.22, 0]}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0, 0.575], "torso": 72, "head": 68, "hands": [{"at": [0.74, 0.86, 0.07]}], "feet": [{"ankle": [0.76, 0.33, 0.12], "pitch": 70}]},
+      {"pelvis": [0, 0.575], "torso": 84, "head": 80, "hands": [{"at": [0.45, 0.85, 0.07]}], "feet": [{"ankle": [0.76, 0.33, 0.12], "pitch": 70}]},
+      {"pelvis": [0, 0.575], "torso": 95, "head": 91, "hands": [{"at": [0.345, 0.86, 0.085]}], "feet": [{"ankle": [0.76, 0.33, 0.12], "pitch": 70}]}
+    ]
+  },
+  "seated_calf_raise": {
+    "yaw": 30,
+    "tempo": [1.1, 0.5, 1.6, 0.3],
+    "elbow": [[-0.6, -1, 0.5]],
+    "knee": [[1, 1, 0.05]],
+    "grip": "across",
+    "handles": true,
+    "pads": [
+      {"center": [-0.03, 0.41, 0], "half": [0.19, 0.045, 0.17], "angle": 0},
+      {"center": [0.56, 0.055, 0], "half": [0.1, 0.055, 0.26], "angle": 0},
+      {"on": "knees", "center": [-0.07, 0.1, -0.12], "half": [0.06, 0.035, 0.24], "angle": 0}
+    ],
+    "tubes": [
+      {"from": [-0.03, 0.02, 0], "to": [-0.03, 0.36, 0]},
+      {"from": [-0.25, 0.02, 0], "to": [0.75, 0.02, 0]}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0, 0.575], "torso": 86, "head": 88, "hands": [{"at": [0.33, 0.7763, 0.13]}], "feet": [{"ankle": [0.3544, 0.1563, 0.12], "pitch": 16, "toe_out": 2}]},
+      {"pelvis": [0, 0.575], "torso": 86, "head": 88, "hands": [{"at": [0.33, 0.8282, 0.13]}], "feet": [{"ankle": [0.3786, 0.2082, 0.12], "pitch": -6, "toe_out": 2}]},
+      {"pelvis": [0, 0.575], "torso": 86, "head": 88, "hands": [{"at": [0.33, 0.8673, 0.13]}], "feet": [{"ankle": [0.4204, 0.2473, 0.12], "pitch": -28, "toe_out": 2}]}
+    ]
+  },
+  "seated_leg_curl": {
+    "yaw": -30,
+    "tempo": [1.2, 0.4, 1.8, 0.3],
+    "elbow": [[-1, -0.2, 0.5]],
+    "knee": [[0.3, 1, 0.02]],
+    "grip": "along",
+    "handles": true,
+    "pads": [
+      {"center": [0.075, 0.565, 0], "half": [0.215, 0.045, 0.17], "angle": 0},
+      {"center": [-0.2002, 0.9748, 0], "half": [0.27, 0.045, 0.15], "angle": -82},
+      {"center": [-0.085, 0.07, 0], "half": [0.042, 0.042, 0.2], "angle": 0, "on": "feet"},
+      {"center": [-0.0425, 0.255, 0.215], "half": [0.018, 0.1898, 0.012], "angle": -12.9381, "on": "feet"},
+      {"center": [0.32, 0.838, 0], "half": [0.065, 0.042, 0.2], "angle": 0}
+    ],
+    "tubes": [
+      {"from": [-0.45, 0.025, 0], "to": [0.55, 0.025, 0]},
+      {"from": [0.06, 0.025, 0], "to": [0.06, 0.53, 0]},
+      {"from": [-0.3, 0.025, 0], "to": [-0.2502, 0.8748, 0]},
+      {"from": [0.06, 0.5, 0], "to": [0.135, 0.5, 0.25]},
+      {"from": [0.135, 0.5, 0.25], "to": [0.135, 0.63, 0.25]},
+      {"from": [0.06, 0.5, 0.23], "to": [0.438, 0.7, 0.245]},
+      {"from": [0.438, 0.7, 0.223], "to": [0.438, 0.7, 0.268], "r": 0.03},
+      {"from": [0.06, 0.5, 0], "to": [0.135, 0.5, -0.25]},
+      {"from": [0.135, 0.5, -0.25], "to": [0.135, 0.63, -0.25]},
+      {"from": [0.32, 0.845, 0.19], "to": [0.32, 0.845, 0.275]},
+      {"from": [0.32, 0.845, 0.275], "to": [0.32, 0.5, 0.275]},
+      {"from": [0.32, 0.5, 0.275], "to": [0.135, 0.5, 0.25]}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0, 0.7], "torso": 98, "head": 92, "hands": [{"at": [0.06, 0.63, 0.25]}], "feet": [{"ankle": [0.8737, 0.6388, 0.11], "pitch": 82}]},
+      {"pelvis": [0, 0.7], "torso": 98, "head": 92, "hands": [{"at": [0.06, 0.63, 0.25]}], "feet": [{"ankle": [0.7751, 0.4172, 0.11], "pitch": 50}]},
+      {"pelvis": [0, 0.7], "torso": 98, "head": 92, "hands": [{"at": [0.06, 0.63, 0.25]}], "feet": [{"ankle": [0.574, 0.2815, 0.11], "pitch": 18}]},
+      {"pelvis": [0, 0.7], "torso": 98, "head": 92, "hands": [{"at": [0.06, 0.63, 0.25]}], "feet": [{"ankle": [0.339, 0.2713, 0.11], "pitch": -13}]}
+    ]
+  },
+  "shrug": {
+    "yaw": 35,
+    "tempo": [0.9, 0.6, 1.3, 0.4],
+    "elbow": [[-1, 0, 0.2]],
+    "knee": [[1, 0, 0]],
+    "prop": "barbell",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.165, 0.85, 0.25]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}], "shrug": 0},
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.165, 0.88, 0.25]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}], "shrug": 0.03},
+      {"pelvis": [0, 0.95], "torso": 89, "head": 90, "hands": [{"at": [0.165, 0.91, 0.25]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}], "shrug": 0.06}
+    ]
+  },
+  "side_plank": {
+    "yaw": -30,
+    "tempo": [2, 0.6, 2, 0.6],
+    "elbow": [[-1, 0, -0.3], [0, -1, 0]],
+    "knee": [[0, 0, 1], [0, 0, -1]],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [-0.472, 0.352], "torso": 19.2688, "roll": 90, "head": 19.2688, "hands": [{"at": [-0.0768, 1.2794, 0.02]}, {"at": [0.05, 0.045, -0.33]}], "feet": [{"ankle": [-1.3, 0.155, 0.02], "pitch": -70.7312}, {"ankle": [-1.3, 0.055, -0.01], "pitch": -70.7312}]},
+      {"pelvis": [-0.4794, 0.375], "torso": 16.4991, "roll": 90, "head": 16.4991, "hands": [{"at": [-0.0688, 1.2819, 0.02]}, {"at": [0.05, 0.045, -0.33]}], "feet": [{"ankle": [-1.3, 0.155, 0.02], "pitch": -73.5009}, {"ankle": [-1.3, 0.055, -0.01], "pitch": -73.5009}]}
+    ]
+  },
+  "single_arm_dumbbell_row": {
+    "yaw": 30,
+    "tempo": [1.3, 0.6, 1.8, 0.4],
+    "elbow": [[-0.7, 1, 0.25], [-1, 0, 0.15]],
+    "knee": [[1, 0, 0.1], [1, 0, 0]],
+    "prop": "dumbbell",
+    "bench": {"x": 0.17, "top": 0.45, "half_length": 0.68, "half_width": 0.16},
+    "contacts": ["near_foot:floor", "far_shin:bench", "far_hand:bench"],
+    "keys": [
+      {"pelvis": [0, 0.93], "torso": 15, "head": 16, "twist": -2, "hands": [{"at": [0.48, 0.432, 0.23]}, {"palm": [0.67, 0.48, 0.1]}], "feet": [{"ankle": [0.02, 0.08, 0.29], "toe_out": 8}, {"ankle": [0, 0, 0.1], "kneel": "bench"}]},
+      {"pelvis": [0, 0.93], "torso": 15, "head": 16, "twist": 1, "hands": [{"at": [0.29, 0.66, 0.245]}, {"palm": [0.67, 0.48, 0.1]}], "feet": [{"ankle": [0.02, 0.08, 0.29], "toe_out": 8}, {"ankle": [0, 0, 0.1], "kneel": "bench"}]},
+      {"pelvis": [0, 0.93], "torso": 15, "head": 16, "twist": 3, "hands": [{"at": [0.17, 0.88, 0.25]}, {"palm": [0.67, 0.48, 0.1]}], "feet": [{"ankle": [0.02, 0.08, 0.29], "toe_out": 8}, {"ankle": [0, 0, 0.1], "kneel": "bench"}]}
+    ]
+  },
+  "single_leg_calf_raise": {
+    "yaw": 30,
+    "tempo": [1.1, 0.5, 1.6, 0.3],
+    "elbow": [[0, -1, 0.5], [-0.5, 0, 1]],
+    "knee": [[1, 0, 0.05]],
+    "grip": "up",
+    "pads": [
+      {"center": [0.2, 0.055, 0], "half": [0.1, 0.055, 0.28], "angle": 0}
+    ],
+    "tubes": [
+      {"from": [0.37, 0.02, 0.345], "to": [0.37, 1.36, 0.345], "r": 0.022},
+      {"from": [0.25, 0.02, 0.345], "to": [0.55, 0.02, 0.345]}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [-0.032, 1.0243], "torso": 88, "head": 90, "hands": [{"at": [0.36, 1.22, 0.29]}, {"trunk": [0.04, 0.09, 0.19]}], "feet": [{"ankle": [-0.0056, 0.1563, 0.09], "pitch": 16, "toe_out": 4}, {"ankle": [-0.392, 0.4743, 0.11], "pitch": -65}]},
+      {"pelvis": [-0.0235, 1.0762], "torso": 88, "head": 90, "hands": [{"at": [0.36, 1.22, 0.29]}, {"trunk": [0.04, 0.09, 0.19]}], "feet": [{"ankle": [0.0186, 0.2082, 0.09], "pitch": -6, "toe_out": 4}, {"ankle": [-0.3835, 0.5262, 0.11], "pitch": -65}]},
+      {"pelvis": [-0.0073, 1.118], "torso": 88, "head": 90, "hands": [{"at": [0.36, 1.22, 0.29]}, {"trunk": [0.04, 0.09, 0.19]}], "feet": [{"ankle": [0.0649, 0.25, 0.09], "pitch": -30, "toe_out": 4}, {"ankle": [-0.3673, 0.568, 0.11], "pitch": -65}]}
+    ]
+  },
+  "single_leg_rdl": {
+    "yaw": 30,
+    "tempo": [2.2, 0.3, 1.6, 0.4],
+    "elbow": [[-1, 0, 0.1]],
+    "knee": [[1, 0, 0.05]],
+    "prop": "dumbbells",
+    "contacts": ["near_foot:floor"],
+    "keys": [
+      {"pelvis": [0.0, 0.955], "torso": 90, "head": 92, "hands": [{"hang": [0.01, 0.25]}], "feet": [{"ankle": [0, 0.08, 0.09], "toe_out": 4}, {"ankle": [-0.069, 0.132, 0.1], "pitch": -25}]},
+      {"pelvis": [-0.065, 0.945], "torso": 63, "head": 75.7, "hands": [{"hang": [0.01, 0.25]}], "feet": [{"ankle": [0, 0.08, 0.09], "toe_out": 4}, {"ankle": [-0.4577, 0.1743, 0.1], "pitch": -40}]},
+      {"pelvis": [-0.115, 0.938], "torso": 36, "head": 51.4, "hands": [{"hang": [0.01, 0.25]}], "feet": [{"ankle": [0, 0.08, 0.09], "toe_out": 4}, {"ankle": [-0.8148, 0.4296, 0.1], "pitch": -60}]},
+      {"pelvis": [-0.14, 0.933], "torso": 10, "head": 28.0, "hands": [{"hang": [0.01, 0.25]}], "feet": [{"ankle": [0, 0.08, 0.09], "toe_out": 4}, {"ankle": [-0.9966, 0.8126, 0.1], "pitch": -80}]}
+    ]
+  },
+  "standing_calf_raise": {
+    "yaw": 30,
+    "tempo": [1.1, 0.5, 1.6, 0.3],
+    "elbow": [[0.4, -1, 0.4]],
+    "knee": [[1, 0, 0.1]],
+    "grip": "along",
+    "handles": true,
+    "pads": [
+      {"center": [0.2, 0.055, 0], "half": [0.1, 0.055, 0.28], "angle": 0},
+      {"on": "torso", "center": [0.02, 0.585, 0.155], "half": [0.09, 0.035, 0.045], "angle": 0},
+      {"on": "torso", "center": [0.02, 0.585, -0.155], "half": [0.09, 0.035, 0.045], "angle": 0},
+      {"on": "torso", "center": [0.36, 0.6, 0.155], "half": [0.27, 0.02, 0.018], "angle": 0},
+      {"on": "torso", "center": [0.36, 0.6, -0.155], "half": [0.27, 0.02, 0.018], "angle": 0}
+    ],
+    "tubes": [
+      {"from": [0.62, 0.02, 0.155], "to": [0.62, 1.8, 0.155]},
+      {"from": [0.62, 0.02, -0.155], "to": [0.62, 1.8, -0.155]},
+      {"from": [0.62, 1.8, -0.155], "to": [0.62, 1.8, 0.155]},
+      {"from": [0.1, 0.02, 0], "to": [0.62, 0.02, 0]}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [-0.032, 1.0243], "torso": 88, "head": 90, "hands": [{"trunk": [0.17, 0.52, 0.29]}], "feet": [{"ankle": [-0.0056, 0.1563, 0.12], "pitch": 16, "toe_out": 4}]},
+      {"pelvis": [-0.0235, 1.0762], "torso": 88, "head": 90, "hands": [{"trunk": [0.17, 0.52, 0.29]}], "feet": [{"ankle": [0.0186, 0.2082, 0.12], "pitch": -6, "toe_out": 4}]},
+      {"pelvis": [-0.0073, 1.118], "torso": 88, "head": 90, "hands": [{"trunk": [0.17, 0.52, 0.29]}], "feet": [{"ankle": [0.0649, 0.25, 0.12], "pitch": -30, "toe_out": 4}]}
+    ]
+  },
+  "step_up": {
+    "yaw": 30,
+    "tempo": [1.6, 0.5, 1.8, 0.4],
+    "elbow": [[-1, 0, 0.2]],
+    "knee": [[1, 0, 0.05]],
+    "prop": "dumbbells",
+    "pads": [
+      {"center": [0.4, 0.2, 0], "half": [0.22, 0.2, 0.3], "angle": 0}
+    ],
+    "contacts": [],
+    "keys": [
+      {"pelvis": [-0.01, 0.92], "torso": 73, "head": 80, "hands": [{"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.28, 0.48, 0.11], "toe_out": 4}, {"ankle": [-0.06, 0.08, 0.11], "toe_out": 4}]},
+      {"pelvis": [0.09, 0.995], "torso": 72, "head": 80, "hands": [{"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.28, 0.48, 0.11], "toe_out": 4}, {"ankle": [-0.0119, 0.1471, 0.11], "pitch": -35, "toe_out": 4}]},
+      {"pelvis": [0.18, 1.15], "torso": 77, "head": 84, "hands": [{"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.28, 0.48, 0.11], "toe_out": 4}, {"ankle": [0.0, 0.45, 0.11], "pitch": -30, "toe_out": 4}]},
+      {"pelvis": [0.255, 1.27], "torso": 85, "head": 89, "hands": [{"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.28, 0.48, 0.11], "toe_out": 4}, {"ankle": [0.1, 0.55, 0.11], "pitch": -10, "toe_out": 4}]},
+      {"pelvis": [0.28, 1.352], "torso": 89, "head": 91, "hands": [{"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.28, 0.48, 0.11], "toe_out": 4}, {"ankle": [0.28, 0.48, 0.11], "toe_out": 4}]}
+    ]
+  },
+  "stretch": {
+    "yaw": 30,
+    "tempo": [2.2, 2.5, 2.2, 0.6],
+    "elbow": [[-1, 0, 1]],
+    "knee": [[1, 0, 0]],
+    "grip": "across",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.95], "torso": 88, "head": 90, "hands": [{"at": [0.03, 0.84, 0.2]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}], "curl": 0},
+      {"pelvis": [-0.12, 0.94], "torso": 52, "head": 34, "hands": [{"at": [0.33, 0.68, 0.2]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}], "curl": 14},
+      {"pelvis": [-0.17, 0.93], "torso": 22, "head": -14, "hands": [{"at": [0.33, 0.37, 0.2]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}], "curl": 32},
+      {"pelvis": [-0.14, 0.93], "torso": 4, "head": -66, "hands": [{"at": [0.27, 0.15, 0.2]}], "feet": [{"ankle": [0, 0.08, 0.12], "toe_out": 8}], "curl": 50}
+    ]
+  },
+  "suitcase_carry": {
+    "yaw": 30,
+    "tempo": [0.75, 0.05, 0.75, 0.05],
+    "elbow": [[-1, 0, 0.2]],
+    "knee": [[1, 0, 0]],
+    "prop": "dumbbell",
+    "contacts": [],
+    "keys": [
+      {"pelvis": [0, 0.945], "torso": 88, "head": 90, "hands": [{"hang": [0.02, 0.29]}, {"hang": [0.02, 0.25]}], "feet": [{"ankle": [0.12, 0.32, 0.1], "pitch": -14, "toe_out": 4}, {"ankle": [0.02, 0.08, 0.1], "pitch": 0, "toe_out": 4}]},
+      {"pelvis": [0, 0.945], "torso": 88, "head": 90, "hands": [{"hang": [0.02, 0.29]}, {"hang": [0.02, 0.25]}], "feet": [{"ankle": [0.065, 0.188, 0.1], "pitch": -6.3, "toe_out": 4}, {"ankle": [0.02, 0.08, 0.1], "pitch": 0, "toe_out": 4}]},
+      {"pelvis": [0, 0.945], "torso": 88, "head": 90, "hands": [{"hang": [0.02, 0.29]}, {"hang": [0.02, 0.25]}], "feet": [{"ankle": [0.02, 0.08, 0.1], "pitch": 0, "toe_out": 4}, {"ankle": [0.02, 0.08, 0.1], "pitch": 0, "toe_out": 4}]},
+      {"pelvis": [0, 0.945], "torso": 88, "head": 90, "hands": [{"hang": [0.02, 0.29]}, {"hang": [0.02, 0.25]}], "feet": [{"ankle": [0.02, 0.08, 0.1], "pitch": 0, "toe_out": 4}, {"ankle": [0.065, 0.188, 0.1], "pitch": -6.3, "toe_out": 4}]},
+      {"pelvis": [0, 0.945], "torso": 88, "head": 90, "hands": [{"hang": [0.02, 0.29]}, {"hang": [0.02, 0.25]}], "feet": [{"ankle": [0.02, 0.08, 0.1], "pitch": 0, "toe_out": 4}, {"ankle": [0.12, 0.32, 0.1], "pitch": -14, "toe_out": 4}]}
+    ]
+  },
+  "sumo_deadlift": {
+    "yaw": 30,
+    "tempo": [1.8, 0.4, 1.8, 0.6],
+    "elbow": [[-1, 0, 0.2]],
+    "knee": [[1, 0, 1.5]],
+    "prop": "barbell",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [-0.2269, 0.4975], "torso": 43.7019, "head": 57.7764, "hands": [{"at": [0.135, 0.225, 0.185]}], "feet": [{"ankle": [0, 0.08, 0.4], "toe_out": 38}]},
+      {"pelvis": [-0.2115, 0.5771], "torso": 48.6908, "head": 61.5181, "hands": [{"at": [0.135, 0.335, 0.185]}], "feet": [{"ankle": [0, 0.08, 0.4], "toe_out": 38}]},
+      {"pelvis": [-0.1861, 0.6574], "torso": 54.0818, "head": 65.5614, "hands": [{"at": [0.135, 0.445, 0.185]}], "feet": [{"ankle": [0, 0.08, 0.4], "toe_out": 38}]},
+      {"pelvis": [-0.1397, 0.7248], "torso": 63.1799, "head": 72.3849, "hands": [{"at": [0.135, 0.555, 0.185]}], "feet": [{"ankle": [0, 0.08, 0.4], "toe_out": 38}]},
+      {"pelvis": [-0.0725, 0.7932], "torso": 75.5454, "head": 81.659, "hands": [{"at": [0.135, 0.665, 0.185]}], "feet": [{"ankle": [0, 0.08, 0.4], "toe_out": 38}]},
+      {"pelvis": [0.0048, 0.8791], "torso": 89.9966, "head": 92, "hands": [{"at": [0.135, 0.775, 0.185]}], "feet": [{"ankle": [0, 0.08, 0.4], "toe_out": 38}]}
+    ]
+  },
+  "trap_bar_deadlift": {
+    "yaw": 30,
+    "tempo": [1.6, 0.4, 1.8, 0.5],
+    "elbow": [[-1, 0, 0.2]],
+    "knee": [[1, 0, 0.1]],
+    "prop": "trap_bar",
+    "grip": "along",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [-0.24, 0.56], "torso": 50, "head": 64, "hands": [{"at": [0.05, 0.3351, 0.3]}], "feet": [{"ankle": [0, 0.08, 0.11], "toe_out": 6}]},
+      {"pelvis": [-0.2, 0.68], "torso": 56, "head": 70, "hands": [{"at": [0.05, 0.4866, 0.3]}], "feet": [{"ankle": [0, 0.08, 0.11], "toe_out": 6}]},
+      {"pelvis": [-0.13, 0.79], "torso": 66, "head": 80, "hands": [{"at": [0.05, 0.6387, 0.3]}], "feet": [{"ankle": [0, 0.08, 0.11], "toe_out": 6}]},
+      {"pelvis": [-0.05, 0.89], "torso": 79, "head": 91, "hands": [{"at": [0.05, 0.7727, 0.3]}], "feet": [{"ankle": [0, 0.08, 0.11], "toe_out": 6}]},
+      {"pelvis": [0, 0.948], "torso": 89, "head": 91, "hands": [{"at": [0.05, 0.8418, 0.3]}], "feet": [{"ankle": [0, 0.08, 0.11], "toe_out": 6}]}
+    ]
+  },
+  "triceps_pushdown": {
+    "yaw": 30,
+    "tempo": [1, 0.3, 1.6, 0.3],
+    "elbow": [[-1, -0.4, 0.3]],
+    "knee": [[1, 0, 0.3]],
+    "cable": {"pulley": [0.42, 2.05, 0], "hand": "both"},
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [-0.03, 0.935], "torso": 80, "head": 80, "hands": [{"at": [0.32, 1.366, 0.08]}], "feet": [{"ankle": [0.02, 0.08, 0.13], "toe_out": 8}]},
+      {"pelvis": [-0.03, 0.935], "torso": 80, "head": 80, "hands": [{"at": [0.416, 1.161, 0.09]}], "feet": [{"ankle": [0.02, 0.08, 0.13], "toe_out": 8}]},
+      {"pelvis": [-0.03, 0.935], "torso": 80, "head": 80, "hands": [{"at": [0.357, 0.943, 0.11]}], "feet": [{"ankle": [0.02, 0.08, 0.13], "toe_out": 8}]},
+      {"pelvis": [-0.03, 0.935], "torso": 80, "head": 80, "hands": [{"at": [0.172, 0.814, 0.13]}], "feet": [{"ankle": [0.02, 0.08, 0.13], "toe_out": 8}]}
+    ]
+  },
+  "walking_lunge": {
+    "yaw": 30,
+    "tempo": [2.0, 0.3, 1.8, 0.4],
+    "elbow": [[-1, 0, 0.2]],
+    "knee": [[1, 0, 0.05], [1, -1, 0.05]],
+    "prop": "dumbbells",
+    "contacts": ["far_foot:floor"],
+    "keys": [
+      {"pelvis": [0.0, 0.955], "torso": 88, "head": 91, "hands": [{"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.0, 0.08, 0.11], "toe_out": 4}, {"ankle": [0.0, 0.078, 0.11], "toe_out": 2}]},
+      {"pelvis": [0.17, 0.925], "torso": 86, "head": 91, "hands": [{"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.42, 0.21, 0.11], "pitch": -8, "toe_out": 4}, {"ankle": [0.0101, 0.102, 0.11], "pitch": -10, "toe_out": 2}]},
+      {"pelvis": [0.37, 0.775], "torso": 87, "head": 91, "hands": [{"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.9, 0.095, 0.11], "pitch": 10, "toe_out": 4}, {"ankle": [0.0427, 0.143, 0.11], "pitch": -32, "toe_out": 2}]},
+      {"pelvis": [0.45, 0.65], "torso": 88, "head": 91, "hands": [{"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.9, 0.08, 0.11], "toe_out": 4}, {"ankle": [0.073, 0.1599, 0.11], "pitch": -48, "toe_out": 2}]},
+      {"pelvis": [0.485, 0.53], "torso": 88, "head": 91, "hands": [{"hang": [0.02, 0.29]}], "feet": [{"ankle": [0.9, 0.08, 0.11], "toe_out": 4}, {"ankle": [0.1021, 0.1646, 0.11], "pitch": -62, "toe_out": 2}]}
+    ]
+  },
+  "wall_sit": {
+    "yaw": -30,
+    "tempo": [2, 0.2, 2, 0.2],
+    "elbow": [[-0.3, 0, 1]],
+    "knee": [[0.3, 1, 0.05]],
+    "pads": [
+      {"center": [-0.145, 0.75, 0], "half": [0.03, 0.75, 0.3], "angle": 0}
+    ],
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0.0, 0.525], "torso": 90, "head": 90, "hands": [{"at": [0.27, 0.64, 0.15]}], "feet": [{"ankle": [0.44, 0.08, 0.13], "toe_out": 5}]},
+      {"pelvis": [0.0, 0.535], "torso": 90, "head": 90, "hands": [{"at": [0.27, 0.65, 0.15]}], "feet": [{"ankle": [0.44, 0.08, 0.13], "toe_out": 5}]}
+    ]
+  },
+  "weighted_side_bend": {
+    "yaw": -60,
+    "tempo": [1.6, 0.3, 1.5, 0.3],
+    "elbow": [[-1, 0, 0.1], [-0.1, 0, 1]],
+    "knee": [[1, 0, 0]],
+    "prop": "dumbbell",
+    "contacts": ["feet:floor"],
+    "keys": [
+      {"pelvis": [0, 0.95, -0.05], "torso": 89, "lean": 30, "head": 90, "hands": [{"at": [0.02, 0.723, 0.27]}, {"trunk": [-0.09, 0.7, 0.16]}], "feet": [{"ankle": [0, 0.08, 0.14], "toe_out": 8}]},
+      {"pelvis": [0, 0.95, -0.02], "torso": 89, "lean": 13, "head": 90, "hands": [{"at": [0.02, 0.7905, 0.27]}, {"trunk": [-0.09, 0.7, 0.16]}], "feet": [{"ankle": [0, 0.08, 0.14], "toe_out": 8}]},
+      {"pelvis": [0, 0.95, 0], "torso": 89, "lean": -5, "head": 90, "hands": [{"at": [0.02, 0.8562, 0.27]}, {"trunk": [-0.09, 0.7, 0.16]}], "feet": [{"ankle": [0, 0.08, 0.14], "toe_out": 8}]},
+      {"pelvis": [0, 0.95, 0.03], "torso": 89, "lean": -20, "head": 90, "hands": [{"at": [0.02, 0.901, 0.27]}, {"trunk": [-0.09, 0.7, 0.16]}], "feet": [{"ankle": [0, 0.08, 0.14], "toe_out": 8}]}
     ]
   }
 }

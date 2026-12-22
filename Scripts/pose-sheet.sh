@@ -1,6 +1,7 @@
 #!/bin/bash
 # Render exercise animations as one contact sheet (PNG) to review by eye: a row per
-# exercise, the rep at evenly spaced stills, drawn by the app's own ExerciseAnimation.
+# exercise, the rep at evenly spaced stills, drawn by the app's own FigureRenderer. Prints joint bends,
+# the share of the worked muscles the camera shows, and the GPU time per still.
 #
 # Usage: Scripts/pose-sheet.sh [-f frames] [-o out.png] [--light] exercise_id...
 #   Scripts/pose-sheet.sh hack_squat leg_press
@@ -52,5 +53,6 @@ if [[ -z "$SRC" ]]; then
 	exit 1
 fi
 cp "$SRC" "$OUT"
+cat "$(find "$WORK/attachments" -name '*.txt' | head -1)"
 rm -rf "$WORK"
 echo "$OUT"

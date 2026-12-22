@@ -7,7 +7,7 @@ Two manual scripts, run from your own Mac (the one with Xcode-beta) — there is
 
 One development helper:
 
-- **`pose-sheet.sh`** — renders exercise animations into one PNG to review by eye, a row per exercise at evenly spaced points in the rep: `Scripts/pose-sheet.sh hack_squat leg_press` (`-f 6` stills, `-o out.png`, `--light`, `--all`). Runs the gated `renderPoseSheet` in `TriGeniusTests/Tools/PoseSheet.swift` on macOS; takes about a minute with a build.
+- **`pose-sheet.sh`** — renders exercise animations into one PNG to review by eye, a row per exercise at evenly spaced points in the rep, and prints joint bends, how much of the worked muscles the camera shows and the GPU time: `Scripts/pose-sheet.sh hack_squat leg_press` (`-f 6` stills, `-o out.png`, `--light`, `--all`). Runs the gated `renderPoseSheet` in `TriGeniusTests/Tools/PoseSheet.swift` on macOS; takes about a minute with a build.
 
 # macOS release (`release.sh`)
 

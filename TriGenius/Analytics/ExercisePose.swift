@@ -5,160 +5,156 @@ import simd
 // MARK: - Exercise poses
 //
 // The keyframes behind an exercise's animation (`Assets/Exercises/exercise-poses.json`,
-// keyed by `Exercise.id`) and the one function that turns them into a skeleton at a
-// point in the rep. Metres, floor at y = 0, the figure faces +x, z points at the viewer.
+// keyed by `Exercise.id`; how to write one: `docs/exercise-poses.md`) and the one
+// function that turns them into a 3D skeleton at a point in the rep. Metres, floor at
+// y = 0, the figure faces +x, z points at the viewer: the near side is z > 0.
 //
-// Elbows and knees are never stored: two-bone IK places them from the hand and foot
-// targets, so hands stay on the bar and feet stay planted between keyframes. Keyframes
-// blend along a Catmull-Rom curve, and a straight blend between two keyframes is a
-// chord: an arc (a raise) or a hinge needs a middle keyframe, or the hands fall short.
+// In the JSON z always points outward from the body's middle, and one entry for
+// hands, elbows, knees or feet stands for both sides.
 
 nonisolated struct ExercisePose: Decodable, Sendable {
-    nonisolated enum Camera: String, Decodable, Sendable {
-        /// Three-quarter: turned 30° toward the figure's back and tilted 16° down, so the
-        /// near side (z > 0) lands right and low.
-        case side
-        case front
+    typealias Point = SIMD3<Double>
 
-        private static let yaw = 30 * Double.pi / 180, pitch = 16 * Double.pi / 180
+    nonisolated enum Prop: String, Decodable, Sendable { case barbell, dumbbell, dumbbells, goblet, kettlebell, trapBar = "trap_bar" }
+    nonisolated enum Grip: String, Decodable, Sendable {
+        /// `neutral` turns with the forearm, square to it with the thumb up.
+        case across, along, up, neutral
 
-        func project(_ p: SIMD3<Double>) -> SIMD2<Double> {
+        func axis(_ forearm: Point) -> Point {
             switch self {
-            case .side: return [p.x * cos(Self.yaw) + p.z * sin(Self.yaw), p.y * cos(Self.pitch) - Self.toward(p) * sin(Self.pitch)]
-            case .front: return [p.z, p.y]
+            case .across: [0, 0, 1]
+            case .along: [1, 0, 0]
+            case .up: [0, 1, 0]
+            case .neutral: normalize(cross([0, 0, 1], forearm))
             }
         }
-
-        /// How far `p` lies toward the viewer: of two overlapping things, the nearer covers the other.
-        func depth(_ p: SIMD3<Double>) -> Double {
-            switch self {
-            case .side: Self.toward(p) * cos(Self.pitch) + p.y * sin(Self.pitch)
-            case .front: p.x
-            }
-        }
-
-        private static func toward(_ p: SIMD3<Double>) -> Double { p.z * cos(yaw) - p.x * sin(yaw) }
     }
 
-    nonisolated enum Barbell: String, Decodable, Sendable {
-        /// On the upper back; the hands reach for it.
-        case back
-        /// Held: it sits between the hands, wherever they are.
-        case hands
+    /// A level pad on legs; `x` is its centre, `top` the height of its surface.
+    nonisolated struct Bench: Decodable, Sendable { var x, top, halfLength, halfWidth: Double }
+    nonisolated struct PullupBar: Decodable, Sendable { var x, y: Double }
+    nonisolated struct Tube: Decodable, Sendable {
+        var from, to: Point
+        var r: Double?
+    }
+    nonisolated struct Cable: Decodable, Sendable {
+        /// What it pulls on: both hands, the near one, or a cuff on the near ankle.
+        nonisolated enum Hand: String, Decodable, Sendable { case both, near, ankle }
+        /// A straight bar, one strap handle that both hands close around, or a rope whose ends part.
+        nonisolated enum Handle: String, Decodable, Sendable { case bar, strap, rope }
+        var pulley: Point
+        var hand: Hand
+        var handle: Handle?
     }
 
-    /// A padded block of a bench or machine: a seat, a back pad, a foot plate.
+    /// A padded block of a machine.
     nonisolated struct Pad: Decodable, Sendable {
         nonisolated enum Anchor: String, Decodable, Sendable {
-            /// Rides with the trunk: (front, along) from the pelvis.
+            /// (front, along) from the pelvis, turning with the trunk.
             case torso
-            /// Rides with the feet: (forward, up) from the ankle, turned with the foot.
+            /// (forward, up) from the ankle, turning with the foot.
             case feet
+            /// (x, y) from the knee, level.
+            case knees
+            /// (x, y, outward) from one knee, level, sideways with it.
+            case nearKnee = "near_knee", farKnee = "far_knee"
         }
 
-        /// What the pad moves with; fixed at world (x, y) when nil.
+        /// What the pad rides with; fixed in the world when nil.
         var on: Anchor?
-        /// The face the body touches, in `on`'s axes; the block lies to the right of from → to.
-        var from, to: SIMD2<Double>
-        var depth: Double
-        /// Half its extent across the body.
-        var width: Double
-        /// Its centre across the body: a pad off the middle comes as a pair, one either side.
-        var z: Double?
+        var center, half: Point
+        var angle: Double?
     }
 
-    /// A straight metal tube of a bench or machine frame.
-    nonisolated struct Tube: Decodable, Sendable {
-        var from, to: SIMD3<Double>
-    }
+    nonisolated struct Hand: Decodable, Sendable {
+        nonisolated enum Kind: String, CodingKey, CaseIterable {
+            /// The middle of the fist in the world [x, y, z].
+            case at
+            /// Flat on a surface, fingers to +x [x, y, z].
+            case palm
+            /// Straight down below the shoulder [dx, z].
+            case hang
+            /// On a bar resting on the hips or the upper back [along, z]; its distance is solved.
+            case hips, back
+            /// Relative to the turned trunk [front, along, z].
+            case trunk
+            /// On the pull-up bar [z].
+            case bar
+        }
 
-    nonisolated struct Props: Decodable, Sendable {
-        var barbell: Barbell?
-        var dumbbells: Bool?
-        var pads: [Pad]?
-        var frame: [Tube]?
-        /// The pulley [x, y] a cable runs from to a handle between the hands.
-        var cable: SIMD2<Double>?
-    }
-
-    nonisolated struct Hints: Decodable, Sendable {
-        /// The side of the shoulder→hand and hip→ankle line the elbow and knee bend to,
-        /// for the near side; the far side mirrors z.
-        var elbow: SIMD3<Double>
-        var knee: SIMD3<Double>
-    }
-
-    nonisolated enum Hand: Decodable, Sendable {
-        /// On a barbell carried on the back.
-        case bar
-        /// [x, y] at the pose's grip width, or [x, y, z].
-        case point([Double])
+        var kind: Kind
+        var v: Point
 
         init(from decoder: Decoder) throws {
-            let c = try decoder.singleValueContainer()
-            if (try? c.decode(String.self)) == "bar" {
-                self = .bar
-            } else {
-                self = .point(try c.decode([Double].self))
+            let c = try decoder.container(keyedBy: Kind.self)
+            guard let kind = c.allKeys.first else {
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown kind of hand"))
             }
+            let v = try c.decode([Double].self, forKey: kind)
+            self.kind = kind
+            self.v = Point(v + Array(repeating: 0, count: 3 - min(v.count, 3)))
         }
+    }
+
+    nonisolated struct Foot: Decodable, Sendable {
+        nonisolated enum Surface: String, Decodable, Sendable { case floor, bench }
+        /// The ankle [x, y, z]; for a kneeling leg only its z counts.
+        var ankle: Point
+        /// Degrees, 0 flat, negative toes down.
+        var pitch: Double?
+        var toeOut: Double?
+        /// The shin lies on this surface, toes to −x.
+        var kneel: Surface?
     }
 
     nonisolated struct Keyframe: Decodable, Sendable {
-        var pelvis: SIMD2<Double>
-        /// Pelvis → shoulders, degrees from +x.
-        var torso: Double
-        /// Shoulders → head centre, degrees from +x.
-        var head: Double
-        var hand: Hand
-        /// Ankle x, ankle y, foot angle (degrees, 0 flat).
-        var foot: SIMD3<Double>
+        /// Exactly one of the two. `shoulders` without a y rests the upper back on the bench.
+        var pelvis, shoulders: [Double]?
+        /// Pelvis → shoulders and shoulders → head centre, degrees from +x.
+        var torso, head: Double
+        /// Degrees the shoulders turn against the pelvis, + toward the viewer.
+        var twist: Double?
+        /// Degrees the whole body turns around its spine, + toward the viewer: 90 lies on the far side.
+        var roll: Double?
+        /// Degrees the spine bends between the hips and the shoulders: to the side, + toward
+        /// the near one, and rounded forward.
+        var lean, curl: Double?
+        /// Metres the shoulders are pulled up toward the ears.
+        var shrug: Double?
+        var hands: [Hand]
+        var feet: [Foot]
     }
 
-    var camera: Camera
-    var props: Props
-    /// Half the distance between the hands, where a keyframe's hand gives no z.
-    var grip: Double
-    /// Half the distance between the feet.
-    var stance: Double
-    var hints: Hints
+    /// The camera's turn around the figure in degrees: 0 from the side, + from behind.
+    var yaw: Double
     /// Seconds: out to the last keyframe, hold, back to the first, hold.
     var tempo: SIMD4<Double>
-    var keyframes: [Keyframe]
-    private(set) var framing = Framing(bounds: .zero, floor: .zero)
+    /// The side the elbows and knees bend to.
+    var elbow, knee: [Point]
+    var prop: Prop?
+    var grip: Grip?
+    /// Short machine handles in the fists.
+    var handles: Bool?
+    var bench: Bench?
+    var pullupBar: PullupBar?
+    var cable: Cable?
+    /// An elastic loop around both ankles.
+    var band: Bool?
+    /// The floor end of a barbell whose other end is in the near hand.
+    var landmine: Point?
+    var pads: [Pad]?
+    var tubes: [Tube]?
+    /// What must touch through the whole rep; the pose check holds the pose to it.
+    var contacts: [String]
+    var keys: [Keyframe]
 
-    private enum CodingKeys: String, CodingKey { case camera, props, grip, stance, hints, tempo, keyframes }
-
-    init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        camera = try c.decode(Camera.self, forKey: .camera)
-        props = try c.decodeIfPresent(Props.self, forKey: .props) ?? Props()
-        grip = try c.decode(Double.self, forKey: .grip)
-        stance = try c.decode(Double.self, forKey: .stance)
-        hints = try c.decode(Hints.self, forKey: .hints)
-        tempo = try c.decode(SIMD4<Double>.self, forKey: .tempo)
-        keyframes = try c.decode([Keyframe].self, forKey: .keyframes)
-        if let problem = Self.problem(camera: camera, props: props, tempo: tempo, keyframes: keyframes) {
-            throw DecodingError.dataCorruptedError(forKey: .keyframes, in: c, debugDescription: problem)
+    /// Every keyframe has the same fields: blending pairs them up.
+    fileprivate var isUniform: Bool {
+        keys.count > 1 && !elbow.isEmpty && !knee.isEmpty && keys.allSatisfy { key in
+            key.pelvis?.count == keys[0].pelvis?.count && key.shoulders?.count == keys[0].shoulders?.count
+                && !key.hands.isEmpty && key.hands.map(\.kind) == keys[0].hands.map(\.kind)
+                && !key.feet.isEmpty && key.feet.map(\.kneel) == keys[0].feet.map(\.kneel)
         }
-        framing = Framing(of: self)
-    }
-
-    private static func problem(camera: Camera, props: Props, tempo: SIMD4<Double>, keyframes: [Keyframe]) -> String? {
-        guard let first = keyframes.first else { return "no keyframes" }
-        if tempo.sum() <= 0 { return "tempo sums to zero" }
-        if props.barbell != nil && camera != .side { return "a barbell is drawn in the side view only" }
-        for keyframe in keyframes {
-            switch (first.hand, keyframe.hand) {
-            case (.bar, .bar):
-                if props.barbell != .back { return "hand \"bar\" needs a barbell on the back" }
-            case (.point(let a), .point(let b)):
-                if a.count != b.count || !(2...3).contains(b.count) { return "hands need the same [x, y] or [x, y, z] in every keyframe" }
-            default:
-                return "hands mix \"bar\" and points"
-            }
-        }
-        return nil
     }
 
     // MARK: Time
@@ -178,193 +174,414 @@ nonisolated struct ExercisePose: Decodable, Sendable {
         return 0
     }
 
+    /// The keyframes blended along a Catmull-Rom curve.
+    static func blend(_ keys: [Keyframe], at progress: Double) -> Keyframe {
+        let u = progress * Double(keys.count - 1)
+        let i = min(max(Int(u), 0), max(keys.count - 2, 0)), t = u - Double(i)
+        let near = [i - 1, i, i + 1, i + 2].map { keys[min(max($0, 0), keys.count - 1)] }
+        let w = [-t + 2 * t * t - t * t * t, 2 - 5 * t * t + 3 * t * t * t, t + 4 * t * t - 3 * t * t * t, t * t * t - t * t].map { $0 / 2 }
+        func mix(_ value: (Keyframe) -> Double) -> Double { zip(near, w).reduce(0) { $0 + value($1.0) * $1.1 } }
+        func mix(_ value: (Keyframe) -> Point) -> Point { zip(near, w).reduce(.zero) { $0 + value($1.0) * $1.1 } }
+        var key = near[1]
+        key.pelvis = key.pelvis?.indices.map { n in mix { $0.pelvis?[n] ?? 0 } }
+        key.shoulders = key.shoulders?.indices.map { n in mix { $0.shoulders?[n] ?? 0 } }
+        key.torso = mix(\.torso)
+        key.head = mix(\.head)
+        key.twist = mix { $0.twist ?? 0 }
+        key.roll = mix { $0.roll ?? 0 }
+        key.lean = mix { $0.lean ?? 0 }
+        key.curl = mix { $0.curl ?? 0 }
+        key.shrug = mix { $0.shrug ?? 0 }
+        for n in key.hands.indices { key.hands[n].v = mix { $0.hands[n].v } }
+        for n in key.feet.indices {
+            key.feet[n].ankle = mix { $0.feet[n].ankle }
+            key.feet[n].pitch = mix { $0.feet[n].pitch ?? 0 }
+            key.feet[n].toeOut = mix { $0.feet[n].toeOut ?? 0 }
+        }
+        return key
+    }
+
     // MARK: Skeleton
 
     nonisolated enum Body {
-        static let torso = 0.5
-        static let neckToHead = 0.2
-        static let headRadius = 0.11
-        static let upperArm = 0.3
-        static let forearm = 0.33
-        static let thigh = 0.44
-        static let shin = 0.44
-        static let shoulderHalfWidth = 0.18
-        static let hipHalfWidth = 0.1
-        static let barHalfLength = 1.0
-        static let dumbbellPlateZ = 0.09
-        static let tube = 0.045
-        static let pulley = 0.045
+        static let torso = 0.5, neck = 0.222, upperArm = 0.3, forearm = 0.33, thigh = 0.44, shin = 0.44
+        /// Half the width of the shoulders and of the hips.
+        static let shoulder = 0.172, hip = 0.1
+    }
+
+    /// The trunk's frame, enough to measure the distance to its surface.
+    nonisolated struct Trunk: Sendable {
+        var pelvis, up, front: Point
+        /// Toward the near hip.
+        var side: Point = [0, 0, 1]
+        /// Radians the shoulders turn against the pelvis.
+        var twist: Double
+        /// How far the hips fold, 0 standing to 1 thighs square to the trunk: it flattens the buttocks.
+        var flex = 0.0
+        /// Metres the shoulders are pulled up.
+        var shrug = 0.0
+        /// Radians the spine bends over its length, evenly: forward and toward the near side.
+        var bend = SIMD2<Double>.zero
+
+        /// A point given as (front, along, side) on the straight trunk, in the world.
+        func place(_ q: Point) -> Point {
+            var q = q
+            let a = length(bend)
+            if a > 1e-6 {
+                let b = bend / a, r = Body.torso / a, s = q.x * b.x + q.z * b.y, y = min(max(q.y, 0), Body.torso), t = y / r
+                let shift = b * (r - (r - s) * cos(t) + (q.y - y) * sin(t) - s)
+                q = [q.x + shift.x, (r - s) * sin(t) + (q.y - y) * cos(t), q.z + shift.y]
+            }
+            return pelvis + front * q.x + up * q.y + side * q.z
+        }
+
+        /// The inverse of `place`.
+        private func straighten(_ p: Point) -> Point {
+            let w = p - pelvis, q: Point = [dot(w, front), dot(w, up), dot(w, side)], a = length(bend)
+            guard a > 1e-6, q.y > 0 else { return q }
+            let b = bend / a, r = Body.torso / a, s = q.x * b.x + q.z * b.y, t = min(atan2(q.y, r - s), a)
+            let ds = s - r * (1 - cos(t)), dy = q.y - r * sin(t), shift = b * (ds * cos(t) - dy * sin(t) - s)
+            return [q.x + shift.x, r * t + ds * sin(t) + dy * cos(t), q.z + shift.y]
+        }
+
+        /// Signed distance from `p` to the trunk — `Figure::trunk` in `ExerciseFigure.metal`
+        /// on the CPU, so contacts are solved against the surface that is drawn: change both together.
+        func distance(_ p: Point) -> Double {
+            let w = straighten(p), x = w.x, y = w.y, z = w.z, t = twist * min(1, max(0, y / Body.torso))
+            let q: Point = [x * cos(t) + z * sin(t), y, z * cos(t) - x * sin(t)], f = flex
+            var d = Self.ellipsoid(q - [0.005, 0.36, 0], [0.112, 0.18, 0.172])
+            d = Self.join(d, Self.ellipsoid(q - [0.005, 0.17, 0], [0.086, 0.2, 0.126]), 0.08)
+            d = Self.join(d, Self.ellipsoid(q - [0.006 + 0.008 * f, 0.015 + 0.014 * f, 0], [0.092 - 0.008 * f, 0.108 - 0.018 * f, 0.134]), 0.17)
+            let buttock: Point = [q.x, q.y, (q.z * q.z + 0.0016).squareRoot()]
+            d = Self.join(d, Self.ellipsoid(buttock - [-0.012 + 0.03 * f, 0.005 + 0.03 * f, 0.065], [0.074, 0.085, 0.078] * (1 - 0.12 * f)), 0.1)
+            return Self.join(d, ExercisePose.cone([q.x, q.y, abs(q.z)], [-0.008, 0.53, 0], [-0.004, 0.478 + shrug, 0.16], 0.05, 0.056), 0.09)
+        }
+
+        /// Skips the points that a capsule around the whole trunk shows to be farther than one already measured.
+        func distance(toNearestOf points: [Point]) -> Double {
+            let shoulders = place([0, Body.torso, 0]), r = 0.24 + 0.1 * length(bend)
+            return points.reduce(9) { best, p in
+                ExercisePose.cone(p, pelvis, shoulders, r, r) < best ? min(best, distance(p)) : best
+            }
+        }
+
+        private static func join(_ a: Double, _ b: Double, _ k: Double) -> Double {
+            let h = max(k - abs(a - b), 0) / k
+            return min(a, b) - h * h * k / 4
+        }
+
+        private static func ellipsoid(_ p: Point, _ r: Point) -> Double {
+            let a = length(p / r), b = length(p / (r * r))
+            return a < 1e-4 ? -r.min() : a * (a - 1) / b
+        }
     }
 
     nonisolated struct Skeleton: Sendable {
         nonisolated struct Side: Sendable {
-            /// +1 near, −1 far.
-            var sign: Double
-            var shoulder, elbow, hand, hip, knee, ankle: SIMD3<Double>
-            /// Where the IK aimed; equal to `hand`/`ankle` unless out of reach.
-            var handTarget, ankleTarget: SIMD3<Double>
-            var footAngle: Double
+            var shoulder, elbow, hand, hip, knee, ankle: Point
+            /// Out of each limb segment, square to it — the biceps, the elbow's side of the
+            /// forearm, the quads, the shinbone: muscles are placed by it.
+            var upperArmFront, forearmBack, thighFront, shinFront: Point
+            /// The way the toes point, and out of the instep.
+            var toes, instep: Point
+            /// Along the handle in the fist, and out of the back of the hand.
+            var grip, knuckles: Point
+            var deltoidTop, deltoidEnd: Point
+            var isPalm: Bool
+            /// How far the hand and the foot fall short of where the pose wants them.
+            var armMiss, legMiss: Double
         }
 
-        /// A pad where it stands at this point in the rep: its face from `a` to `b`, `depth`
-        /// from the face to the back of the block, across the body from `z.x` to `z.y`.
         nonisolated struct Block: Sendable {
-            var a, b, depth, z: SIMD2<Double>
-
-            var center: SIMD3<Double> {
-                let c = (a + b + depth) / 2
-                return [c.x, c.y, (z.x + z.y) / 2]
-            }
+            var center, half: Point
+            /// Radians around z.
+            var angle: Double
+            var isMetal = false
         }
 
-        var pelvis, shoulders, head: SIMD3<Double>
-        /// Pelvis → shoulders, unit length.
-        var up: SIMD3<Double>
-        var bar: SIMD3<Double>?
-        var pads: [Block]
-        var near, far: Side
+        nonisolated struct Rod: Sendable {
+            var a, b: Point
+            var r: Double
+            /// Iron and rubber instead of steel.
+            var isDark = false
+        }
+
+        var trunk: Trunk
+        /// `chestUp`: along the spine at the shoulders.
+        var shoulders, chestUp, head, headFront, headUp: Point
+        /// Near side, far side.
+        var sides: [Side]
+        /// The centre of a barbell.
+        var bar: Point?
+        /// Dumbbells: centre and handle.
+        var bells: [(center: Point, axis: Point)]
+        /// The pose's own pads, then the bench.
+        var blocks: [Block]
+        var rods: [Rod]
+        var cable: Rod?
     }
 
     func skeleton(at progress: Double) -> Skeleton {
-        let k = Self.blend(keyframes, at: progress * Double(keyframes.count - 1))
-        let pelvis = SIMD3(k.pelvis.x, k.pelvis.y, 0)
-        let up = Self.direction(k.torso), front = Self.direction(k.torso - 90)
-        let shoulders = pelvis + up * Body.torso
-        let barOnBack = shoulders - front * 0.1 + up * 0.02
-        let sides = [1.0, -1.0].map { s -> Skeleton.Side in
-            let mirror = SIMD3(1, 1, s)
-            let hand: SIMD3<Double> = switch k.hand {
-            case .bar: [barOnBack.x, barOnBack.y, grip]
-            case .point(let p): [p[0], p[1], p.count > 2 ? p[2] : grip]
+        let k = Self.blend(keys, at: progress), twist = (k.twist ?? 0) * .pi / 180, roll = (k.roll ?? 0) * .pi / 180, across: Point = [0, 0, 1]
+        let level = Self.direction(k.torso - 90)
+        var trunk = Trunk(pelvis: .zero, up: Self.direction(k.torso), front: level * cos(roll) + across * sin(roll),
+                          side: across * cos(roll) - level * sin(roll), twist: twist, shrug: k.shrug ?? 0,
+                          bend: SIMD2(k.curl ?? 0, k.lean ?? 0) * .pi / 180)
+        if let s = k.shoulders {
+            let down = -trunk.place([0, Body.torso, 0])
+            func pelvis(_ y: Double) -> Point { [s[0], y, 0] + down }
+            if s.count > 1 {
+                trunk.pelvis = pelvis(s[1])
+            } else if let bench {
+                let surface = bench.surface
+                trunk.pelvis = pelvis(Self.settle(bench.top - 0.05, bench.top + 0.35) { y in
+                    trunk.pelvis = pelvis(y)
+                    return trunk.distance(toNearestOf: surface) + 0.005
+                })
             }
-            let handTarget = hand * mirror, ankleTarget = SIMD3(k.foot.x, k.foot.y, stance) * mirror
-            let shoulder = SIMD3(shoulders.x, shoulders.y, s * Body.shoulderHalfWidth)
-            let hip = SIMD3(pelvis.x, pelvis.y, s * Body.hipHalfWidth)
-            let arm = Self.twoBone(root: shoulder, target: handTarget, Body.upperArm, Body.forearm, hint: hints.elbow * mirror)
-            let leg = Self.twoBone(root: hip, target: ankleTarget, Body.thigh, Body.shin, hint: hints.knee * mirror)
-            return .init(sign: s, shoulder: shoulder, elbow: arm.joint, hand: arm.end, hip: hip, knee: leg.joint,
-                         ankle: leg.end, handTarget: handTarget, ankleTarget: ankleTarget, footAngle: k.foot.z)
+        } else if let p = k.pelvis {
+            trunk.pelvis = [p[0], p[1], p.count > 2 ? p[2] : 0]
         }
-        let bar: SIMD3<Double>? = switch props.barbell {
-        case .back: barOnBack
-        case .hands: [(sides[0].hand.x + sides[1].hand.x) / 2, (sides[0].hand.y + sides[1].hand.y) / 2, 0]
-        case nil: nil
+        let pelvis = trunk.pelvis, front = trunk.front, shoulders = trunk.place([0, Body.torso, 0])
+        let up = trunk.place([0, Body.torso + 1, 0]) - shoulders
+        let chest = trunk.place([cos(twist), Body.torso, sin(twist)]) - shoulders, lateral = trunk.place([-sin(twist), Body.torso, cos(twist)]) - shoulders
+
+        let legs = [1.0, -1].enumerated().map { i, s in leg(Self.entry(k.feet, i), hint: Self.entry(knee, i), side: s, trunk: trunk, roll: roll) }
+        trunk.flex = legs.map { min(1, max(0, dot(normalize($0.limb.joint - $0.hip), front))) }.reduce(0, +) / 2
+        let lean = simd_quatd(angle: (k.lean ?? 0) * .pi / 180, axis: front)
+
+        let solid = trunk
+        /// Pushes a bar at `along` the spine out from it until it rests on the body.
+        func rest(_ along: Double, _ way: Double, zs: [Double], upTo: Double, thighs: Bool) -> Point {
+            func at(_ f: Double) -> Point { solid.place([way * f, along, 0]) }
+            return at(Self.settle(0.02, upTo) { f in
+                zs.map { z in
+                    let u: Point = [at(f).x, at(f).y, z]
+                    return ([solid.distance(u)] + (thighs ? legs.map { Self.cone(u, $0.hip, $0.limb.joint, 0.074, 0.066) } : [])).min() ?? 0
+                }.min()! - 0.014
+            })
         }
-        let flat = { (v: SIMD3<Double>) in SIMD2(v.x, v.y) }
-        let pads = (props.pads ?? []).flatMap { pad -> [Skeleton.Block] in
-            let (origin, x, y) = switch pad.on {
-            case nil: (SIMD2<Double>.zero, SIMD2<Double>(1, 0), SIMD2<Double>(0, 1))
-            case .torso: (flat(pelvis), flat(front), flat(up))
-            case .feet: (SIMD2(k.foot.x, k.foot.y), flat(Self.direction(k.foot.z)), flat(Self.direction(k.foot.z + 90)))
+
+        let sides = [1.0, -1].enumerated().map { i, s -> Skeleton.Side in
+            let hand = Self.entry(k.hands, i), v = hand.v, shoulder = shoulders + lateral * (s * Body.shoulder) + up * trunk.shrug
+            let target: Point
+            switch hand.kind {
+            case .at, .palm: target = [v.x, v.y, v.z * s]
+            case .hang: target = [shoulder.x + v.x, shoulder.y - 0.622, pelvis.z + v.y * s]
+            case .hips:
+                let p = rest(v.x, 1, zs: [0, 0.04, 0.08, 0.12, 0.15], upTo: 0.4, thighs: true)
+                target = [p.x, p.y, v.y * s]
+            case .back:
+                let p = rest(v.x, -1, zs: [0, 0.05, 0.1, 0.15], upTo: 0.3, thighs: false)
+                target = [p.x, p.y, v.y * s]
+            case .trunk: target = trunk.place([v.x * cos(twist) - v.z * s * sin(twist), v.y, v.x * sin(twist) + v.z * s * cos(twist)])
+            case .bar: target = [pullupBar?.x ?? 0, pullupBar?.y ?? 0, v.x * s]
             }
-            let a = origin + x * pad.from.x + y * pad.from.y, b = origin + x * pad.to.x + y * pad.to.y
-            let along = simd_normalize(b - a), z = pad.z ?? 0
-            return (z == 0 ? [0] : [z, -z]).map {
-                .init(a: a, b: b, depth: SIMD2(along.y, -along.x) * pad.depth, z: [$0 - pad.width, $0 + pad.width])
-            }
+            let isPalm = hand.kind == .palm
+            let arm = Self.twoBone(root: shoulder, target: target, Body.upperArm, Body.forearm, hint: Self.entry(elbow, i) * [1, 1, s])
+            let upper = normalize(arm.joint - shoulder), lower = arm.end - arm.joint
+            let grip = isPalm ? .across : self.grip ?? (prop == .barbell || pullupBar != nil || cable != nil ? .across : .along)
+            let axis = (i == 0 ? landmine : nil).map { normalize(target - $0) } ?? (grip == .across ? [0, 0, -s] : grip.axis(lower))
+            // From the roof of the shoulder, which stays with the trunk, to the outside of
+            // the upper arm: placed by the arm alone it slides under the armpit overhead.
+            let roof = normalize(lateral * s + up * 1.2)
+            let leg = legs[i]
+            return Skeleton.Side(
+                shoulder: shoulder, elbow: arm.joint, hand: arm.end, hip: leg.hip, knee: leg.limb.joint, ankle: leg.limb.end,
+                upperArmFront: -Self.bendSide(arm.bend, along: upper), forearmBack: Self.square(arm.bend, to: lower),
+                thighFront: Self.square(leg.limb.bend, to: leg.limb.joint - leg.hip), shinFront: Self.square(leg.limb.bend, to: leg.limb.end - leg.limb.joint),
+                toes: leg.toes, instep: leg.instep, grip: axis, knuckles: isPalm ? [1, 0, 0] : Self.square(lower, to: axis),
+                deltoidTop: shoulder + roof * 0.06, deltoidEnd: shoulder + upper * 0.14 + (roof - upper * dot(roof, upper)) * 0.055,
+                isPalm: isPalm, armMiss: arm.miss, legMiss: leg.limb.miss)
         }
-        return Skeleton(pelvis: pelvis, shoulders: shoulders, head: shoulders + Self.direction(k.head) * Body.neckToHead,
-                        up: up, bar: bar, pads: pads, near: sides[0], far: sides[1])
+
+        let face = Self.direction(k.head - 90), headUp = lean.act(Self.direction(k.head))
+        var skeleton = Skeleton(
+            trunk: trunk, shoulders: shoulders, chestUp: up, head: shoulders + headUp * Body.neck,
+            headFront: lean.act(face * cos(roll + twist) + across * sin(roll + twist)), headUp: headUp, sides: sides,
+            bar: prop == .barbell ? [(sides[0].hand.x + sides[1].hand.x) / 2, (sides[0].hand.y + sides[1].hand.y) / 2, 0] : nil,
+            bells: [], blocks: [], rods: (tubes ?? []).map { .init(a: $0.from, b: $0.to, r: $0.r ?? 0.022) })
+        addProp(to: &skeleton)
+        skeleton.blocks = (pads ?? []).map { block($0, on: skeleton, key: k) } + (bench?.blocks ?? [])
+        addRods(to: &skeleton)
+        return skeleton
     }
 
-    /// The middle joint of a two-segment limb reaching from `root` toward `target`, on
-    /// the side `hint` points to. An unreachable target leaves the limb straight toward it.
-    static func twoBone(root: SIMD3<Double>, target: SIMD3<Double>, _ l1: Double, _ l2: Double,
-                        hint: SIMD3<Double>) -> (joint: SIMD3<Double>, end: SIMD3<Double>) {
-        let d = target - root, distance = simd_length(d)
-        let axis = distance > 1e-9 ? d / distance : SIMD3(0, -1, 0)
-        let reach = min(max(distance, abs(l1 - l2) + 1e-4), l1 + l2 - 1e-4)
-        let cosA = (l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach)
-        let sinA = max(0, 1 - cosA * cosA).squareRoot()
-        var bend = hint - axis * simd_dot(hint, axis)
-        if simd_length(bend) < 1e-9 { bend = simd_cross(axis, SIMD3(0, 0, 1)) }
-        bend = simd_normalize(bend)
-        return (root + axis * (l1 * cosA) + bend * (l1 * sinA), root + axis * reach)
+    /// What the hands hold, except a barbell: the skeleton carries it as `bar`.
+    private func addProp(to s: inout Skeleton) {
+        switch prop {
+        case .goblet: s.bells = [((s.sides[0].hand + s.sides[1].hand) / 2, s.chestUp)]
+        case .dumbbell: s.bells = [(s.sides[0].hand, s.sides[0].grip)]
+        case .dumbbells: s.bells = s.sides.map { ($0.hand, $0.grip) }
+        case .kettlebell:
+            let hands = (s.sides[0].hand + s.sides[1].hand) / 2, down = normalize(hands - (s.sides[0].elbow + s.sides[1].elbow) / 2)
+            let ball = hands + down * 0.17, wide: Point = [0, 0, 0.075]
+            s.rods += [.init(a: hands - wide, b: hands + wide, r: 0.015, isDark: true), .init(a: ball, b: ball + down * 0.01, r: 0.09, isDark: true)]
+                + [wide, -wide].map { .init(a: hands + $0, b: ball + $0 * 0.8, r: 0.015, isDark: true) }
+        case .trapBar:
+            // A hexagon around the legs, its corners on the sleeves, the handles across it.
+            let middle = (s.sides[0].hand + s.sides[1].hand) / 2, z = abs(s.sides[0].hand.z - middle.z)
+            func rod(_ a: Point, _ b: Point, _ r: Double = 0.016) { s.rods.append(.init(a: middle + a, b: middle + b, r: r)) }
+            for side in [1.0, -1] {
+                rod([0.32 * side, 0, -0.2], [0.32 * side, 0, 0.2])
+                for x in [0.32, -0.32] { rod([x, 0, 0.2 * side], [0, 0, 0.48 * side]) }
+                rod([-0.32 * (0.48 - z) / 0.28, 0, z * side], [0.32 * (0.48 - z) / 0.28, 0, z * side])
+                rod([0, 0, 0.48 * side], [0, 0, 0.9 * side], 0.025)
+            }
+        case .barbell, nil: break
+        }
     }
 
-    /// The keyframe at `u` (0 = first, count − 1 = last) on a Catmull-Rom curve through all.
-    static func blend(_ k: [Keyframe], at u: Double) -> Keyframe {
-        guard k.count > 1 else { return k[0] }
-        let i = min(max(Int(u), 0), k.count - 2), t = u - Double(i)
-        let a = k[max(i - 1, 0)], b = k[i], c = k[i + 1], d = k[min(i + 2, k.count - 1)]
-        func curve<V: SIMD>(_ path: KeyPath<Keyframe, V>) -> V where V.Scalar == Double {
-            catmullRom(a[keyPath: path], b[keyPath: path], c[keyPath: path], d[keyPath: path], t)
+    /// A pad where its anchor has carried it.
+    private func block(_ pad: Pad, on s: Skeleton, key k: Keyframe) -> Skeleton.Block {
+        let turn = (pad.angle ?? 0) * .pi / 180, foot = Self.entry(k.feet, 0).pitch ?? 0
+        let (origin, tilt): (Point, Double) = switch pad.on {
+        case .torso: (s.trunk.pelvis, k.torso - 90)
+        case .feet: (s.sides[0].ankle, foot)
+        case .knees, .nearKnee: (s.sides[0].knee, 0)
+        case .farKnee: (s.sides[1].knee, 0)
+        case nil: (.zero, 0)
         }
-        func scalar(_ p0: Double, _ p1: Double, _ p2: Double, _ p3: Double) -> Double {
-            catmullRom(SIMD2(p0, 0), SIMD2(p1, 0), SIMD2(p2, 0), SIMD2(p3, 0), t).x
+        let c = Self.direction(tilt) * pad.center.x + Self.direction(tilt + 90) * pad.center.y
+        let z = pad.on == .nearKnee ? origin.z + pad.center.z : pad.on == .farKnee ? origin.z - pad.center.z : pad.center.z
+        if pad.on == .torso { // turned by the spine's bend up to its height
+            return .init(center: s.trunk.place([pad.center.x, pad.center.y, 0]) + [0, 0, z], half: pad.half,
+                         angle: turn + tilt * .pi / 180 - s.trunk.bend.x * min(1, max(0, pad.center.y / Body.torso)))
         }
-        func curve(_ path: KeyPath<Keyframe, Double>) -> Double {
-            scalar(a[keyPath: path], b[keyPath: path], c[keyPath: path], d[keyPath: path])
-        }
-        let hand: Hand = switch (a.hand, b.hand, c.hand, d.hand) {
-        case let (.point(p0), .point(p1), .point(p2), .point(p3)): .point(p1.indices.map { scalar(p0[$0], p1[$0], p2[$0], p3[$0]) })
-        default: b.hand
-        }
-        return Keyframe(pelvis: curve(\.pelvis), torso: curve(\.torso), head: curve(\.head), hand: hand, foot: curve(\.foot))
+        return .init(center: [origin.x + c.x, origin.y + c.y, z], half: pad.half, angle: turn + tilt * .pi / 180)
     }
 
-    private static func catmullRom<V: SIMD>(_ p0: V, _ p1: V, _ p2: V, _ p3: V, _ t: Double) -> V where V.Scalar == Double {
-        let t2 = t * t, t3 = t2 * t
-        let terms = p1 * 2 + (p2 - p0) * t + (p0 * 2 - p1 * 5 + p2 * 4 - p3) * t2 + (p1 * 3 - p0 - p2 * 3 + p3) * t3
-        return terms * 0.5
+    private func addRods(to s: inout Skeleton) {
+        if let b = pullupBar {
+            s.rods.append(.init(a: [b.x, b.y, -0.62], b: [b.x, b.y, 0.62], r: 0.016))
+            s.rods += [0.62, -0.62].map { .init(a: [b.x, 0, $0], b: [b.x, b.y, $0], r: 0.024) }
+        }
+        if handles == true { s.rods += s.sides.map { .init(a: $0.hand - $0.grip * 0.075, b: $0.hand + $0.grip * 0.075, r: 0.015) } }
+        if band == true { s.rods.append(.init(a: s.sides[0].ankle, b: s.sides[1].ankle, r: 0.012, isDark: true)) }
+        if let landmine {
+            let hand = s.sides[0].hand
+            s.rods.append(.init(a: landmine, b: hand + normalize(hand - landmine) * 0.08, r: 0.02))
+        }
+        if let cable {
+            let near = s.sides[0], span = near.hand - s.sides[1].hand, q = cable.pulley, kind = cable.handle ?? .bar
+            var end = cable.hand == .ankle ? mix(near.ankle, near.knee, t: 0.1) : cable.hand == .near ? near.hand : near.hand - span / 2
+            let handle = cable.hand == .ankle ? normalize(near.knee - near.ankle) * 0.02
+                : cable.hand == .near ? near.grip * 0.07 : normalize(span) * (length(span) / 2 + 0.06)
+            switch kind {
+            case .bar:
+                s.rods.append(.init(a: end - handle, b: end + handle, r: cable.hand == .ankle ? 0.05 : 0.015, isDark: cable.hand == .ankle))
+            case .strap:
+                let grip = near.grip * 0.055, tip = end + normalize(q - end) * 0.13
+                s.rods += [.init(a: end - grip, b: end + grip, r: 0.015), .init(a: tip, b: end - grip, r: 0.007, isDark: true), .init(a: tip, b: end + grip, r: 0.007, isDark: true)]
+                end = tip
+            case .rope:
+                let tip = end + normalize(q - end) * 0.14
+                s.rods += s.sides.map { .init(a: tip, b: $0.hand + normalize($0.hand - tip) * 0.07, r: 0.013, isDark: true) }
+                end = tip
+            }
+            let rope = Skeleton.Rod(a: q, b: end, r: 0.005)
+            s.cable = rope
+            s.rods += [rope, .init(a: [q.x, 0, q.z], b: [q.x, q.y + 0.06, q.z], r: 0.026),
+                       .init(a: q - [0, 0, 0.02], b: q + [0, 0, 0.02], r: 0.045)]
+        }
     }
 
-    private static func direction(_ degrees: Double) -> SIMD3<Double> {
-        let r = degrees * .pi / 180
-        return [cos(r), sin(r), 0]
+    private typealias Leg = (hip: Point, limb: Limb, toes: Point, instep: Point)
+
+    private func leg(_ foot: Foot, hint: Point, side s: Double, trunk: Trunk, roll: Double) -> Leg {
+        let hip = trunk.pelvis + trunk.side * (s * Body.hip), target = foot.ankle * [1, 1, s]
+        var limb = Self.twoBone(root: hip, target: target, Body.thigh, Body.shin, hint: hint * [1, 1, s]), pitch = foot.pitch ?? 0
+        if let surface = foot.kneel {
+            let top = surface == .bench ? bench?.top ?? 0 : 0, dy = top + 0.052 - hip.y, dz = target.z - hip.z
+            let knee: Point = [hip.x + max(0, Body.thigh * Body.thigh - dy * dy - dz * dz).squareRoot(), top + 0.052, target.z]
+            let ankle: Point = [knee.x - Body.shin + 0.001, top + 0.047, target.z]
+            limb = (knee, ankle, Self.square(knee - (hip + ankle) / 2, to: ankle - hip), max(0, hypot(dy, dz) - Body.thigh))
+            pitch = 186
+        }
+        let out = (foot.toeOut ?? 0) * .pi / 180, g = Self.direction(pitch)
+        let turn = simd_quatd(angle: -roll, axis: trunk.up)
+        return (hip, limb, turn.act(normalize([g.x * cos(out), g.y, s * sin(out) * abs(g.x)])), turn.act(Self.direction(pitch + 90)))
     }
 
-    // MARK: Framing
+    // MARK: Geometry
 
-    /// The projected box the whole rep stays inside — figure, props and floor — so
-    /// the camera never moves during the loop.
-    nonisolated struct Framing: Sendable {
-        var bounds: CGRect
-        /// The box around everything that touches the floor: the shadow's ellipse.
-        var floor: CGRect
+    typealias Limb = (joint: Point, end: Point, bend: Point, miss: Double)
 
-        init(bounds: CGRect, floor: CGRect) {
-            self.bounds = bounds
-            self.floor = floor
+    /// Two-bone IK: a limb of segments `a` and `b` from `root` toward `target`, its joint
+    /// on the `hint` side. A target out of reach leaves the limb straight.
+    static func twoBone(root: Point, target: Point, _ a: Double, _ b: Double, hint: Point) -> Limb {
+        let d = target - root, l = length(d), x = d / max(l, 1e-9)
+        let r = min(max(l, abs(a - b) + 1e-4), a + b - 1e-4), c = (a * a + r * r - b * b) / (2 * a * r)
+        let n = normalize(hint - x * dot(hint, x))
+        return (root + x * (a * c) + n * (a * max(0, 1 - c * c).squareRoot()), root + x * r, n, l - r)
+    }
+
+    static func direction(_ degrees: Double) -> Point { [cos(degrees * .pi / 180), sin(degrees * .pi / 180), 0] }
+
+    /// Distance from `p` to a segment thickened from `r1` at `a` to `r2` at `b`.
+    static func cone(_ p: Point, _ a: Point, _ b: Point, _ r1: Double, _ r2: Double) -> Double {
+        let d = b - a, h = min(1, max(0, dot(p - a, d) / max(dot(d, d), 1e-12)))
+        return length(p - a - d * h) - r1 - (r2 - r1) * h
+    }
+
+    /// One entry stands for both sides.
+    private static func entry<T>(_ entries: [T], _ side: Int) -> T { entries[min(side, entries.count - 1)] }
+
+    private static func square(_ v: Point, to axis: Point) -> Point {
+        let a = normalize(axis)
+        return normalize(v - a * dot(v, a))
+    }
+
+    /// The bend side of a limb's first bone, square to it. Projecting `bend` alone flips
+    /// once the limb folds past a right angle.
+    private static func bendSide(_ bend: Point, along bone: Point) -> Point {
+        let s = dot(bone, bend), rest = bone - bend * s, c = length(rest)
+        return normalize(bend * c - rest * (s / max(c, 1e-6)))
+    }
+
+    /// The value in the range at which the growing `f` reaches 0, by regula falsi
+    /// (Illinois): `f` measures the whole body, so every call saved counts.
+    private static func settle(_ low: Double, _ high: Double, _ f: (Double) -> Double) -> Double {
+        var lo = low, hi = high, fLo = f(low), fHi = f(high), last = 0.0
+        if fLo >= 0 { return low }
+        if fHi <= 0 { return high }
+        for _ in 0..<30 {
+            let x = (lo * fHi - hi * fLo) / (fHi - fLo), y = f(x)
+            if abs(y) < 1e-6 || hi - lo < 1e-7 { return x }
+            if y > 0 {
+                (hi, fHi) = (x, y)
+                if last > 0 { fLo /= 2 }
+            } else {
+                (lo, fLo) = (x, y)
+                if last < 0 { fHi /= 2 }
+            }
+            last = y
         }
+        return (lo + hi) / 2
+    }
+}
 
-        init(of pose: ExercisePose) {
-            var x0 = Double.infinity, x1 = -Double.infinity, y0 = Double.infinity, y1 = -Double.infinity
-            var floor = CGRect.null
-            func ground(_ x: Double, _ z: Double) {
-                let q = pose.camera.project([x, 0, z])
-                floor = floor.union(CGRect(x: q.x, y: q.y, width: 0, height: 0))
+extension ExercisePose.Bench {
+    nonisolated static let thickness = 0.09
+
+    /// Points over the surface and down both ends.
+    nonisolated var surface: [SIMD3<Double>] {
+        (0...8).flatMap { i in
+            (0...8).flatMap { j -> [SIMD3<Double>] in
+                let z = halfWidth * (Double(j) / 4 - 1), y = top - Self.thickness * Double(i) / 8
+                return [[x + halfLength * (Double(i) / 4 - 1), top, z], [x + halfLength, y, z], [x - halfLength, y, z]]
             }
-            func include(_ p: SIMD3<Double>, _ r: Double) {
-                let q = pose.camera.project(p)
-                x0 = min(x0, q.x - r); x1 = max(x1, q.x + r); y0 = min(y0, q.y - r); y1 = max(y1, q.y + r)
-            }
-            for step in 0...40 {
-                let s = pose.skeleton(at: Double(step) / 40)
-                for side in [s.near, s.far] {
-                    for joint in [side.shoulder, side.elbow, side.hip, side.knee] { include(joint, 0.08) }
-                    include(side.hand, pose.props.dumbbells == true ? 0.16 : 0.08)
-                    include(side.ankle, 0.19)
-                    ground(side.ankle.x - 0.12, side.ankle.z); ground(side.ankle.x + 0.18, side.ankle.z)
-                }
-                include(s.head, 0.13); include(s.pelvis, 0.17); include(s.shoulders, 0.17)
-                if let bar = s.bar {
-                    for z in [-Body.barHalfLength, Body.barHalfLength] { include([bar.x, bar.y, z], 0.05) }
-                }
-                for block in s.pads {
-                    for corner in [block.a, block.b, block.a + block.depth, block.b + block.depth] {
-                        for z in [block.z.x, block.z.y] { include([corner.x, corner.y, z], 0.02) }
-                    }
-                }
-            }
-            for end in (pose.props.frame ?? []).flatMap({ [$0.from, $0.to] }) {
-                include(end, Body.tube)
-                if end.y < 0.05 { ground(end.x, end.z) }
-            }
-            if let pulley = pose.props.cable { include([pulley.x, pulley.y, 0], Body.pulley) }
-            self.floor = floor.insetBy(dx: -0.08, dy: -0.04)
-            bounds = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0).union(self.floor)
         }
+    }
+
+    /// The pad, two legs and their feet.
+    nonisolated var blocks: [ExercisePose.Skeleton.Block] {
+        let leg = (top - Self.thickness) / 2
+        return [.init(center: [x, top - Self.thickness / 2, 0], half: [halfLength, Self.thickness / 2, halfWidth], angle: 0)]
+            + [halfWidth * 0.72, -halfWidth * 0.72].flatMap { z -> [ExercisePose.Skeleton.Block] in
+                [.init(center: [x, leg, z], half: [0.022, leg, 0.022], angle: 0, isMetal: true),
+                 .init(center: [x, 0.024, z], half: [halfLength + 0.02, 0.022, 0.022], angle: 0, isMetal: true)]
+            }
     }
 }
 
@@ -372,8 +589,13 @@ nonisolated enum ExercisePoses {
     /// Loaded on first use — only screens that draw an exercise need the keyframes.
     static let all: [String: ExercisePose] = {
         guard let url = Bundle.main.url(forResource: "exercise-poses", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let poses = try? JSONDecoder().decode([String: ExercisePose].self, from: data) else { return [:] }
-        return poses
+              let data = try? Data(contentsOf: url) else { return [:] }
+        return ((try? decoder.decode([String: ExercisePose].self, from: data)) ?? [:]).filter { $0.value.isUniform }
     }()
+
+    static var decoder: JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return decoder
+    }
 }

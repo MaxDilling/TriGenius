@@ -647,6 +647,11 @@ struct SettingsView: View {
                         Label("Test Reminders", systemImage: "bell.badge.waveform")
                     }
                     NavigationLink {
+                        ExerciseGalleryView()
+                    } label: {
+                        Label("Exercise Animations", systemImage: "figure.strengthtraining.traditional")
+                    }
+                    NavigationLink {
                         ToolDebugView(brain: brain)
                     } label: {
                         Label("Tool Runner", systemImage: "wrench.and.screwdriver")
