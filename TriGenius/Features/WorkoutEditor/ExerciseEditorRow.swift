@@ -6,8 +6,9 @@ import SwiftUI
 // prescription at a glance; expanded, sets, reps (or a hold's time) and weight
 // side by side, then its rests. On "Auto weight" the weight is the one its last
 // sessions call for (`StrengthProgression`), set for good 4 days before the
-// session (`PlanResolution`) — until then the field shows today's value. The
-// workout editor and the live "add exercise" sheet both list exercises as these rows.
+// session (`PlanResolution`) — until then the field shows today's value, and
+// typing another turns auto off. The workout editor and the live "add exercise"
+// sheet both list exercises as these rows.
 //
 // The expanded part is the disclosure's one child — a form makes each child a
 // row of its own, separated from the next — with no separator above it, so it
@@ -90,8 +91,7 @@ struct ExerciseEditorRow: View {
                     PrescriptionField("Reps") { TextField("", value: clamped(\.exerciseReps, 1...100), format: .number).numberPad() }
                 }
                 PrescriptionField("kg") {
-                    TextField("", value: $step.exerciseWeightKg, format: .number, prompt: Text("BW")).decimalPad()
-                        .disabled(autoKg != nil)
+                    TextField("", value: weight, format: .number, prompt: Text("BW")).decimalPad()
                 }
             }
             if step.canAutoLoad {
@@ -120,6 +120,10 @@ struct ExerciseEditorRow: View {
                 Text(lastNote).font(.caption).foregroundStyle(.secondary)
             }
         }
+        // A form row hands a tap on none of its controls to its picker, which
+        // would open the rest menu from anywhere in the row.
+        .contentShape(.rect)
+        .onTapGesture {}
         // Loaded once the row opens, not for every collapsed row.
         .task(id: step.exerciseId) { lastNote = Self.lastNote(step.exerciseId) }
         .task(id: AutoInput(step)) {
@@ -149,6 +153,15 @@ struct ExerciseEditorRow: View {
         init(_ step: StepDraft) {
             (exerciseId, auto, sets, reps) = (step.exerciseId, step.autoLoad, step.exerciseSets, step.exerciseReps)
         }
+    }
+
+    /// Entering a weight of one's own turns auto weight off.
+    private var weight: Binding<Double?> {
+        Binding(get: { step.exerciseWeightKg }, set: {
+            guard $0 != step.exerciseWeightKg else { return }
+            step.exerciseWeightKg = $0
+            if autoKg != nil { step.autoLoad = false }
+        })
     }
 
     private func clamped(_ key: WritableKeyPath<StepDraft, Int>, _ range: ClosedRange<Int>) -> Binding<Int> {
