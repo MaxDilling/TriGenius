@@ -48,8 +48,8 @@ extension PlanSeed {
 
     /// The workout again, at its start time (`WorkoutPayloadBuilder.templateData`);
     /// an open plan keeps its template link. Nil when there is nothing to repeat.
-    init?(_ record: WorkoutRecord) {
-        guard let data = WorkoutPayloadBuilder.templateData(from: record) else { return nil }
+    init?(_ record: WorkoutRecord, autoWeights: Bool = false) {
+        guard let data = WorkoutPayloadBuilder.templateData(from: record, autoWeights: autoWeights) else { return nil }
         self.init(workoutData: data, startMinute: record.startMinute,
                   templateId: record.isCompleted ? nil : record.templateId)
     }

@@ -9,7 +9,9 @@ import Foundation
 // 105 % pace is 5 % faster. Until then the stored values are an estimate.
 // `freezeDays` before the session the plan is frozen: its values are set from
 // the history and thresholds of that day, the markers dropped, and only then is
-// it pushed — never updated afterwards.
+// it pushed — never updated afterwards. An auto weight stays recognizable as
+// `"load": "set"`, so a copy of the plan is on auto again
+// (`StrengthProgression.autoLoading`).
 
 nonisolated enum PlanResolution {
 
@@ -38,11 +40,11 @@ nonisolated enum PlanResolution {
         }
     }
 
-    /// The steps with every marker dropped — their values stay as set.
+    /// The steps with no value left to the app — their values stay as set.
     static func frozen(_ steps: [[String: Any]]) -> [[String: Any]] {
         steps.map { step in
             var step = step
-            step["load"] = nil
+            if StrengthProgression.isAuto(step) { step["load"] = "set" }
             step["target_percent"] = nil
             if let children = step["repeat_steps"] as? [[String: Any]] { step["repeat_steps"] = frozen(children) }
             return step

@@ -45,11 +45,22 @@ nonisolated enum StrengthSets {
         var reps: Int?
         /// A hold's target, or how long a recorded set took.
         var seconds: Double?
-        /// Nil = bodyweight.
+        /// Nil = bodyweight; negative = assistance taking weight off it.
         var weightKg: Double?
         /// Rest after this set; nil where none follows.
         var rest: Rest?
         var effort: Effort?
+
+        /// Whether the weight may be negative (`Exercise.allowsAssistance`).
+        var allowsAssistance: Bool {
+            (exerciseId.flatMap(ExerciseLibrary.find(id:)) ?? exerciseName.flatMap(ExerciseLibrary.find(garminName:)))?
+                .allowsAssistance == true
+        }
+
+        /// Set the weight as stepped to: 0, or below it without assistance, is bodyweight.
+        mutating func setLoad(_ kg: Double) {
+            weightKg = kg > 0 || (kg < 0 && allowsAssistance) ? kg : nil
+        }
 
         /// Held for time rather than counted in reps.
         var isHold: Bool { reps == nil && seconds != nil }
@@ -203,30 +214,64 @@ nonisolated enum StrengthSets {
     }
 
     /// A recorded session as plan steps: one exercise step per run of sets of
-    /// one exercise, each set as recorded, its rest rounded to 15 s. The pause
-    /// after an exercise is left to its default (until lap).
-    static func plannedSteps(performed rows: [SetRow]) -> [[String: Any]] {
+    /// one exercise, each set as recorded. What `plan` prescribed for a set wins
+    /// where the record can't stand for it: every rest (one may have been
+    /// skipped) and, on an auto-load exercise, the reps its weight is judged by.
+    /// Unplanned, a rest is the recorded one rounded to 15 s and the pause after
+    /// an exercise its default (until lap).
+    static func plannedSteps(performed rows: [SetRow], plan: [[String: Any]] = []) -> [[String: Any]] {
+        let prescribed = StrengthSession.units(planned: plan).flatMap(\.sets)
+        let auto = StrengthProgression.autoKeys(plan)
+        let matches = matches(prescribed, rows)
+        /// Whether the prescribed set at `index` is followed by one of its exercise.
+        func continues(_ index: Int) -> Bool {
+            index + 1 < prescribed.count && prescribed[index + 1].sameExercise(as: prescribed[index])
+        }
         var out: [[String: Any]] = []
-        var previous: SetRow?
-        for row in rows {
+        // Within a run: the rest between its sets, and its last matched set.
+        var setRest: Rest?
+        var lastMatch: Int?
+        for (index, row) in rows.enumerated() {
+            let match = matches[index]
+            let target = match.map { prescribed[$0] }
+            let isAuto = target?.garminKey.map(auto.contains) == true
+            let isFirst = index == 0 || !rows[index - 1].sameExercise(as: row)
+            let isLast = index + 1 == rows.count || !rows[index + 1].sameExercise(as: row)
+            let reps = isAuto ? target?.reps ?? row.reps : row.reps
+            if isFirst { (setRest, lastMatch) = (nil, nil) }
+            lastMatch = match ?? lastMatch
+            if let match, continues(match) { setRest = prescribed[match].rest }
+
             var set: [String: Any] = [:]
-            if let reps = row.reps { set["reps"] = reps } else if let seconds = row.seconds { set["duration_seconds"] = seconds.rounded() }
+            if let reps { set["reps"] = reps } else if let seconds = row.seconds { set["duration_seconds"] = seconds.rounded() }
             if let kg = row.weightKg { set["weight_kg"] = kg }
-            if let rest = row.restSeconds { set["rest_seconds"] = (rest / 15).rounded() * 15 }
-            if let previous, previous.sameExercise(as: row) {
-                out[out.count - 1]["sets"] = (out[out.count - 1]["sets"] as? [[String: Any]] ?? []) + [set]
-            } else {
-                var step: [String: Any] = ["type": "exercise", "sets": [set],
-                                           "is_time_based": row.isHold]
-                if let id = row.exerciseId ?? row.exerciseName.flatMap({ ExerciseLibrary.find(garminName: $0)?.id }) {
+            switch setRest {
+            case .lapButton: set["rest_until_lap"] = true
+            case .timed(let seconds): set["rest_seconds"] = seconds
+            case nil: if !isLast, let rest = row.restSeconds { set["rest_seconds"] = (rest / 15).rounded() * 15 }
+            }
+
+            if isFirst {
+                var step: [String: Any] = ["type": "exercise", "is_time_based": reps == nil && row.seconds != nil]
+                if let id = row.exerciseId ?? target?.exerciseId ?? row.exerciseName.flatMap({ ExerciseLibrary.find(garminName: $0)?.id }) {
                     step["exercise_id"] = id
                 } else {
                     step["exercise_name"] = row.exerciseName ?? row.title
                     if let category = row.exerciseCategory { step["exercise_category"] = category }
                 }
+                if isAuto { step["load"] = "auto" }
                 out.append(step)
             }
-            previous = row
+            out[out.count - 1]["sets"] = (out[out.count - 1]["sets"] as? [[String: Any]] ?? []) + [set]
+            if isLast, let lastMatch, let end = (lastMatch..<prescribed.count).first(where: { !continues($0) }) {
+                switch prescribed[end].rest {
+                case .lapButton: break
+                case .timed(let seconds):
+                    out[out.count - 1]["rest_after"] = "timed"
+                    out[out.count - 1]["rest_after_seconds"] = seconds
+                case nil: out[out.count - 1]["rest_after"] = "none"
+                }
+            }
         }
         return out
     }
@@ -296,6 +341,16 @@ nonisolated enum StrengthSets {
         return out.map { "\($0.key): \($0.sets.joined(separator: ", "))" }
     }
 
+    /// For every recorded set the index of the prescribed one it matches: each
+    /// exercise's recorded sets consume its prescribed sets in order.
+    private static func matches(_ prescribed: [SetRow], _ performed: [SetRow]) -> [Int?] {
+        var queues: [String: ArraySlice<Int>] = [:]
+        for (index, row) in prescribed.enumerated() {
+            if let key = row.garminKey { queues[key, default: []].append(index) }
+        }
+        return performed.map { row in row.garminKey.flatMap { queues[$0]?.popFirst() } }
+    }
+
     /// A recorded session beside its plan: every recorded set in order, paired
     /// with the prescribed set it matches — each exercise's recorded sets consume
     /// its prescribed sets in order, so interleaved circuit rounds line up — then
@@ -305,15 +360,10 @@ nonisolated enum StrengthSets {
     /// a different one, or none.
     static func comparison(planned steps: [[String: Any]], performed: [SetRow]) -> [Line] {
         let prescribed = plannedSets(steps)
-        var queues: [String: ArraySlice<Int>] = [:]
-        for (index, row) in prescribed.enumerated() {
-            if let key = row.garminKey { queues[key, default: []].append(index) }
-        }
-        var matched = Set<Int>()
-        var lines = performed.map { row -> Line in
-            guard let key = row.garminKey, let index = queues[key]?.popFirst() else { return Line(set: row) }
-            matched.insert(index)
-            let plan = prescribed[index]
+        let matches = matches(prescribed, performed)
+        let matched = Set(matches.compactMap { $0 })
+        var lines = zip(performed, matches).map { row, match -> Line in
+            guard let plan = match.map({ prescribed[$0] }) else { return Line(set: row) }
             return Line(set: row, plan: plan, isFlagged: plan.reps != nil && row.reps != plan.reps)
         }
         for (index, plan) in prescribed.enumerated() where !matched.contains(index) {

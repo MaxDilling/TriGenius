@@ -74,11 +74,8 @@ struct LiveSetPage: View {
                 }
             }
             Divider()
-            stepperRow("Load", value: LiveFormat.load(set.weightKg), canDecrease: set.weightKg != nil) { delta in
-                edit {
-                    let kg = ($0.weightKg ?? 0) + delta * Self.weightStep
-                    $0.weightKg = kg > 0 ? kg : nil
-                }
+            stepperRow("Load", value: LiveFormat.load(set.weightKg), canDecrease: set.weightKg ?? 0 > 0 || set.allowsAssistance) { delta in
+                edit { $0.setLoad(($0.weightKg ?? 0) + delta * Self.weightStep) }
             }
             let last = live.lastLifted(set)
             if !last.isEmpty {
@@ -340,8 +337,8 @@ struct LiveEditSetSheet: View {
                             value: Binding(get: { set.seconds ?? 0 }, set: { set.seconds = $0 }), in: 0...600, step: 5)
                 }
                 Stepper("Load: \(LiveFormat.load(set.weightKg))",
-                        value: Binding(get: { set.weightKg ?? 0 }, set: { set.weightKg = $0 > 0 ? $0 : nil }),
-                        in: 0...500, step: 2.5)
+                        value: Binding(get: { set.weightKg ?? 0 }, set: { set.setLoad($0) }),
+                        in: (set.allowsAssistance ? -200 : 0)...500, step: 2.5)
             }
             .navigationTitle("Edit set")
             #if os(iOS)

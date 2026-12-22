@@ -14,6 +14,12 @@ import Foundation
 // most sets at T+4 or more, or T−4 or fewer. A latest session rated RPE 9+
 // holds an increase back. Otherwise it is the weight lifted last time.
 //
+// Sets are paired with the prescription in order; of a session with more sets
+// than prescribed the heaviest count, so warm-ups don't. Each pair says what the
+// prescription's top set should weigh — its own weight plus how far its
+// prescribed one lies below the top — and the median of them is taken, so
+// neither a pyramid nor one odd set skews it.
+//
 // How far it moves comes from an estimated one-rep max (Epley, with the reps
 // in reserve the rating implies): the weight for T reps at a "right" effort,
 // rounded to the equipment's step, at least one step. The step grows with the
@@ -49,6 +55,28 @@ nonisolated enum StrengthProgression {
 
     /// Whether a step's weight is set from the last sessions.
     static func isAuto(_ step: [String: Any]) -> Bool { step["load"] as? String == "auto" }
+
+    /// Whether the exercise can be on auto: a library one lifted for reps on
+    /// equipment with weight steps.
+    static func canAuto(exerciseId: String?) -> Bool {
+        guard let exercise = exerciseId.flatMap(ExerciseLibrary.find(id:)) else { return false }
+        return !exercise.isTimeBased && !weightSteps(exercise.equipment).isEmpty
+    }
+
+    /// The steps to repeat: an exercise whose auto weight was set by the freeze
+    /// (`PlanResolution.frozen`) is on auto again — with `all`, every one that can be.
+    static func autoLoading(_ steps: [[String: Any]], all: Bool) -> [[String: Any]] {
+        steps.map { step in
+            var step = step
+            if let children = step["repeat_steps"] as? [[String: Any]] {
+                step["repeat_steps"] = autoLoading(children, all: all)
+            } else if step["load"] as? String == "set"
+                        || (all && step["is_time_based"] as? Bool != true && canAuto(exerciseId: step["exercise_id"] as? String)) {
+                step["load"] = "auto"
+            }
+            return step
+        }
+    }
 
     /// The keys (`SetRow.garminKey`) of every auto-load exercise, circuits included.
     static func autoKeys(_ steps: [[String: Any]]) -> Set<String> {
@@ -90,7 +118,7 @@ nonisolated enum StrengthProgression {
 
     /// The way most sets lean, and whether most of them are far off.
     private static func lean(_ targets: [Int], _ session: Session) -> (lean: Lean, far: Bool) {
-        let pairs = Array(zip(targets, session.sets))
+        let pairs = Array(zip(targets, workingSets(session, count: targets.count)))
         let leans = pairs.map { lean(target: $0, done: $1.reps, effort: $1.effort) }
         let majority = targets.count / 2 + 1
         if leans.filter({ $0 == .light }).count >= majority, session.sets.count >= targets.count {
@@ -110,12 +138,15 @@ nonisolated enum StrengthProgression {
               case let steps = weightSteps(exercise.equipment), !steps.isEmpty,
               reps.count == targets.count,
               let latest = sessions.first,
-              let lastKg = latest.sets.compactMap(\.weightKg).max() else { return nil }
+              let lastKg = topWeight(targets, latest, { $1.weightKg }) else { return nil }
         let leans = sessions.map { lean(reps, $0) }
         let agree = leans.allSatisfy { $0.lean == leans[0].lean }
         let step = step(at: lastKg, steps)
-        let targetReps = Double(reps.sorted()[reps.count / 2])
-        let estimate = (oneRepMax(latest) / (1 + (targetReps + rir(nil)) / 30) / step).rounded() * step
+        let right = topWeight(targets, latest) { target, set in
+            guard let kg = set.weightKg, let done = set.reps, let reps = target.reps else { return nil }
+            return kg * (1 + (Double(done) + rir(set.effort)) / 30) / (1 + (Double(reps) + rir(nil)) / 30)
+        } ?? lastKg
+        let estimate = (right / step).rounded() * step
         switch leans[0].far || agree ? leans[0].lean : .fits {
         case .light:
             if let rpe = latest.rpe, rpe >= holdingRPE { return lastKg }
@@ -136,13 +167,23 @@ nonisolated enum StrengthProgression {
         }
     }
 
-    /// The median Epley estimate over the session's weighted, counted sets.
-    private static func oneRepMax(_ session: Session) -> Double {
-        let estimates = session.sets.compactMap { set -> Double? in
-            guard let kg = set.weightKg, let reps = set.reps else { return nil }
-            return kg * (1 + (Double(reps) + rir(set.effort)) / 30)
+    /// The session's sets that answer a prescription of `count`: the heaviest,
+    /// in the order they were done.
+    private static func workingSets(_ session: Session, count: Int) -> [StrengthSets.SetRow] {
+        session.sets.enumerated()
+            .sorted { ($1.element.weightKg ?? 0, $0.offset) < ($0.element.weightKg ?? 0, $1.offset) }
+            .prefix(count).sorted { $0.offset < $1.offset }.map(\.element)
+    }
+
+    /// The prescription's top-set weight the session stands for: the median over
+    /// its pairs of `kg`, each raised by how far its target lies below the top.
+    private static func topWeight(_ targets: [StrengthSets.SetRow], _ session: Session,
+                                  _ kg: (StrengthSets.SetRow, StrengthSets.SetRow) -> Double?) -> Double? {
+        let top = targets.compactMap(\.weightKg).max() ?? 0
+        let weights = zip(targets, workingSets(session, count: targets.count)).compactMap { target, set in
+            kg(target, set).map { $0 + top - (target.weightKg ?? top) }
         }.sorted()
-        return estimates.isEmpty ? 0 : estimates[estimates.count / 2]
+        return weights.isEmpty ? nil : weights[(weights.count - 1) / 2]
     }
 
     // MARK: Steps

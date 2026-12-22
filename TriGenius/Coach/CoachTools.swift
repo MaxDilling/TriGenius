@@ -889,7 +889,7 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
                             "properties": [
                                 "reps": ["type": "integer", "description": "Repetitions in this set."],
                                 "duration_seconds": ["type": "integer", "description": "Hold time instead of reps (plank, carry)."],
-                                "weight_kg": ["type": "number", "description": "Load in kg. Omit for bodyweight; never invent one — read the athlete's last working weight from get_workouts."],
+                                "weight_kg": ["type": "number", "description": "Load in kg. Omit for bodyweight. On a bodyweight exercise (pull_up, chin_up, dip) a negative value is assistance: -20 = a band or machine takes 20 kg off. Never invent one — read the athlete's last working weight from get_workouts."],
                                 "rest_seconds": ["type": "integer", "description": "Rest after this set."],
                                 "rest_until_lap": ["type": "boolean", "description": "Rest after this set until the athlete presses lap, instead of rest_seconds."]
                             ]

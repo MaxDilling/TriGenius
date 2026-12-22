@@ -82,6 +82,10 @@ no weight is known, omit `weight_kg` entirely and let them fill it in — never
 guess a load, and never derive one from a percentage of a max that was never
 tested.
 
+An athlete who cannot do the target reps of a pull-up, chin-up or dip does them
+assisted: a negative `weight_kg` is the weight a band or machine takes off
+(`-20` = 20 kg of assistance). Progress moves it toward 0, then above it.
+
 For a session that repeats (a weekly routine, a template), set `"load": "auto"`
 on each loaded exercise instead of working out future weights: the app sets the
 weight 4 days before each session from the athlete's last two sessions — the

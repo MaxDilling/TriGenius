@@ -91,7 +91,7 @@ struct ExerciseEditorRow: View {
                     PrescriptionField("Reps") { TextField("", value: clamped(\.exerciseReps, 1...100), format: .number).numberPad() }
                 }
                 PrescriptionField("kg") {
-                    TextField("", value: weight, format: .number, prompt: Text("BW")).decimalPad()
+                    TextField("", value: weight, format: .number, prompt: Text("BW")).decimalPad(signed: step.allowsAssistance)
                 }
             }
             if step.canAutoLoad {
@@ -288,10 +288,11 @@ extension View {
         #endif
     }
 
-    /// The iOS keyboard for decimals; nothing on the Mac.
-    func decimalPad() -> some View {
+    /// The iOS keyboard for decimals; nothing on the Mac. The decimal pad has no
+    /// minus, which `signed` input needs.
+    func decimalPad(signed: Bool = false) -> some View {
         #if os(iOS)
-        keyboardType(.decimalPad)
+        keyboardType(signed ? .numbersAndPunctuation : .decimalPad)
         #else
         self
         #endif

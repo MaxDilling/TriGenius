@@ -148,10 +148,15 @@ struct StepDraft: Identifiable {
     var exerciseSets = 3
     var exerciseReps = 10
     var exerciseSetSeconds = 30
-    /// Nil = bodyweight.
+    /// Nil = bodyweight; negative = assistance.
     var exerciseWeightKg: Double?
     /// The weight is set from the last sessions (`StrengthProgression`).
-    var autoLoad = false
+    var autoLoad: Bool {
+        get { load == "auto" }
+        set { load = newValue ? "auto" : nil }
+    }
+    /// The stored marker; "set" (a frozen auto weight) survives an edit.
+    private var load: String?
     var exerciseRestSeconds = 60
     var exerciseRestUntilLap = false
     var restAfter: RestAfter = .lapButton
@@ -206,12 +211,9 @@ struct StepDraft: Identifiable {
         autoLoad = canAutoLoad
     }
 
-    /// A library exercise lifted for reps on equipment with weight steps — one
-    /// `StrengthProgression` can set the weight of.
-    var canAutoLoad: Bool {
-        guard !exerciseIsTimeBased, let exercise = exerciseId.flatMap(ExerciseLibrary.find(id:)) else { return false }
-        return !StrengthProgression.weightSteps(exercise.equipment).isEmpty
-    }
+    var canAutoLoad: Bool { !exerciseIsTimeBased && StrengthProgression.canAuto(exerciseId: exerciseId) }
+
+    var allowsAssistance: Bool { exerciseId.flatMap(ExerciseLibrary.find(id:))?.allowsAssistance == true }
 
     /// Fit this exercise into a circuit: one set a round, straight on to the
     /// next member.
@@ -284,7 +286,7 @@ struct StepDraft: Identifiable {
                 exerciseRestSeconds = Coerce.int(firstSet["rest_seconds"]) ?? exerciseRestSeconds
                 exerciseRestUntilLap = firstSet["rest_until_lap"] as? Bool ?? false
             }
-            autoLoad = StrengthProgression.isAuto(dict) && canAutoLoad
+            load = canAutoLoad ? dict["load"] as? String : nil
             restAfter = (dict["rest_after"] as? String).flatMap(RestAfter.init) ?? .lapButton
             restAfterSeconds = Coerce.int(dict["rest_after_seconds"]) ?? restAfterSeconds
             return
@@ -324,7 +326,7 @@ struct StepDraft: Identifiable {
                 "sets": Array(repeating: setDict, count: max(1, exerciseSets)),
             ]
             if let exerciseId { d["exercise_id"] = exerciseId }
-            if autoLoad { d["load"] = "auto" }
+            if let load { d["load"] = load }
             if restAfter != .lapButton { d["rest_after"] = restAfter.rawValue }
             if restAfter == .timed { d["rest_after_seconds"] = restAfterSeconds }
             return d

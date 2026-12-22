@@ -58,6 +58,11 @@ struct WorkoutMenu: View {
                     }
                 }
                 Button("Copy", systemImage: "doc.on.doc") { withSeed { viewModel.copied = $0 } }
+                if SportFamily(sportKey: record.sport) == .strength {
+                    Button("Copy with Auto Weights", systemImage: "wand.and.sparkles") {
+                        withSeed(autoWeights: true) { viewModel.copied = $0 }
+                    }
+                }
                 Button("Save as Template", systemImage: "square.stack") {
                     withSeed { viewModel.templateSave = TrainingDataStore.shared.saveTemplate($0.workoutData) }
                 }
@@ -72,8 +77,8 @@ struct WorkoutMenu: View {
     }
 
     /// Only a strength session without recorded sets has no seed.
-    private func withSeed(_ use: (PlanSeed) -> Void) {
-        guard let seed = PlanSeed(record) else {
+    private func withSeed(autoWeights: Bool = false, _ use: (PlanSeed) -> Void) {
+        guard let seed = PlanSeed(record, autoWeights: autoWeights) else {
             viewModel.planRejection = ["This session has no recorded sets to repeat."]
             return
         }

@@ -28,6 +28,7 @@ private func weights(_ step: [String: Any], _ sessions: StrengthProgression.Sess
 
 private let squat8 = prescribed("back_squat", reps: [8, 8, 8], kg: [60, 60, 60])
 private let squat10 = prescribed("back_squat", reps: [10, 10, 10], kg: [60, 60, 60])
+private let pyramid = prescribed("back_squat", reps: [8, 6], kg: [60, 70])
 private let legPress = prescribed("leg_press", reps: [10, 10, 10], kg: [140, 140, 140])
 
 @Test func repsAroundTheTargetKeepTheWeight() {
@@ -105,8 +106,34 @@ private let legPress = prescribed("leg_press", reps: [10, 10, 10], kg: [140, 140
 }
 
 @Test func aPyramidMovesAsAWhole() {
-    // Top set 70 kg: e1RM 96.8 → for 8 reps 73.5 → 75 on the 5 kg step.
-    #expect(weights(prescribed("back_squat", reps: [8, 6], kg: [60, 70]), lifted([10, 8], at: 70)) == [65, 75])
+    // 60 kg × 10 → 63.0 for 8 reps, 10 kg under the top: 73.0; 70 kg × 8 → 73.7
+    // for 6. The lower one → 75 on the 5 kg step.
+    let session = StrengthProgression.Session(sets: [.init(reps: 10, weightKg: 60), .init(reps: 8, weightKg: 70)])
+    #expect(weights(pyramid, session) == [65, 75])
+}
+
+@Test func aPyramidWithoutItsTopSetKeepsItsWeights() {
+    #expect(weights(pyramid, lifted([8], at: 60)) == [60, 70])
+}
+
+@Test func warmUpSetsDoNotCount() {
+    let session = StrengthProgression.Session(sets: lifted([10, 10], at: 30).sets + lifted([8, 8, 8], at: 60).sets)
+    #expect(weights(squat8, session) == [60, 60, 60])
+}
+
+@Test func oneHeavierExtraSetIsNotTheNewWeight() {
+    let session = StrengthProgression.Session(sets: lifted([8, 8, 8], at: 60).sets + lifted([1], at: 80).sets)
+    #expect(weights(squat8, session) == [60, 60, 60])
+}
+
+@Test func repeatingAFrozenPlanPutsItsAutoExercisesBackOnAuto() {
+    let steps = PlanResolution.frozen([squat8, prescribed("leg_press", reps: [10], kg: [140], auto: false)])
+    #expect(StrengthProgression.autoLoading(steps, all: false).map(StrengthProgression.isAuto) == [true, false])
+}
+
+@Test func autoForAllSkipsWhatHasNoWeightSteps() {
+    let steps = ["back_squat", "pull_up", "plank"].map { prescribed($0, reps: [8], kg: [nil], auto: false) }
+    #expect(StrengthProgression.autoLoading(steps, all: true).map(StrengthProgression.isAuto) == [true, false, false])
 }
 
 @Test func aCircuitMemberMovesEveryRound() {

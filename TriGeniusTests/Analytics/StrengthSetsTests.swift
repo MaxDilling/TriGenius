@@ -88,6 +88,46 @@ private func compare(_ planned: [[String: Any]], _ performed: [[String: Any]]) -
     #expect(StrengthSets.plannedSets(steps).map { $0.restSeconds } == [90, nil, nil])
 }
 
+@Test func aRepeatedSessionTakesItsRestsFromThePlan() {
+    var squat = plannedExercise("back_squat", reps: [8, 8, 8], rest: 60)
+    squat["rest_after"] = "timed"
+    squat["rest_after_seconds"] = 120
+    // The first rest skipped, a fourth set added.
+    let rows = StrengthSets.rows(performed: [
+        ["exercise_id": "back_squat", "sets": [3.0, 58, 61, 200].map { ["reps": 7, "rest_seconds": $0] as [String: Any] }],
+    ])
+    let steps = StrengthSets.plannedSteps(performed: rows, plan: [squat])
+    #expect(StrengthSets.plannedSets(steps).map { $0.restSeconds } == [60, 60, 60, nil])
+    #expect(StrengthSets.plannedSets(steps).map { $0.reps } == [7, 7, 7, 7])
+    #expect(StrengthSets.restAfter(steps, at: 0) == .timed(seconds: 120))
+}
+
+@Test func aRepeatedAutoExerciseKeepsItsTargetReps() {
+    var squat = plannedExercise("back_squat", reps: [8, 8])
+    squat["load"] = "auto"
+    let rows = StrengthSets.rows(performed: [["exercise_id": "back_squat", "sets": [["reps": 10], ["reps": 6]]]])
+    let steps = StrengthSets.plannedSteps(performed: rows, plan: [squat])
+    #expect(StrengthProgression.isAuto(steps[0]))
+    #expect(StrengthSets.plannedSets(steps).map { $0.reps } == [8, 8])
+}
+
+@Test func aRepeatedCircuitKeepsItsRoundRest() {
+    let circuit: [String: Any] = ["type": "repeat", "repeat_count": 2, "rest_between_rounds_seconds": 90,
+                                  "repeat_steps": [plannedExercise("push_up", reps: [12]),
+                                                   plannedExercise("russian_twist", reps: [20])]]
+    let steps = StrengthSets.plannedSteps(performed: StrengthSets.plannedSets([circuit]), plan: [circuit])
+    #expect(steps.indices.map { StrengthSets.restAfter(steps, at: $0) } == [nil, .timed(seconds: 90), nil, nil])
+}
+
+@Test func onlyABodyweightExerciseGoesBelowZero() {
+    let loads = ["pull_up", "back_squat"].map { id in
+        var set = StrengthSets.SetRow(exerciseId: id)
+        set.setLoad(-20)
+        return set.weightKg
+    }
+    #expect(loads == [-20, nil])
+}
+
 @Test func circuitMembersFollowEachOtherDirectly() {
     let circuit: [String: Any] = ["type": "repeat", "repeat_count": 3,
                                   "repeat_steps": [plannedExercise("push_up", reps: [12]),

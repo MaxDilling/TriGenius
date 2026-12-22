@@ -1976,7 +1976,7 @@ final class TrainingDataStore {
                let kg = plannedWeight(in: children, exerciseId: exerciseId) { return kg }
             guard step["exercise_id"] as? String == exerciseId,
                   let sets = step["sets"] as? [[String: Any]] else { continue }
-            if let kg = sets.compactMap({ Coerce.double($0["weight_kg"]) }).first(where: { $0 > 0 }) { return kg }
+            if let kg = sets.compactMap({ Coerce.double($0["weight_kg"]) }).first(where: { $0 != 0 }) { return kg }
         }
         return nil
     }

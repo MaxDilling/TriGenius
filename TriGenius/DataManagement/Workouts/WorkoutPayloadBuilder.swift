@@ -21,14 +21,22 @@ enum WorkoutPayloadBuilder {
     }
 
     /// What a workout repeats as — a template, a copy, "Plan Again": the sets a
-    /// strength session actually did, else its plan; nil when it has neither.
-    static func templateData(from rec: WorkoutRecord) -> [String: Any]? {
+    /// strength session actually did, with the rests and auto weights its plan
+    /// prescribed, else its plan; nil when it has neither. `autoWeights` puts
+    /// every exercise that can be on auto weight.
+    static func templateData(from rec: WorkoutRecord, autoWeights: Bool = false) -> [String: Any]? {
         let performed = (parseWorkoutData(rec.detailsJSON)?["strength"] as? [String: Any])?["exercises"] as? [[String: Any]]
         let rows = StrengthSets.rows(performed: performed ?? [])
+        let plan = StrengthProgression.autoLoading(parseSteps(rec.stepsJSON) ?? [], all: autoWeights)
         if !rows.isEmpty {
-            return ["name": rec.name, "sport": EditorSport.strength.rawValue, "steps": StrengthSets.plannedSteps(performed: rows)]
+            let steps = StrengthSets.plannedSteps(performed: rows, plan: plan)
+            return ["name": rec.name, "sport": EditorSport.strength.rawValue,
+                    "steps": StrengthProgression.autoLoading(steps, all: autoWeights)]
         }
-        return rec.isPlanned ? workoutData(from: rec) : nil
+        guard rec.isPlanned else { return nil }
+        var data = workoutData(from: rec)
+        if !plan.isEmpty { data["steps"] = plan }
+        return data
     }
 
     /// `workout_data` as one JSON string and back — how an undoable chat card

@@ -166,6 +166,9 @@ nonisolated enum GarminWorkoutBuilder {
             if let kg = Coerce.double(set["weight_kg"]), kg > 0 {
                 work["weightValue"] = kg
                 work["weightUnit"] = kilogramUnit
+            } else if let kg = Coerce.double(set["weight_kg"]), kg < 0 {
+                // Garmin has no negative weight, so the assistance goes in the note.
+                work["description"] = "\(name) · \((-kg).formatted()) kg assistance"
             }
             out.append(work)
             if index < sets.count - 1, let rest = StrengthSets.rest(ofSet: set), rest != .timed(seconds: 0) {

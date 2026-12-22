@@ -55,6 +55,10 @@ nonisolated struct Exercise: Codable, Identifiable, Hashable, Sendable {
     var garminCategory: String?
     var garminName: String?
 
+    /// Lifts the body itself, so a band or machine can take weight off it — a
+    /// negative weight.
+    var allowsAssistance: Bool { equipment == .bodyweight }
+
     enum CodingKeys: String, CodingKey {
         case id, name, category, equipment
         case isTimeBased = "is_time_based"

@@ -135,7 +135,8 @@ struct LiveSwapSheet: View {
                 }
             }
             PrescriptionField("kg") {
-                TextField("", value: $weightKg, format: .number, prompt: Text("BW")).decimalPad()
+                TextField("", value: $weightKg, format: .number, prompt: Text("BW"))
+                    .decimalPad(signed: selection?.allowsAssistance == true)
             }
             .disabled(selection == nil && customName == nil)
         }

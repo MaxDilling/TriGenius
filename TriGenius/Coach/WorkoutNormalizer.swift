@@ -94,6 +94,8 @@ nonisolated enum WorkoutNormalizer {
         static let exerciseReps = 1.0 ... 100.0
         static let exerciseSetSeconds = 1.0 ... 3600.0
         static let exerciseWeightKg = 0.0 ... 500.0
+        /// An exercise that can be assisted (`Exercise.allowsAssistance`).
+        static let assistableWeightKg = -200.0 ... 500.0
         static let exerciseRestSeconds = 0.0 ... 1800.0
     }
 
@@ -307,6 +309,8 @@ nonisolated enum WorkoutNormalizer {
         if !Bounds.exerciseSets.contains(Double(sets.count)) {
             errors.append("\(label) (exercise): \(sets.count) sets is outside the plausible range (\(Int(Bounds.exerciseSets.lowerBound))–\(Int(Bounds.exerciseSets.upperBound))).")
         }
+        let assistable = (step["exercise_id"] as? String).flatMap(ExerciseLibrary.find(id:))?.allowsAssistance == true
+        let weightRange = assistable ? Bounds.assistableWeightKg : Bounds.exerciseWeightKg
         for (i, set) in sets.enumerated() {
             let setLabel = "\(label), set \(i + 1)"
             if let reps = Coerce.double(set["reps"]), !Bounds.exerciseReps.contains(reps) {
@@ -315,8 +319,8 @@ nonisolated enum WorkoutNormalizer {
             if let secs = Coerce.double(set["duration_seconds"]), !Bounds.exerciseSetSeconds.contains(secs) {
                 errors.append("\(setLabel): duration_seconds \(shortNumber(secs)) is outside the plausible range (\(shortNumber(Bounds.exerciseSetSeconds.lowerBound))–\(shortNumber(Bounds.exerciseSetSeconds.upperBound)) s).")
             }
-            if let kg = Coerce.double(set["weight_kg"]), !Bounds.exerciseWeightKg.contains(kg) {
-                errors.append("\(setLabel): weight_kg \(shortNumber(kg)) is outside the plausible range (\(shortNumber(Bounds.exerciseWeightKg.lowerBound))–\(shortNumber(Bounds.exerciseWeightKg.upperBound)) kg).")
+            if let kg = Coerce.double(set["weight_kg"]), !weightRange.contains(kg) {
+                errors.append("\(setLabel): weight_kg \(shortNumber(kg)) is outside the plausible range (\(shortNumber(weightRange.lowerBound))–\(shortNumber(weightRange.upperBound)) kg).")
             }
             if let rest = Coerce.double(set["rest_seconds"]), !Bounds.exerciseRestSeconds.contains(rest) {
                 errors.append("\(setLabel): rest_seconds \(shortNumber(rest)) is outside the plausible range (\(shortNumber(Bounds.exerciseRestSeconds.lowerBound))–\(shortNumber(Bounds.exerciseRestSeconds.upperBound)) s).")
