@@ -58,7 +58,7 @@ enum DashboardInsightInput {
         lines.append(headerLine(atpPlan: atpPlan, stage: stage, today: today))
         if let race = goalRaceLine(atpPlan: atpPlan, today: today) { lines.append(race) }
         lines.append(contentsOf: fitnessLines(pmc: pmc))
-        if let vo2 = vo2maxLine(store: store, today: today) { lines.append(vo2) }
+        if let vo2 = vo2maxLine(store: store) { lines.append(vo2) }
 
         lines.append("")
         lines.append("LAST WEEK (completed) — done vs target:")
@@ -141,7 +141,7 @@ enum DashboardInsightInput {
 
     // MARK: VO2max + trend
 
-    private static func vo2maxLine(store: TrainingDataStore, today: Date) -> String? {
+    private static func vo2maxLine(store: TrainingDataStore) -> String? {
         let history = !store.metricHistory("vo2max_running").isEmpty
             ? store.metricHistory("vo2max_running")
             : store.metricHistory("vo2max_cycling")

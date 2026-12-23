@@ -137,6 +137,10 @@ enum DashboardInsight {
         d.set(signature, forKey: sigKey)
     }
 
+    static func clearCache() {
+        for key in [textKey, dayKey, sigKey] { UserDefaults.standard.removeObject(forKey: key) }
+    }
+
     /// Return the cached insight, or generate a fresh one from `summary`. Falls
     /// back to `fallback` when the backend is unavailable or the call fails.
     static func generate(

@@ -113,3 +113,26 @@ struct TendonMark: View {
     .cardSurface()
     .padding(Theme.Spacing.l)
 }
+
+/// The dot under a day: its session's sport, ringed on a key session with the card
+/// showing through the gap; empty on a rest day.
+struct TissueDayMarker: View {
+    let sport: SportFamily?
+    let isKey: Bool
+
+    var body: some View {
+        if let sport {
+            Circle()
+                .fill(Theme.Palette.sport(sport))
+                .frame(width: TissueMetrics.sportDot, height: TissueMetrics.sportDot)
+                .frame(width: TissueMetrics.keyRing, height: TissueMetrics.keyRing)
+                .overlay {
+                    if isKey {
+                        Circle().strokeBorder(Color.primary, lineWidth: TissueMetrics.keyRingWidth)
+                    }
+                }
+        } else {
+            Color.clear.frame(height: TissueMetrics.keyRing)
+        }
+    }
+}

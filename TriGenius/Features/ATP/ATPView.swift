@@ -458,16 +458,8 @@ private struct ATPEventEditSheet: View {
     }
 
     private var startTime: Binding<Date> {
-        Binding(
-            get: {
-                let m = draft.startMinute ?? 0
-                return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: draft.date) ?? draft.date
-            },
-            set: {
-                let c = Calendar.current.dateComponents([.hour, .minute], from: $0)
-                draft.startMinute = (c.hour ?? 0) * 60 + (c.minute ?? 0)
-            }
-        )
+        Binding(get: { MinuteOfDay.date(draft.startMinute ?? 0, on: draft.date) },
+                set: { draft.startMinute = MinuteOfDay.of($0) })
     }
 }
 

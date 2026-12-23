@@ -129,7 +129,7 @@ struct StepEditorView: View {
               let value = PlanResolution.thresholdTarget(type: step.targetType.rawValue, percent: percent, family: sport.family,
                                                          thresholds: TrainingDataStore.shared.latestSnapshot()) else { return nil }
         switch step.targetType {
-        case .pace: return "≈ \(MMSS.format(Int(value)))\(sport == .swimming ? "/100m" : "/km")"
+        case .pace: return "≈ \(MMSS.format(value))\(sport == .swimming ? "/100m" : "/km")"
         case .power: return "≈ \(Int(value)) W"
         default: return "≈ \(Int(value)) bpm"
         }

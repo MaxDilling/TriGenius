@@ -163,7 +163,7 @@ struct StrengthSetsEditorSheet: View {
 
     /// Optional seconds as "m:ss"; unparseable input clears them.
     private func mmss(_ seconds: Binding<Double?>) -> Binding<String> {
-        Binding(get: { seconds.wrappedValue.map { MMSS.format(Int($0.rounded())) } ?? "" },
+        Binding(get: { seconds.wrappedValue.map { MMSS.format($0) } ?? "" },
                 set: { seconds.wrappedValue = MMSS.parse($0).map(Double.init) })
     }
 

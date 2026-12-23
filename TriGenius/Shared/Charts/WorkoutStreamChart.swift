@@ -85,8 +85,8 @@ struct WorkoutStreamModel: Equatable, Identifiable {
     /// zoomed in below minute ticks.
     func timeLabel(_ seconds: Double, withSeconds: Bool = false) -> String {
         let s = Int(seconds)
-        guard spanSeconds >= 3600 else { return String(format: "%d:%02d", s / 60, s % 60) }
-        return withSeconds ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+        guard spanSeconds >= 3600 else { return MMSS.format(s) }
+        return withSeconds ? HMMSS.format(s)
                            : String(format: "%d:%02d", s / 3600, (s % 3600) / 60)
     }
 
@@ -262,7 +262,7 @@ extension WorkoutStreamModel.Kind {
     /// Y-axis tick label for a plotted value.
     func axisLabel(_ display: Double) -> String {
         switch self {
-        case .runPace, .swimPace: Self.pace(display)
+        case .runPace, .swimPace: MMSS.format(display)
         default: "\(Int(display.rounded()))"
         }
     }
@@ -305,11 +305,6 @@ extension WorkoutStreamModel.Kind {
     func rangeText(_ a: Double, _ b: Double) -> String {
         let (lo, hi) = axis.display(a) <= axis.display(b) ? (a, b) : (b, a)
         return axisLabel(axis.display(lo)) + "–" + format(hi)
-    }
-
-    private static func pace(_ secondsPer: Double) -> String {
-        let s = Int(secondsPer.rounded())
-        return String(format: "%d:%02d", s / 60, s % 60)
     }
 }
 

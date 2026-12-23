@@ -15,7 +15,7 @@ import Foundation
 //
 //     stepTSS = IF² × (seconds / 3600) × 100      (1 h at threshold ⇒ 100 TSS)
 //
-// Both ingest paths feed the SAME compact step shape (see `CoachTools` add_workout
+// Both ingest paths feed the SAME compact step shape (see `WorkoutSchedulingTools` add_workout
 // and `GarminService.getCalendar`): a list of dicts with `type`,
 // `duration_seconds` or `distance_meters`, optional `target_type`/`target_low`/
 // `target_high`, and `repeat_count`/`repeat_steps` for repeat blocks. Pace targets

@@ -135,8 +135,7 @@ final class DataSyncCoordinator {
                 }
                 store.ingest(dtos)
                 // Reconcile: remove HealthKit records no longer returned within the
-                // synced window — chiefly Garmin Connect workouts now filtered out
-                // at the source, which previously duplicated the Garmin data.
+                // synced window — deleted there, or authored by Garmin Connect.
                 store.pruneActivities(source: "healthkit", from: since ?? .distantPast, keeping: Set(dtos.map(\.id)))
                 // Apple Health daily wellness (sleep / resting HR / HRV) → the same
                 // `MetricKeys.wellness` series the Garmin path populates.
@@ -524,8 +523,7 @@ final class DataSyncCoordinator {
     }
 
     private func completedRow(_ rec: WorkoutRecord, detailed: Bool) -> [String: Any] {
-        let details = (rec.detailsJSON.data(using: .utf8)
-            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }) ?? [:]
+        let details = rec.details
         return detailed
             ? CoachActivityProjection.detail(details, tss: rec.tss, tssBasis: rec.tssBasis)
             : CoachActivityProjection.summary(details, tss: rec.tss, tssBasis: rec.tssBasis)
@@ -729,16 +727,12 @@ final class DataSyncCoordinator {
         let id = "app:\(UUID().uuidString)"
         let start = session.startedAt
         let end = session.endedAt ?? .now
-        func clock(_ date: Date) -> String {
-            let c = Calendar.current.dateComponents([.hour, .minute], from: date)
-            return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
-        }
         let minutes = (session.elapsed(at: end) / 6).rounded() / 10
         var details: [String: Any] = [
             "id": id, "name": session.planName, "sport": session.sport,
             "date": DateFormatter.ymd.string(from: start),
-            "time": clock(start),
-            "end_time": clock(end),
+            "time": MinuteOfDay.format(MinuteOfDay.of(start)),
+            "end_time": MinuteOfDay.format(MinuteOfDay.of(end)),
             "duration_minutes": minutes,
             "strength": ["exercises": StrengthSets.entries(session.performed)],
         ]
@@ -780,13 +774,13 @@ final class DataSyncCoordinator {
         case .deletePlan(let id):
             return await deletePlan(id: id)
         case .restorePlan(let id, let json):
-            guard let data = WorkoutPayloadBuilder.parseWorkoutData(json) else { return false }
+            guard let data = json.jsonObject else { return false }
             if case .success = await updatePlan(id: id, workoutData: data) { return true }
             return false
         case .movePlan(let id, let date):
             return await movePlan(id: id, to: date) != nil
         case .recreatePlan(let json, let date):
-            guard let data = WorkoutPayloadBuilder.parseWorkoutData(json) else { return false }
+            guard let data = json.jsonObject else { return false }
             if case .success = await addPlan(workoutData: data, date: date) { return true }
             return false
         }

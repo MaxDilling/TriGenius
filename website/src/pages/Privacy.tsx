@@ -6,7 +6,7 @@ import {
   CardTitle,
 } from "@/components/ui/card.tsx";
 
-const LAST_UPDATED = "5 July 2026";
+const LAST_UPDATED = "23 December 2026";
 const CONTACT_EMAIL = "privacy@narica.net";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -154,9 +154,10 @@ export default function Privacy() {
             control: TriGenius includes a{" "}
             <strong className="text-foreground">“Delete all my data”</strong>{" "}
             action in Settings → Privacy &amp; Data that erases your training and
-            season-plan history, coach memory, the ignored-workout list, your
-            Garmin login and any AI provider key — locally and in your private
-            iCloud mirror.
+            season-plan history, coach memory, the coach conversation with your
+            reports and ratings, pain check-ins, reminders, the ignored-workout
+            list, your Garmin login and any AI provider key — locally and in
+            your private iCloud mirror.
           </p>
           <p>
             Deleting the app also removes its on-device data; removing the

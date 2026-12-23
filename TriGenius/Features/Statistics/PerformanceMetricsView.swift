@@ -162,11 +162,7 @@ struct PerformanceMetric: Identifiable {
     private static let doubleParse: (String) -> Double? = { Double($0.replacingOccurrences(of: ",", with: ".")) }
     /// Build a formatter turning a stored speed (m/s) into "m:ss" pace over `distanceM`.
     private static func paceFromSpeed(_ distanceM: Double) -> (Double) -> String {
-        { speed in
-            guard speed > 0 else { return "—" }
-            let secs = Int((distanceM / speed).rounded())
-            return String(format: "%d:%02d", secs / 60, secs % 60)
-        }
+        { MMSS.pace(speed: $0, over: distanceM) ?? "—" }
     }
     /// Inverse of `paceFromSpeed`: parse "m:ss" pace over `distanceM` back into m/s.
     private static func speedFromPace(_ distanceM: Double) -> (String) -> Double? {

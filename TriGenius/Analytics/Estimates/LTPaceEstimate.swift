@@ -82,7 +82,7 @@ nonisolated enum LTPaceEstimate {
     /// `ZoneMetric.pace` is grade-adjusted speed, so hills are already removed.
     static func profile(gradeAdjustedSpeed: [NormalizedStream.Sample],
                         heartRate: [NormalizedStream.Sample]) -> [Int: Double] {
-        let speed = expand(gradeAdjustedSpeed), hr = expand(heartRate)
+        let speed = NormalizedStream.expanded(gradeAdjustedSpeed), hr = NormalizedStream.expanded(heartRate)
         let usable = min(speed.count, hr.count)
         guard usable >= warmUpSeconds + minimumBlocks * blockSeconds else { return [:] }
 
@@ -111,21 +111,6 @@ nonisolated enum LTPaceEstimate {
             if meanSpeed > best[bpm] ?? 0 { best[bpm] = meanSpeed }
         }
         return best
-    }
-
-    /// Expand to 1 Hz. Unlike the LTHR windows this must NOT drop zero samples: the
-    /// two streams are paired by elapsed second, so a stop has to keep consuming time
-    /// in both or they slide apart.
-    private static func expand(_ samples: [NormalizedStream.Sample]) -> [Double] {
-        var out: [Double] = []
-        out.reserveCapacity(samples.count)
-        for s in samples {
-            // A single reading standing for an implausible span is a recording gap,
-            // not a held value; clamp so it cannot dominate a block.
-            let seconds = min(max(Int(s.seconds.rounded()), 1), 30)
-            for _ in 0 ..< seconds { out.append(s.value) }
-        }
-        return out
     }
 
     // MARK: `paceHRProfileJSON` codec

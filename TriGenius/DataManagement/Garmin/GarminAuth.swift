@@ -115,8 +115,8 @@ actor GarminAuth {
     private init() {
         // Use the ephemeral config's built-in (in-memory, session-isolated) cookie
         // storage. A freshly init'd `HTTPCookieStorage()` is NOT wired up to capture
-        // response cookies, which previously left the SSO session empty and caused
-        // the MFA verify to fail with SESSION_EXPIRED.
+        // response cookies: the SSO session stays empty and the MFA verify fails
+        // with SESSION_EXPIRED.
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieAcceptPolicy = .always
         config.httpShouldSetCookies = true

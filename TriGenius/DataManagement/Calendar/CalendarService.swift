@@ -53,8 +53,6 @@ final class CalendarService {
 
     enum AccessState {
         case notDetermined, denied, authorized
-
-        var isAuthorized: Bool { self == .authorized }
     }
 
     var accessState: AccessState {

@@ -125,6 +125,11 @@ final class CoachBrain {
     /// render the otherwise-hidden tool call. Fires for *both* backends because
     /// all tool execution funnels through `executeToolSafe`.
     var toolEventHandler: ((CoachToolEvent) -> Void)?
+    /// Called on `reset()`, so the chat drops its transcript — and the reply in flight,
+    /// which would otherwise persist it again.
+    @ObservationIgnored var resetHandler: (() -> Void)?
+    /// How often `reset()` ran: a chat not on screen yet has no handler to call.
+    @ObservationIgnored private(set) var resetCount = 0
 
     /// Called at the start of every tool execution, regardless of Debug Mode, so
     /// the chat UI can bring back its thinking indicator during the (potentially
@@ -354,6 +359,8 @@ final class CoachBrain {
         errorMessage = nil
         lastReplyWebCitations = []
         defer { isThinking = false }
+        // A turn that outlives a reset must not write itself back into the history.
+        let session = resetCount
 
         let prompt = systemPrompt()
         let message = timeStamped(text)
@@ -395,9 +402,11 @@ final class CoachBrain {
             } else {
                 response = try await runLoop(systemPrompt: prompt, onPartial: track)
             }
+            guard session == resetCount else { return "" }
             conversationHistory.append(.assistantText(response))
             return response
         } catch {
+            guard session == resetCount else { return "" }
             if error is CancellationError || (error as? URLError)?.code == .cancelled {
                 // Stopped by the athlete: keep whatever streamed, no error bubble.
                 if !latestPartial.isEmpty {
@@ -473,6 +482,7 @@ final class CoachBrain {
     // MARK: - Core tool-call loop
 
     private func runLoop(systemPrompt: String, onPartial: (String) -> Void) async throws -> String {
+        let session = resetCount
         var iterations = 0
 
         while iterations < maxToolIterations {
@@ -512,16 +522,20 @@ final class CoachBrain {
             }
 
             if completion.hasToolCalls {
+                guard session == resetCount else { throw CancellationError() }
                 // Append model turn with tool calls
                 conversationHistory.append(.assistantToolCalls(completion.toolCalls))
 
                 // Execute all tool calls
                 var results: [ToolResultRecord] = []
                 for call in completion.toolCalls {
+                    // After "Delete all my data" a pending call would write data back.
+                    guard session == resetCount else { throw CancellationError() }
                     let result = await executeToolSafe(name: call.name, arguments: call.arguments)
                     results.append(ToolResultRecord(name: call.name, result: result))
                 }
 
+                guard session == resetCount else { throw CancellationError() }
                 // Append tool results as user turn
                 conversationHistory.append(.toolResults(results))
 
@@ -587,9 +601,11 @@ final class CoachBrain {
         return "\(timeGreeting), \(name)!\nHow can I help you today?"
     }
 
-    /// The only full wipe — the athlete's explicit Reset. Clears the persisted
+    /// The only full wipe — the chat's Reset and "Delete all my data". Clears the persisted
     /// session too, so it doesn't reappear on next launch.
     func reset() {
+        resetCount += 1
+        resetHandler?()
         conversationHistory = []
         toolLog = []
         errorMessage = nil

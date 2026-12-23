@@ -43,16 +43,10 @@ final class PainReportStore {
     /// Newest first.
     private(set) var reports: [PainReport] = []
 
-    private let storageURL: URL
+    private let file = JSONFile("pain_reports.json")
 
     private init() {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        storageURL = dir.appendingPathComponent("pain_reports.json")
-        if let data = try? Data(contentsOf: storageURL),
-           let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
-            reports = rows.compactMap(PainReport.init(from:))
-        }
+        reports = (file.load() as? [[String: Any]] ?? []).compactMap(PainReport.init(from:))
     }
 
     func add(_ severities: [TissueGroup: Int]) {
@@ -67,14 +61,10 @@ final class PainReportStore {
 
     func deleteAll() {
         reports = []
-        try? FileManager.default.removeItem(at: storageURL)
+        file.delete()
     }
 
     var exportRows: [[String: Any]] { reports.map { $0.toDict() } }
 
-    private func save() {
-        guard let data = try? JSONSerialization.data(withJSONObject: exportRows, options: [.prettyPrinted, .sortedKeys])
-        else { return }
-        try? data.write(to: storageURL, options: .atomic)
-    }
+    private func save() { file.save(exportRows) }
 }

@@ -52,14 +52,7 @@ nonisolated enum LTHREstimate {
     /// holds no qualifying window. Samples are `(bpm, seconds)` as the sources shape
     /// them for zone bucketing; they are expanded to 1 Hz here.
     static func steadyWindow(_ samples: [NormalizedStream.Sample]) -> Double? {
-        var hr: [Double] = []
-        hr.reserveCapacity(samples.count)
-        for s in samples where s.value > 0 {
-            // A single reading standing for an implausible span is a recording gap,
-            // not a held heart rate; clamp so it cannot dominate a window.
-            let seconds = min(max(Int(s.seconds.rounded()), 1), 30)
-            for _ in 0..<seconds { hr.append(s.value) }
-        }
+        let hr = NormalizedStream.expanded(samples.filter { $0.value > 0 })
         let n = windowSeconds
         guard hr.count >= n else { return nil }
 

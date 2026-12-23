@@ -73,7 +73,7 @@ nonisolated enum TSSCalculator {
         // the heart rate actually recorded; the zone buckets are all a row stored before
         // histograms existed can offer, and they read high (see `hrLoadTSS`).
         if let t = hrLoadTSS(heartRate, lthr: snapshot.thresholdHR(for: family)) { return (t, .hrLoad) }
-        if let t = hrZoneTSS(details, hours: hours) { return (t, .hrZones) }
+        if let t = hrZoneTSS(details) { return (t, .hrZones) }
         return (nil, nil)
     }
 
@@ -145,7 +145,7 @@ nonisolated enum TSSCalculator {
         return round(load * TSSConstants.hrZoneLoadScale)
     }
 
-    private static func hrZoneTSS(_ details: [String: Any], hours: Double) -> Double? {
+    private static func hrZoneTSS(_ details: [String: Any]) -> Double? {
         guard let zones = details["hr_zones_seconds"] as? [String: Any] else { return nil }
         var load = 0.0
         var any = false

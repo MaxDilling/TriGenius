@@ -19,7 +19,7 @@ import Foundation
 //     ACWR as a deterministic gate; "track acute and chronic separately, watch for
 //     step changes").
 //
-// Pure and @MainActor; reuses `TrainingVolume`, `PMCEngine`, `SportFamily`, `TSS`.
+// Pure and @MainActor; reuses `TrainingVolume`, `PMCEngine`, `SportFamily`.
 // Rendering + heuristic flags live in `ProactiveCoach`; the on-demand tool
 // (`get_training_load`) serializes the summary.
 
@@ -108,15 +108,19 @@ enum TrainingLoadAnalytics {
         today: Date = Date(),
         weeks: Int = 6
     ) -> TrainingLoadSummary {
-        let store = store ?? .shared
-        let cal = Calendar.current
-
-        // Fetch enough history for both the weekly buckets and the 30-day-before
+        // Enough history for both the weekly buckets and the 30-day-before
         // longest-session baseline (37 days back, with a little slack).
         let lookbackDays = max(weeks * 7 + 7, 45)
-        let from = cal.date(byAdding: .day, value: -lookbackDays, to: today) ?? today
-        let records = store.activities(from: from, to: today)
+        let from = Calendar.current.date(byAdding: .day, value: -lookbackDays, to: today) ?? today
+        return summary(records: (store ?? .shared).activities(from: from, to: today),
+                       snapshot: snapshot ?? PMCEngine.current().snapshot, today: today, weeks: weeks)
+    }
 
+    /// The summary of `records`, which must reach back 37 days and `weeks` weeks.
+    @MainActor
+    static func summary(records: [WorkoutRecord], snapshot: PMCSnapshot?, today: Date,
+                        weeks: Int = 6) -> TrainingLoadSummary {
+        let cal = Calendar.current
         let buckets = TrainingVolume.weeklyBuckets(records: records, weeks: weeks, today: today)
         guard let currentBucket = buckets.last else {
             return TrainingLoadSummary(weeks: weeks, perSport: [], load: nil)
@@ -174,8 +178,7 @@ enum TrainingLoadAnalytics {
         }
 
         // Acute vs chronic + weekly TSS step change.
-        let snap = snapshot ?? PMCEngine.current().snapshot
-        let load: LoadBlock? = snap.map { s in
+        let load: LoadBlock? = snapshot.map { s in
             let currentTSS = SportFamily.allCases.reduce(0.0) { $0 + currentBucket.totals(for: $1).tss }
             let priorTSS: Double = completed.last.map { wk in
                 SportFamily.allCases.reduce(0.0) { $0 + wk.totals(for: $1).tss }

@@ -158,7 +158,7 @@ struct RemindersSection: View {
     }
 
     private func timeLabel(_ rule: ReminderRule) -> String {
-        String(format: "%02d:%02d", rule.hour, rule.minute)
+        MinuteOfDay.format(rule.hour * 60 + rule.minute)
     }
 
     private func weekdaysLabel(_ rule: ReminderRule) -> String {
@@ -194,24 +194,17 @@ private struct QuietHoursRow: View {
 
         if isOn {
             DatePicker("From", selection: Binding(
-                get: { Self.date(fromMinutes: store.quietStartMinute ?? 0) },
-                set: { store.setQuietHours(start: Self.minutes(from: $0), end: store.quietEndMinute) }
+                get: { MinuteOfDay.date(store.quietStartMinute ?? 0, on: .now) },
+                set: { store.setQuietHours(start: MinuteOfDay.of($0), end: store.quietEndMinute) }
             ), displayedComponents: .hourAndMinute)
 
             DatePicker("To", selection: Binding(
-                get: { Self.date(fromMinutes: store.quietEndMinute ?? 0) },
-                set: { store.setQuietHours(start: store.quietStartMinute, end: Self.minutes(from: $0)) }
+                get: { MinuteOfDay.date(store.quietEndMinute ?? 0, on: .now) },
+                set: { store.setQuietHours(start: store.quietStartMinute, end: MinuteOfDay.of($0)) }
             ), displayedComponents: .hourAndMinute)
         }
     }
 
-    static func date(fromMinutes m: Int) -> Date {
-        Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: Date()) ?? Date()
-    }
-    static func minutes(from date: Date) -> Int {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
-        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
-    }
 }
 
 /// Create/edit sheet for a single reminder.
@@ -233,7 +226,7 @@ struct ReminderEditorView: View {
         self.rule = rule
         self.onSave = onSave
         _kind = State(initialValue: rule?.kind ?? .checkIn)
-        _time = State(initialValue: QuietHoursRow.date(fromMinutes: (rule?.hour ?? 8) * 60 + (rule?.minute ?? 0)))
+        _time = State(initialValue: MinuteOfDay.date((rule?.hour ?? 8) * 60 + (rule?.minute ?? 0), on: .now))
         _weekdays = State(initialValue: Set(rule?.weekdays ?? []))
         _enabled = State(initialValue: rule?.enabled ?? true)
         _message = State(initialValue: rule?.message ?? "")
@@ -305,7 +298,7 @@ struct ReminderEditorView: View {
     }
 
     private func save() {
-        let m = QuietHoursRow.minutes(from: time)
+        let m = MinuteOfDay.of(time)
         let saved = ReminderRule(
             id: rule?.id ?? UUID().uuidString,
             kind: kind,

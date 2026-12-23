@@ -124,7 +124,7 @@ struct LiveSwapSheet: View {
         HStack(spacing: Theme.Spacing.s) {
             if isHold {
                 PrescriptionField("Time") {
-                    TextField("", text: Binding(get: { MMSS.format(Int((seconds ?? remaining.first?.seconds ?? 0).rounded())) },
+                    TextField("", text: Binding(get: { MMSS.format(seconds ?? remaining.first?.seconds ?? 0) },
                                                 set: { if let s = MMSS.parse($0), s > 0 { seconds = Double(s) } }))
                 }
             } else {

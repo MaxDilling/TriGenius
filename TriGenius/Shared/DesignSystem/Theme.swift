@@ -110,10 +110,6 @@ enum Theme {
             /// the numbers on it stay opaque.
             static let conflictFill = Color.appAdaptive(light: 0xFF9500, dark: 0xFF9F0A,
                                                         lightAlpha: 0.14, darkAlpha: 0.18)
-
-            /// Calendar all-day chip for strength: darker than `sport(.strength)` so the
-            /// white title clears 4.5:1. Dots and the timed block keep the sport grey.
-            static let strengthChip = Color(hex: "6E6E73")
         }
 
         /// The exercise animation's figure and props (`ExerciseAnimation`): greys and a muted

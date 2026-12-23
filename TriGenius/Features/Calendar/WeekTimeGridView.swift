@@ -45,7 +45,6 @@ struct WeekTimeGridView: View {
     @State private var allDayExpanded = false
 
     private let gutterWidth: CGFloat = 52
-    private let gridLine = Color.primary.opacity(0.12)
 
     // All-day band sizing. The band is only as tall as the busiest *visible* column
     // needs (capped), so an empty week keeps a tight one-line header.

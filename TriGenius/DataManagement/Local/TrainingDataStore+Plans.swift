@@ -1,0 +1,513 @@
+import Foundation
+import SwiftData
+
+extension TrainingDataStore {
+    // MARK: - Scheduled (planned) workouts
+
+    /// Upsert a batch of planned workouts (insert new, update existing by id).
+    /// Dates are normalized to start-of-day. Updating an existing row leaves any
+    /// already-recorded completed section intact (only the plan fields change) —
+    /// including `date`, which on a folded row is the actual day, not the planned
+    /// one still on the provider's calendar.
+    func ingestScheduled(_ workouts: [IngestedScheduledWorkout]) {
+        guard !workouts.isEmpty else { return }
+        let cal = Calendar.current
+        for w in workouts {
+            let id = w.id
+            let day = cal.startOfDay(for: w.date)
+            if let record = (try? context.fetch(
+                FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })))?.first {
+                record.source = w.source
+                record.plannedDate = day
+                if !record.isCompleted { record.date = day }
+                record.sport = w.sport
+                record.name = w.name
+                record.isPlanned = true
+                record.targetDurationMinutes = w.targetDurationMinutes
+                record.targetDistanceMeters = w.targetDistanceMeters
+                record.targetTSS = w.targetTSS
+                record.notes = w.notes
+                record.stepsJSON = w.stepsJSON
+                record.poolLengthMeters = w.poolLengthMeters
+                record.externalRefsJSON = w.externalRefsJSON
+                record.isAdaptiveSuggestion = w.isAdaptiveSuggestion
+                if let aid = w.associatedActivityId {
+                    record.setExternalRef(target: Self.completedRefKey, externalId: "\(w.source):\(aid)")
+                    foldStandaloneCompleted(into: record, source: w.source, rawActivityId: aid)
+                }
+            } else {
+                let rec = WorkoutRecord(
+                    id: w.id, source: w.source, date: day, sport: w.sport, name: w.name,
+                    externalRefsJSON: w.externalRefsJSON,
+                    isPlanned: true,
+                    targetDurationMinutes: w.targetDurationMinutes, targetDistanceMeters: w.targetDistanceMeters,
+                    targetTSS: w.targetTSS,
+                    stepsJSON: w.stepsJSON, notes: w.notes, poolLengthMeters: w.poolLengthMeters
+                )
+                rec.plannedDate = day
+                rec.isAdaptiveSuggestion = w.isAdaptiveSuggestion
+                context.insert(rec)
+                if let aid = w.associatedActivityId {
+                    rec.setExternalRef(target: Self.completedRefKey, externalId: "\(w.source):\(aid)")
+                    foldStandaloneCompleted(into: rec, source: w.source, rawActivityId: aid)
+                }
+            }
+        }
+        dedupeWorkouts()
+        try? context.save()
+        markChanged()
+    }
+
+    /// When a plan names its completed activity (`associatedActivityId`) but that
+    /// activity was already ingested as a standalone completed row (the launch sync
+    /// pulls activities before the calendar), fold the actuals into the plan row and
+    /// drop the standalone — so a finished plan never shows as both "open plan" and
+    /// "completed activity". No-op if the plan is already completed or no standalone
+    /// row exists.
+    private func foldStandaloneCompleted(into plan: WorkoutRecord, source: String, rawActivityId: String) {
+        guard !plan.isCompleted else { return }
+        let standaloneId = "\(source):\(rawActivityId)"
+        guard let activity = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.id == standaloneId && $0.isCompleted && !$0.isPlanned }
+        )))?.first else { return }
+        fold(activity: activity, into: plan)
+    }
+
+    /// Fold a standalone completed `activity` into an open `plan`: move its actuals
+    /// (and athlete edits) onto the plan row, link it (`completedRef`) and drop the
+    /// standalone — the single place a separate completed row collapses into its
+    /// plan, shared by the calendar-driven `foldStandaloneCompleted` and the manual
+    /// `linkActual`. The plan row moves to the activity's actual date/start time;
+    /// its planned slot stays in `plannedDate`/`plannedStartMinute`.
+    private func fold(activity: WorkoutRecord, into plan: WorkoutRecord) {
+        plan.overridesJSON = activity.overridesJSON
+        Self.applyCompleted(CompletedSection(activity), to: plan)
+        plan.setExternalRef(target: Self.completedRefKey, externalId: activity.id)
+        context.delete(activity)
+    }
+
+    // MARK: - Manual pairing override
+    //
+    // The automatic ingest fold pairs a completed activity to a plan only by the
+    // provider's explicit completion link. Where no link exists (Apple Watch plans
+    // have no HealthKit→plan link) or it names the wrong session, these two let
+    // the athlete pair by hand: split a wrong pairing, then attach the right
+    // activity.
+
+    /// Split a folded plan row (`isPlanned && isCompleted`) back into an open plan
+    /// and a standalone completed activity. The actual is re-materialized as its own
+    /// row keyed by the completion id (`externalRefs["completed"]`), so it is
+    /// preserved and re-upserts in place on the next provider sync; the plan
+    /// returns to open. No-op unless the row is a folded plan carrying a completion link.
+    func unlinkActual(planId: String) {
+        guard let plan = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.id == planId && $0.isPlanned && $0.isCompleted }
+        )))?.first else { return }
+        unfold(plan)
+        try? context.save()
+        markChanged()
+    }
+
+    /// Split a folded plan back into an open plan + a standalone completed row.
+    /// The plan returns to its planned slot (`plannedDate`/`plannedStartMinute`);
+    /// the standalone keeps the actual date/time and the athlete's edits. Does not
+    /// save; no-op without a completion link.
+    func unfold(_ plan: WorkoutRecord) {
+        guard let activityId = plan.externalRefs[Self.completedRefKey] else { return }
+        let activity = WorkoutRecord(id: activityId, source: "", date: plan.date, sport: "", name: "")
+        Self.applyCompleted(CompletedSection(plan), to: activity)
+        activity.source = activityId.components(separatedBy: ":").first ?? plan.source
+        activity.name = SportFamily(sportKey: plan.sport).displayName
+        activity.overridesJSON = plan.overridesJSON
+        context.insert(activity)
+        Self.clearCompleted(plan)
+        plan.setExternalRef(target: Self.completedRefKey, externalId: nil)
+    }
+
+    /// Strip a folded plan back to an open one on its planned slot.
+    static func clearCompleted(_ plan: WorkoutRecord) {
+        plan.isCompleted = false
+        plan.date = plan.plannedDate ?? plan.date
+        plan.startMinute = plan.plannedStartMinute
+        plan.durationMinutes = 0
+        plan.distanceKm = 0
+        plan.tss = nil
+        plan.tssBasis = nil
+        plan.detailsJSON = ""
+        plan.powerCurveJSON = ""
+        plan.streamsData = Data()
+        plan.zoneHistogramData = Data()
+        plan.segmentsJSON = ""
+        plan.steadyHR20 = 0
+        plan.peakHR = 0
+        plan.paceHRProfileJSON = ""
+        plan.submaxProfileJSON = ""
+        plan.wPrimeFloorsJSON = ""
+        plan.ingestVersion = 0
+        plan.overridesJSON = "{}"
+    }
+
+    /// Apply the provider's authoritative plan→activity completion links to plans
+    /// pushed to `target` (`links`: provider workout id → raw activity id). Garmin's
+    /// calendar names the activity that completed each workout; a contradicting
+    /// pairing (a manual link to another session, or a link the provider changed)
+    /// is undone first (the stray actual re-materializes as a standalone row and
+    /// re-pairs on the next ingest) before the named activity is linked and folded in.
+    func applyProviderCompletions(target: String, links: [String: String]) {
+        guard !links.isEmpty else { return }
+        let plans = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned }
+        ))) ?? []
+        var changed = false
+        for plan in plans {
+            guard let workoutId = plan.externalRefs[target],
+                  let rawActivityId = links[workoutId] else { continue }
+            let activityId = "\(target):\(rawActivityId)"
+            guard plan.externalRefs[Self.completedRefKey] != activityId else { continue }
+            if plan.isCompleted { unfold(plan) }
+            plan.setExternalRef(target: Self.completedRefKey, externalId: activityId)
+            foldStandaloneCompleted(into: plan, source: target, rawActivityId: rawActivityId)
+            changed = true
+        }
+        guard changed else { return }
+        dedupeWorkouts()
+        try? context.save()
+        markChanged()
+    }
+
+    /// Fold a standalone completed activity into an open plan by hand — the
+    /// athlete-driven counterpart to the automatic ingest fold. No-op unless the
+    /// activity is a standalone completed row and the target an open plan.
+    func linkActual(activityId: String, toPlanId planId: String) {
+        guard let activity = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+                  predicate: #Predicate { $0.id == activityId && $0.isCompleted && !$0.isPlanned }
+              )))?.first,
+              let plan = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+                  predicate: #Predicate { $0.id == planId && $0.isPlanned && !$0.isCompleted }
+              )))?.first else { return }
+        fold(activity: activity, into: plan)
+        try? context.save()
+        markChanged()
+    }
+
+    /// All open plans (`isPlanned && !isCompleted`), nearest planned day to
+    /// `activity` first — the candidates the detail view offers for a manual link.
+    /// Deliberately unfiltered: pairing is the athlete's explicit choice, never a
+    /// date/sport match.
+    func openPlansMatching(activity: WorkoutRecord) -> [WorkoutRecord] {
+        let plans = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned && !$0.isCompleted }
+        ))) ?? []
+        return plans.sorted {
+            abs($0.date.timeIntervalSince(activity.date)) < abs($1.date.timeIntervalSince(activity.date))
+        }
+    }
+
+    /// Planned workouts in `[from, to]` that are still outstanding (not yet
+    /// completed). Centralizes the plan/activity de-duplication so the Agenda,
+    /// calendar and projections hide a plan the moment its completion lands.
+    func openScheduledWorkouts(from: Date, to: Date) -> [WorkoutRecord] {
+        let cal = Calendar.current
+        let lo = cal.startOfDay(for: from)
+        let hi = cal.startOfDay(for: to)
+        let descriptor = FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned && !$0.isCompleted && $0.date >= lo && $0.date <= hi },
+            sortBy: [SortDescriptor(\.date, order: .forward)]
+        )
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// All planned workouts within `[from, to]` (start-of-day inclusive), ascending —
+    /// including ones already completed (a done plan still carries its targets).
+    func scheduledWorkouts(from: Date, to: Date) -> [WorkoutRecord] {
+        let cal = Calendar.current
+        let lo = cal.startOfDay(for: from)
+        let hi = cal.startOfDay(for: to)
+        let descriptor = FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned && $0.date >= lo && $0.date <= hi },
+            sortBy: [SortDescriptor(\.date, order: .forward)]
+        )
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// Fetch a single planned workout by id, or nil if it no longer exists.
+    func scheduledWorkout(id: String) -> WorkoutRecord? {
+        try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id && $0.isPlanned })
+        ).first
+    }
+
+    /// Fetch a single completed activity by id — the stored id or the raw
+    /// provider id the coach sees (completed rows are keyed `source:rawId`).
+    /// Falls back to folded plan rows, whose linked activity id lives in
+    /// `externalRefs` (see `completedActivities`).
+    func activity(id: String) -> WorkoutRecord? {
+        let candidates = [id, "garmin:\(id)", "healthkit:\(id)", "local:\(id)"]
+        if let hit = (try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { candidates.contains($0.id) && $0.isCompleted })
+        ))?.first { return hit }
+        return (try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted })
+        ))?.first { rec in
+            rec.externalRefs[Self.completedRefKey].map { candidates.contains($0) } == true
+        }
+    }
+
+    /// Open future-dated, **TriGenius-authored** plans (`source == "local"`, from
+    /// `from` onward) that have no external ref for `target` yet — the set
+    /// `reconcileWriteTarget` re-pushes after a target switch. Provider-mirrored
+    /// plans (e.g. `source == "garmin"`) are deliberately excluded: they already
+    /// exist on their origin and are display-only, so re-pushing them would
+    /// duplicate the workout on the provider.
+    func plansMissingRef(target: String, from: Date) -> [WorkoutRecord] {
+        let day = Calendar.current.startOfDay(for: from)
+        let open = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned && !$0.isCompleted && $0.source == "local" && $0.date >= day }
+        ))) ?? []
+        return open.filter { $0.externalRefs[target] == nil }
+    }
+
+    /// Open, locally-authored plans on or before `through` that still leave
+    /// values to the app — the ones due to be frozen.
+    func relativePlans(through: Date) -> [WorkoutRecord] {
+        let day = Calendar.current.startOfDay(for: through)
+        return ((try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned && !$0.isCompleted && $0.source == "local" && $0.date <= day }
+        ))) ?? []).filter(\.hasAutomaticValues)
+    }
+
+    /// Open plans made from `templateId` after `after` — the ones its edits reach.
+    func plans(templateId: String, after: Date) -> [WorkoutRecord] {
+        let day = Calendar.current.startOfDay(for: after)
+        return (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned && !$0.isCompleted && $0.templateId == templateId && $0.date > day }
+        ))) ?? []
+    }
+
+    func linkTemplate(planId: String, templateId: String) {
+        guard let record = try? context.fetch(FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == planId })).first else { return }
+        record.templateId = templateId
+        try? context.save()
+    }
+
+    /// Clear the `target` external ref on any open, locally-authored plan within
+    /// `[from, to]` whose recorded id is *not* in `present` — i.e. the athlete
+    /// deleted TriGenius's copy on the provider. Dropping the dead ref lets
+    /// `reconcileWriteTarget` re-create the plan (local plans are the source of
+    /// truth). `present` is the set of ids the provider currently has in the window.
+    func clearStaleWriteRefs(target: String, present: Set<String>, from: Date, to: Date) {
+        let cal = Calendar.current
+        let lo = cal.startOfDay(for: from)
+        let hi = cal.startOfDay(for: to)
+        let plans = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned && !$0.isCompleted && $0.source == "local" && $0.date >= lo && $0.date <= hi }
+        ))) ?? []
+        var changed = false
+        for p in plans {
+            guard let ref = p.externalRefs[target], !present.contains(ref) else { continue }
+            p.setExternalRef(target: target, externalId: nil)
+            changed = true
+        }
+        if changed { try? context.save(); markChanged() }
+    }
+
+    /// External ids already referenced for `target` by locally-authored plans — used
+    /// to skip re-mirroring a provider's copy of a workout TriGenius itself pushed
+    /// there (which would otherwise appear twice).
+    func externalRefIds(target: String, source: String) -> Set<String> {
+        let plans = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned && $0.source == source }
+        ))) ?? []
+        return Set(plans.compactMap { $0.externalRefs[target] })
+    }
+
+    /// Every external id still referenced for `target` by a planned row (any
+    /// source) — the live set `reconcileWriteTarget` keeps when pruning. Anything a
+    /// target has scheduled outside this set is an orphan: a plan since deleted, or a
+    /// ref lost to a store reset. Folded completed rows keep `isPlanned`, so a
+    /// finished workout's ref is retained and never pruned mid-flight.
+    func liveExternalRefIds(target: String) -> Set<String> {
+        let plans = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned }
+        ))) ?? []
+        return Set(plans.compactMap { $0.externalRefs[target] })
+    }
+
+    /// Record (or clear) a plan's external id for a write target.
+    func setExternalRef(id: String, target: String, externalId: String?) {
+        guard let r = (try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })))?.first else { return }
+        r.setExternalRef(target: target, externalId: externalId)
+        try? context.save()
+        markChanged()
+    }
+
+    /// Reschedule a planned workout to a new day. Returns the updated record.
+    @discardableResult
+    func moveScheduledWorkout(id: String, to newDate: Date) -> WorkoutRecord? {
+        let record = try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
+        ).first
+        guard let record else { return nil }
+        let day = Calendar.current.startOfDay(for: newDate)
+        record.plannedDate = day
+        if !record.isCompleted { record.date = day }
+        try? context.save()
+        markChanged()
+        return record
+    }
+
+    /// Update a planned workout's content in place (date untouched). Only non-nil
+    /// arguments are applied; `targetTSS` is double-optional so `.some(nil)` clears
+    /// it while `nil` leaves it unchanged. Returns the updated record.
+    @discardableResult
+    func updateScheduledContent(id: String, sport: String? = nil, name: String? = nil,
+                                targetDurationMinutes: Double? = nil, targetDistanceMeters: Double? = nil,
+                                targetTSS: Double?? = nil,
+                                notes: String? = nil, stepsJSON: String? = nil) -> WorkoutRecord? {
+        let record = try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
+        ).first
+        guard let record else { return nil }
+        if let sport { record.sport = sport }
+        if let name { record.name = name }
+        if let targetDurationMinutes { record.targetDurationMinutes = targetDurationMinutes }
+        if let targetDistanceMeters { record.targetDistanceMeters = targetDistanceMeters }
+        if let targetTSS { record.targetTSS = targetTSS }
+        if let notes { record.notes = notes }
+        if let stepsJSON { record.stepsJSON = stepsJSON }
+        try? context.save()
+        markChanged()
+        return record
+    }
+
+    /// Re-estimate every planned row's target TSS from its stored steps against
+    /// the current thresholds. Plan edits recompute in place, but a threshold
+    /// correction (or a historically mis-scored row) doesn't reach already-stored
+    /// values — this is the Developer "Recompute planned TSS" action. Returns how
+    /// many rows changed.
+    func recomputePlannedTSS() -> Int {
+        let plans = (try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isPlanned })
+        )) ?? []
+        let thresholds = latestSnapshot()
+        var changed = 0
+        for plan in plans {
+            let tss = PlannedTSS.estimate(
+                compactSteps: WorkoutPayloadBuilder.parseSteps(plan.stepsJSON) ?? [],
+                family: SportFamily(sportKey: plan.sport),
+                thresholds: thresholds
+            )
+            if plan.targetTSS != tss {
+                plan.targetTSS = tss
+                changed += 1
+            }
+        }
+        guard changed > 0 else { return 0 }
+        try? context.save()
+        markChanged()
+        return changed
+    }
+
+    /// Set (or clear) a planned workout's local time-of-day, in minutes after
+    /// midnight. Returns the updated record.
+    @discardableResult
+    func setScheduledStartMinute(id: String, minute: Int?) -> WorkoutRecord? {
+        let record = try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
+        ).first
+        guard let record else { return nil }
+        record.plannedStartMinute = minute
+        if !record.isCompleted { record.startMinute = minute }
+        try? context.save()
+        markChanged()
+        return record
+    }
+
+    /// Remove a planned workout by id. If it has already been completed, only the
+    /// plan section is dropped — the completed activity is kept.
+    func deleteScheduledWorkout(id: String) {
+        guard let record = try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
+        ).first else { return }
+        if record.isCompleted {
+            record.isPlanned = false
+            record.targetDurationMinutes = 0
+            record.targetTSS = nil
+            record.stepsJSON = "[]"
+            record.plannedDate = nil
+            record.plannedStartMinute = nil
+        } else {
+            context.delete(record)
+        }
+        try? context.save()
+        markChanged()
+    }
+
+    /// Delete one workout row outright by id (debug action). Used by the detail
+    /// view's debug-mode delete to force a clean re-create on the next re-sync —
+    /// confirming the ingest path actually rebuilds the record. Returns whether a
+    /// row was removed.
+    @discardableResult
+    func deleteActivity(id: String) -> Bool {
+        guard let record = try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
+        ).first else { return false }
+        context.delete(record)
+        try? context.save()
+        markChanged()
+        return true
+    }
+
+    /// Blacklist a completed activity and drop its row — `ingest` then skips this id
+    /// on every future sync, so the workout stays hidden (see `IgnoredWorkouts`). For
+    /// a duplicate session recorded on a second device. No-op if the row is missing.
+    func ignoreActivity(id: String) {
+        guard let record = (try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })))?.first else { return }
+        IgnoredWorkouts.add(IgnoredWorkout(
+            id: record.id, name: record.name, date: record.date,
+            sport: record.sport, source: record.source))
+        context.delete(record)
+        try? context.save()
+        markChanged()
+    }
+
+    /// Remove a workout from the blacklist. The row reappears on the next full
+    /// re-sync of its source (the caller triggers that — an incremental sync won't
+    /// re-fetch past its watermark).
+    func restoreIgnoredWorkout(id: String) {
+        IgnoredWorkouts.remove(id: id)
+    }
+
+    /// Replace all `source`-originated OPEN plans within `[from, to]` with a fresh
+    /// batch — used when re-syncing the Garmin calendar so device-side deletions are
+    /// reflected. Completed rows (even folded plans) and locally-authored plans from
+    /// other sources are untouched.
+    func replaceScheduled(source: String, from: Date, to: Date, with workouts: [IngestedScheduledWorkout]) {
+        let cal = Calendar.current
+        let lo = cal.startOfDay(for: from)
+        let hi = cal.startOfDay(for: to)
+        let stale = (try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(
+                predicate: #Predicate { $0.source == source && $0.isPlanned && !$0.isCompleted && $0.date >= lo && $0.date <= hi }
+            )
+        )) ?? []
+        // Carry over any locally-set time-of-day so it survives the resync.
+        let preservedStart = Dictionary(uniqueKeysWithValues:
+            stale.compactMap { r in r.startMinute.map { (r.id, $0) } })
+        for r in stale { context.delete(r) }
+        try? context.save()
+        ingestScheduled(workouts)
+        for (id, minute) in preservedStart {
+            if let r = try? context.fetch(
+                FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
+            ).first {
+                r.plannedStartMinute = minute
+                if !r.isCompleted { r.startMinute = minute }
+            }
+        }
+        if !preservedStart.isEmpty { try? context.save() }
+        markChanged()
+    }
+}

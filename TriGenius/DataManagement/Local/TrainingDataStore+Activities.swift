@@ -1,0 +1,619 @@
+import Foundation
+import SwiftData
+
+extension TrainingDataStore {
+    // MARK: - Completed activities
+
+    /// Upsert a batch of completed activities (insert new, update existing by id),
+    /// scoring each one's TSS + effective distance here — the single place it
+    /// happens, so every data source gets consistent TSS without knowing about it.
+    /// Each activity is scored against `snapshot(asOf: a.date)`, i.e. the thresholds
+    /// current on its own date.
+    ///
+    /// When an open plan's completion link (`externalRefs["completed"]`, set from
+    /// the provider's calendar or a manual link) names an activity, the completed
+    /// section is folded INTO that plan row (TrainingPeaks-style planned+actual on
+    /// one row) and no separate activity row is inserted, so the load is never
+    /// double-counted. The explicit link is the *only* pairing — there is no
+    /// date/sport matching.
+    func ingest(_ activities: [IngestedActivity]) {
+        guard !activities.isEmpty else { return }
+        let perf = Perf.begin("ingest", "\(activities.count)"); defer { Perf.end(perf) }
+        // Blacklisted by the athlete → never give it a row (so it stays gone from every
+        // surface and never re-syncs). Dropped before scoring and folding.
+        let ignored = IgnoredWorkouts.ids
+        let incoming = activities.filter { !ignored.contains($0.id) }
+        // The LTHR estimate reads its sustained efforts out of the stored rows, so a
+        // pass that rewrites those rows would score itself against the evidence it is
+        // replacing — and a full re-sync, which rewrites everything, against none at
+        // all. Reading the batch's evidence first and resolving the thresholds with it
+        // makes the pass self-consistent: no re-score afterwards to get the same answer.
+        let evidence = incoming.map(Self.evidence)
+        let history = performanceHistory(adding: evidence)
+        // Plans keyed by their completion link: a folded plan refreshes its actuals
+        // in place on re-sync; an open plan absorbs the linked activity when it
+        // arrives. `externalRefs` is JSON-decoded, so it can't sit in a
+        // `#Predicate` — one fetch + decode pass serves the whole batch.
+        var foldedPlans: [String: WorkoutRecord] = [:]
+        var linkedOpenPlans: [String: WorkoutRecord] = [:]
+        for plan in (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned }))) ?? [] {
+            guard let aid = plan.externalRefs[Self.completedRefKey] else { continue }
+            if plan.isCompleted { foldedPlans[aid] = plan } else { linkedOpenPlans[aid] = plan }
+        }
+        for (a, hr) in zip(incoming, evidence) {
+            let scored = Self.score(a, history: history, hr: hr)
+            let id = a.id
+            let record: WorkoutRecord
+            // 1) Already folded into a completed plan (its actuals live on the plan
+            // row, keyed by `completedRef` — not by this id) → refresh that plan in
+            // place and drop any stray standalone with this id, never re-insert.
+            if let plan = foldedPlans[id] {
+                record = plan
+                if let stray = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+                    predicate: #Predicate { $0.id == id && !$0.isPlanned })))?.first {
+                    context.delete(stray)
+                }
+            // 2) An existing row already keyed by this activity id → update in place.
+            } else if let existing = (try? context.fetch(
+                FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })))?.first {
+                record = existing
+            // 3) An open plan whose completion link names this activity → fold in.
+            } else if let plan = linkedOpenPlans[id] {
+                record = plan
+            // 4) Else a fresh completed-only row.
+            } else {
+                record = WorkoutRecord(id: a.id, source: a.source, date: a.date, sport: a.sport, name: a.name)
+                context.insert(record)
+            }
+            Self.applyCompleted(CompletedSection(a, scored: scored), to: record)
+            applyOverrides(record, history: history)
+        }
+        dedupeWorkouts()
+        try? context.save()
+        markChanged()
+    }
+
+    /// A row's completed section as one value — the single field list every writer
+    /// (DTO ingest, fold, dedupe merge) copies, so the copies can never drift.
+    struct CompletedSection {
+        let source: String, date: Date, startMinute: Int?, sport: String, name: String
+        let durationMinutes: Double, distanceKm: Double
+        let tss: Double?, tssBasis: String?
+        let detailsJSON: String, powerCurveJSON: String
+        let streamsData: Data, zoneHistogramData: Data
+        let segmentsJSON: String
+        let steadyHR20: Double, peakHR: Double
+        let paceHRProfileJSON: String
+        let submaxProfileJSON: String
+        let wPrimeFloorsJSON: String
+        let ingestVersion: Int
+
+        init(_ a: IngestedActivity, scored: ScoredActivity) {
+            source = a.source; date = a.date
+            startMinute = WorkoutRecord.clockMinute(fromDetails: scored.detailsJSON)
+            sport = a.sport; name = a.name
+            durationMinutes = a.durationMinutes; distanceKm = scored.distanceKm
+            tss = scored.tss; tssBasis = scored.basis
+            detailsJSON = scored.detailsJSON; powerCurveJSON = a.powerCurveJSON
+            streamsData = a.streamsData; zoneHistogramData = scored.zoneHistogramData
+            segmentsJSON = scored.segmentsJSON
+            steadyHR20 = scored.steadyHR20; peakHR = scored.peakHR
+            paceHRProfileJSON = scored.paceHRProfileJSON
+            submaxProfileJSON = scored.submaxProfileJSON
+            wPrimeFloorsJSON = scored.wPrimeFloorsJSON
+            ingestVersion = a.ingestVersion
+        }
+
+        init(_ r: WorkoutRecord) {
+            source = r.source; date = r.date; startMinute = r.startMinute
+            sport = r.sport; name = r.name
+            durationMinutes = r.durationMinutes; distanceKm = r.distanceKm
+            tss = r.tss; tssBasis = r.tssBasis
+            detailsJSON = r.detailsJSON; powerCurveJSON = r.powerCurveJSON
+            streamsData = r.streamsData; zoneHistogramData = r.zoneHistogramData
+            segmentsJSON = r.segmentsJSON
+            steadyHR20 = r.steadyHR20; peakHR = r.peakHR
+            paceHRProfileJSON = r.paceHRProfileJSON
+            submaxProfileJSON = r.submaxProfileJSON
+            wPrimeFloorsJSON = r.wPrimeFloorsJSON
+            ingestVersion = r.ingestVersion
+        }
+    }
+
+    /// Write `c` onto `record` — the only place a completed section lands on a row.
+    /// The actual date/start time always win, so a plan done a day early or late
+    /// shows on the day it was actually done (the planned slot survives in
+    /// `plannedDate`/`plannedStartMinute`). A plan keeps its user-authored
+    /// source/sport/name; athlete edits are re-applied afterwards by
+    /// `applyOverrides`.
+    static func applyCompleted(_ c: CompletedSection, to record: WorkoutRecord) {
+        if !record.isPlanned {
+            record.source = c.source
+            record.sport = c.sport
+            record.name = c.name
+        }
+        record.isCompleted = true
+        record.date = c.date
+        record.startMinute = c.startMinute ?? record.startMinute
+        record.durationMinutes = c.durationMinutes
+        record.distanceKm = c.distanceKm
+        record.tss = c.tss
+        record.tssBasis = c.tssBasis
+        record.detailsJSON = c.detailsJSON
+        record.powerCurveJSON = c.powerCurveJSON
+        record.streamsData = c.streamsData
+        record.zoneHistogramData = c.zoneHistogramData
+        record.segmentsJSON = c.segmentsJSON
+        RouteCache.invalidate(record.id)
+        record.submaxProfileJSON = c.submaxProfileJSON
+        record.wPrimeFloorsJSON = c.wPrimeFloorsJSON
+        record.steadyHR20 = c.steadyHR20
+        record.peakHR = c.peakHR
+        record.paceHRProfileJSON = c.paceHRProfileJSON
+        record.ingestVersion = c.ingestVersion
+    }
+
+    /// Re-materialize the athlete's stored edits (`overridesJSON`) onto a freshly
+    /// written completed section — the durable half of every manual correction, so
+    /// a resync can rewrite the source data blindly without losing them. A name
+    /// override lands on `name`; a distance override re-scores distance + TSS.
+    private func applyOverrides(_ r: WorkoutRecord, history: PerformanceHistory) {
+        guard r.overridesJSON != "{}",
+              let ov = r.overridesJSON.jsonObject, !ov.isEmpty,
+              var details = r.detailsJSON.jsonObject else { return }
+        for (k, v) in ov { details[k] = v }
+        if let name = ov["manual_name"] as? String { r.name = name }
+        if ov["manual_distance_m"] != nil {
+            let (km, tss, basis) = TSSScoring.score(&details, snapshot: history.snapshot(
+                asOf: r.date, resolving: PerformanceHistory.scoringKeys(sport: r.sport, multisport: false)),
+                                                    zoneSamples: ZoneHistogram.decode(r.zoneHistogramData) ?? [:])
+            r.distanceKm = km
+            r.tss = tss
+            r.tssBasis = basis
+        }
+        r.detailsJSON = Self.jsonString(details) ?? r.detailsJSON
+    }
+
+    /// `externalRefs` key holding the completed activity a plan was linked to
+    /// (the full stored id, e.g. `garmin:12345`). Kept separate from the write-target
+    /// keys (`garmin`/`appleWatch`) so a provider's plan id is never clobbered.
+    nonisolated static let completedRefKey = "completed"
+
+    /// Strip the source prefix from a stored id (`garmin:123` → `123`).
+    static func rawId(_ id: String) -> String {
+        guard let colon = id.firstIndex(of: ":") else { return id }
+        return String(id[id.index(after: colon)...])
+    }
+
+    struct ScoredActivity {
+        let tss: Double?, distanceKm: Double, detailsJSON: String, basis: String?
+        var segmentsJSON: String = ""
+        var steadyHR20: Double = 0
+        var peakHR: Double = 0
+        var paceHRProfileJSON: String = ""
+        var submaxProfileJSON: String = ""
+        var wPrimeFloorsJSON: String = ""
+        var zoneHistogramData: Data = Data()
+    }
+
+    /// The threshold evidence one incoming activity carries (`LTHREstimate`,
+    /// `LTPaceEstimate`), read here rather than in any source: the HR and
+    /// grade-adjusted pace streams the sources already shape for zone bucketing are
+    /// the same input. One unit per scored effort — legs are separate efforts, and
+    /// concatenating them would let a 20-minute window straddle a transition, or pair
+    /// a bike heart rate with a run pace.
+    private static func evidence(_ a: IngestedActivity) -> PerformanceHistory.ActivityEvidence {
+        let units = a.zoneSamples.isEmpty ? Array(a.legZoneSamples.values) : [a.zoneSamples]
+        let hrStreams = units.compactMap { $0[.heartRate] }
+        // Only a unit carrying BOTH streams can be paired; `ZoneMetric.pace` exists
+        // for runs alone, so this is empty for every other sport.
+        var profile: [Int: Double] = [:]
+        for unit in units {
+            guard let pace = unit[.pace], let hr = unit[.heartRate] else { continue }
+            for (bpm, speed) in LTPaceEstimate.profile(gradeAdjustedSpeed: pace, heartRate: hr)
+            where speed > profile[bpm] ?? 0 {
+                profile[bpm] = speed
+            }
+        }
+        var submax: [Int: (watts: Double, hr: Double)] = [:]
+        for unit in units {
+            guard let power = unit[.power], let hr = unit[.heartRate] else { continue }
+            for (seconds, pair) in VO2maxEstimate.profile(power: power, heartRate: hr)
+            where pair.watts > submax[seconds]?.watts ?? 0 {
+                submax[seconds] = pair
+            }
+        }
+        return .init(date: a.date,
+                     steadyHR20: hrStreams.compactMap(LTHREstimate.steadyWindow).max() ?? 0,
+                     peakHR: hrStreams.flatMap { $0.map(\.value) }.max() ?? 0,
+                     paceProfile: profile, submaxProfile: submax,
+                     wPrimeFloors: wPrimeFloors(sport: a.sport, segmentsJSON: a.segmentsJSON,
+                                                streamsData: a.streamsData),
+                     family: SportFamily(sportKey: a.sport))
+    }
+
+    /// The W′ floors of a single-sport ride, from the 1 Hz power stream it is stored with —
+    /// the one input both ingest and *Recompute history* have. A multisport leg is left
+    /// out: its sport is not on the row, and a run leg's running power is not a bike's.
+    nonisolated static func wPrimeFloors(sport: String, segmentsJSON: String,
+                                                 streamsData: Data) -> [Double] {
+        guard segmentsJSON.isEmpty, SportFamily(sportKey: sport) == .bike,
+              let power = WorkoutStreams.decode(streamsData)?[.power] else { return [] }
+        return CriticalPowerEstimate.floors(power: power)
+    }
+
+    /// Score one incoming activity against the thresholds current on its date.
+    /// A multisport activity is scored per leg and summed — its parent details
+    /// carry no per-discipline data, so only the legs are scorable.
+    private static func score(_ a: IngestedActivity, history: PerformanceHistory,
+                              hr: PerformanceHistory.ActivityEvidence) -> ScoredActivity {
+        let snapshot = history.snapshot(asOf: a.date, resolving: PerformanceHistory.scoringKeys(
+            sport: a.sport, multisport: !a.segmentsJSON.isEmpty))
+        if !a.segmentsJSON.isEmpty {
+            var segments = WorkoutSegments.decode(a.segmentsJSON)
+            for i in segments.indices {
+                guard let samples = segments[i].sourceId.flatMap({ a.legZoneSamples[$0] }) else { continue }
+                segments[i].zoneHistogramData = ZoneHistogram.encode(samples)
+            }
+            let (km, tss, basis) = TSSScoring.scoreSegments(&segments, snapshot: snapshot,
+                                                           zoneSamples: a.legZoneSamples)
+            return ScoredActivity(tss: tss, distanceKm: km, detailsJSON: a.detailsJSON,
+                                  basis: basis, segmentsJSON: WorkoutSegments.encode(segments),
+                                  steadyHR20: hr.steadyHR20, peakHR: hr.peakHR,
+                                  paceHRProfileJSON: LTPaceEstimate.encode(hr.paceProfile),
+                                  submaxProfileJSON: VO2maxEstimate.encode(hr.submaxProfile))
+        }
+        guard var details = a.detailsJSON.jsonObject else {
+            return ScoredActivity(tss: nil, distanceKm: a.distanceKm, detailsJSON: a.detailsJSON,
+                                  basis: nil, steadyHR20: hr.steadyHR20, peakHR: hr.peakHR,
+                                  paceHRProfileJSON: LTPaceEstimate.encode(hr.paceProfile),
+                                  submaxProfileJSON: VO2maxEstimate.encode(hr.submaxProfile),
+                                  wPrimeFloorsJSON: CriticalPowerEstimate.encode(hr.wPrimeFloors))
+        }
+        let (km, tss, basis) = TSSScoring.score(&details, snapshot: snapshot,
+                                                zoneSamples: a.zoneSamples)
+        return ScoredActivity(tss: tss, distanceKm: km,
+                              detailsJSON: jsonString(details) ?? a.detailsJSON, basis: basis,
+                              steadyHR20: hr.steadyHR20, peakHR: hr.peakHR,
+                              paceHRProfileJSON: LTPaceEstimate.encode(hr.paceProfile),
+                              submaxProfileJSON: VO2maxEstimate.encode(hr.submaxProfile),
+                              wPrimeFloorsJSON: CriticalPowerEstimate.encode(hr.wPrimeFloors),
+                              zoneHistogramData: ZoneHistogram.encode(a.zoneSamples))
+    }
+
+    /// The rows holding an activity of `source` written below `version`, oldest
+    /// first, each with its provider activity id (`garmin:123`) — a folded plan is
+    /// keyed by the plan id and carries the activity's in `externalRefs`.
+    private func completedActivities(of source: String, below version: Int = .max)
+        -> [(record: WorkoutRecord, activityId: String)] {
+        let prefix = source + ":"
+        let rows = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate {
+                $0.isCompleted && $0.ingestVersion < version && ($0.source == source || $0.isPlanned)
+            },
+            sortBy: [SortDescriptor(\.date)]))) ?? []
+        return rows.compactMap { r in
+            let id = r.isPlanned ? r.externalRefs[Self.completedRefKey] : r.id
+            return id.flatMap { $0.hasPrefix(prefix) ? (r, $0) : nil }
+        }
+    }
+
+    /// Which of `ids` a sync of `source` has to fetch: those not stored yet or
+    /// stored below `version`. The athlete's ignored workouts never are — `ingest`
+    /// would drop them anyway.
+    func idsNeedingFetch(_ ids: Set<String>, source: String, version: Int) -> Set<String> {
+        let current = completedActivities(of: source)
+            .filter { $0.record.ingestVersion >= version }.map(\.activityId)
+        return ids.subtracting(current).subtracting(IgnoredWorkouts.ids)
+    }
+
+    /// The day of the oldest `source` activity stored below `version` — how far back
+    /// a sync has to reach to bring every row up to date. Nil when none is outdated.
+    func oldestOutdatedActivity(source: String, version: Int) -> Date? {
+        completedActivities(of: source, below: version).first?.record.date
+    }
+
+    /// Remove everything `source` synced: its activities, with the athlete's edits
+    /// on them, and its metrics. A plan keeps its completion link, so the re-import
+    /// folds the activity back in; plans and manual metrics stay.
+    func deleteSourceData(_ source: String) {
+        for (r, _) in completedActivities(of: source) {
+            RouteCache.invalidate(r.id)
+            if r.isPlanned { Self.clearCompleted(r) } else { context.delete(r) }
+        }
+        for m in (try? context.fetch(FetchDescriptor<PerformanceMetricRecord>(
+            predicate: #Predicate { $0.source == source }))) ?? [] {
+            context.delete(m)
+        }
+        try? context.save()
+        markChanged()
+    }
+
+    /// Manually override one completed activity's distance (km). The edit lives in
+    /// the override layer (survives any resync) and recomputes distance + TSS.
+    func overrideDistance(activityId: String, distanceKm: Double) {
+        guard let r = activity(id: activityId) else { return }
+        setOverrides(["manual_distance_m": distanceKm * 1000], on: r)
+    }
+
+    /// Re-run TSS + effective-distance scoring on the stored details against the
+    /// thresholds current on the activity's date — no refetch, so already-fetched
+    /// data picks up algorithm/threshold changes.
+    func rescoreActivity(id: String) {
+        guard let r = activity(id: id), var details = r.detailsJSON.jsonObject else { return }
+        rescore(r, details: &details)
+    }
+
+    private func rescore(_ r: WorkoutRecord, details: inout [String: Any]) {
+        let (km, tss, basis) = TSSScoring.score(&details, snapshot: performanceHistory().snapshot(
+            asOf: r.date, resolving: PerformanceHistory.scoringKeys(sport: r.sport, multisport: false)),
+                                                zoneSamples: ZoneHistogram.decode(r.zoneHistogramData) ?? [:])
+        r.distanceKm = km
+        r.tss = tss
+        r.tssBasis = basis
+        r.detailsJSON = Self.jsonString(details) ?? r.detailsJSON
+        try? context.save()
+        markChanged()
+    }
+
+    /// Rename one completed activity. The name outranks the source's on every
+    /// re-sync and refetch (override layer).
+    func renameActivity(id: String, name: String) {
+        guard let r = activity(id: id) else { return }
+        setOverrides(["manual_name": name], on: r)
+    }
+
+    /// Replace one completed strength session's recorded sets with the athlete's
+    /// corrected list (`StrengthSets.entries`). Outranks the source's sets on
+    /// every re-sync (override layer); nothing goes back to the watch's account.
+    func overrideStrengthSets(activityId: String, exercises: [[String: Any]]) {
+        guard let r = activity(id: activityId) else { return }
+        setOverrides(["strength": ["exercises": exercises]], on: r)
+    }
+
+    /// Record the athlete's subjective feedback (feel 1–5, RPE 1–10, free-text
+    /// note) on a completed activity. Matches the stored id or a source-prefixed
+    /// variant of the raw provider id. Returns false when no matching completed
+    /// workout exists. `clearing` names the keys (`feel`, `rpe`) to delete from both
+    /// the override layer and the completed section; a value the source supplies
+    /// returns with its next re-fetch.
+    func setWorkoutFeedback(activityId: String, feel: Int?, rpe: Int?, note: String?,
+                            clearing: [String] = []) -> Bool {
+        let candidates = [activityId, "garmin:\(activityId)", "healthkit:\(activityId)", "local:\(activityId)"]
+        guard let r = (try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { candidates.contains($0.id) && $0.isCompleted })))?.first
+        else { return false }
+        var edits: [String: Any] = [:]
+        if let feel { edits["feel"] = feel }
+        if let rpe { edits["rpe"] = rpe }
+        if let note { edits["notes"] = note }
+        if !clearing.isEmpty, var details = r.detailsJSON.jsonObject {
+            var ov = r.overridesJSON.jsonObject ?? [:]
+            for key in clearing { ov[key] = nil; details[key] = nil }
+            r.overridesJSON = Self.jsonString(ov) ?? r.overridesJSON
+            r.detailsJSON = Self.jsonString(details) ?? r.detailsJSON
+        }
+        setOverrides(edits, on: r)
+        return true
+    }
+
+    /// Merge athlete edits into a row's override layer and re-materialize them
+    /// onto the completed section.
+    private func setOverrides(_ edits: [String: Any], on r: WorkoutRecord) {
+        var ov = r.overridesJSON.jsonObject ?? [:]
+        for (k, v) in edits { ov[k] = v }
+        r.overridesJSON = Self.jsonString(ov) ?? r.overridesJSON
+        applyOverrides(r, history: performanceHistory())
+        try? context.save()
+        markChanged()
+    }
+
+    static func jsonString(_ obj: [String: Any]) -> String? {
+        (try? JSONSerialization.data(withJSONObject: obj)).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    /// Delete `source`-originated completed activities on/after `from` whose id is
+    /// not in `keep`. Reconciles the Apple Health import after dropping
+    /// Garmin-mirrored workouts at the source. Plan rows (even folded ones) are
+    /// untouched — only standalone completed rows are pruned.
+    func pruneActivities(source: String, from: Date, keeping keep: Set<String>) {
+        let stale = (try? context.fetch(
+            FetchDescriptor<WorkoutRecord>(
+                predicate: #Predicate { $0.source == source && $0.date >= from && $0.isCompleted && !$0.isPlanned }
+            )
+        ))?.filter { !keep.contains($0.id) } ?? []
+        guard !stale.isEmpty else { return }
+        for r in stale { context.delete(r) }
+        try? context.save()
+        markChanged()
+    }
+
+    /// The weight the athlete last prescribed for this exercise, from the most
+    /// recent planned strength session that used it. The athlete's own last
+    /// working weight is the only honest starting point — there is no max test.
+    func lastPlannedWeightKg(exerciseId: String, before: Date = .now) -> Double? {
+        var descriptor = FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned && $0.date < before },
+            sortBy: [SortDescriptor(\.date, order: .reverse)]
+        )
+        descriptor.fetchLimit = 60
+        for plan in (try? context.fetch(descriptor)) ?? [] {
+            guard SportFamily(sportKey: plan.sport) == .strength,
+                  let steps = WorkoutPayloadBuilder.parseSteps(plan.stepsJSON) else { continue }
+            if let kg = Self.plannedWeight(in: steps, exerciseId: exerciseId) { return kg }
+        }
+        return nil
+    }
+
+    /// Each exercise's sets in its latest `count` completed sessions, latest
+    /// first — what was lifted, matched on the key plan and record share
+    /// (`SetRow.garminKey`) — with each session's RPE. A key never recorded is absent.
+    func recentSessions(keys: Set<String>, count: Int, before: Date = .now) -> [String: [StrengthProgression.Session]] {
+        var descriptor = FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isCompleted && $0.date < before },
+            sortBy: [SortDescriptor(\.date, order: .reverse)]
+        )
+        descriptor.fetchLimit = 60
+        var out: [String: [StrengthProgression.Session]] = [:]
+        for record in (try? context.fetch(descriptor)) ?? [] where SportFamily(sportKey: record.sport) == .strength {
+            let details = record.detailsJSON.jsonObject
+            let entries = (details?["strength"] as? [String: Any])?["exercises"] as? [[String: Any]]
+            let rows = StrengthSets.rows(performed: entries ?? [])
+            for key in keys where out[key, default: []].count < count {
+                let sets = rows.filter { $0.garminKey == key }
+                if !sets.isEmpty { out[key, default: []].append(.init(sets: sets, rpe: Coerce.int(details?["rpe"]))) }
+            }
+            if keys.allSatisfy({ out[$0, default: []].count == count }) { break }
+        }
+        return out
+    }
+
+    /// `steps` with every auto-load exercise's weight set from its last sessions
+    /// (`StrengthProgression`).
+    func progressing(_ steps: [[String: Any]]) -> [[String: Any]] {
+        let keys = StrengthProgression.autoKeys(steps)
+        guard !keys.isEmpty else { return steps }
+        let recent = recentSessions(keys: keys, count: StrengthProgression.sessionsConsidered)
+        return StrengthProgression.progressing(steps) { recent[$0] ?? [] }
+    }
+
+    /// The weight an auto-load exercise step gets today; nil when it was never recorded.
+    func autoWeightKg(_ step: [String: Any]) -> Double? {
+        let keys = StrengthProgression.autoKeys([step])
+        guard !keys.isEmpty else { return nil }
+        let recent = recentSessions(keys: keys, count: StrengthProgression.sessionsConsidered)
+        guard !recent.isEmpty else { return nil }
+        return StrengthSets.plannedSets(StrengthProgression.progressing([step]) { recent[$0] ?? [] }).first?.weightKg
+    }
+
+    /// The sets of the latest session that has this exercise; empty when it was never recorded.
+    func lastLiftedSets(key: String) -> [StrengthSets.SetRow] {
+        recentSessions(keys: [key], count: 1)[key]?.first?.sets ?? []
+    }
+
+    /// Where a new prescription of `exercise` starts: the heaviest set the athlete
+    /// last lifted on it, else the weight they last planned. Nil = bodyweight.
+    func startingWeightKg(for exercise: Exercise) -> Double? {
+        lastLiftedSets(for: exercise).compactMap(\.weightKg).max() ?? lastPlannedWeightKg(exerciseId: exercise.id)
+    }
+
+    func lastLiftedSets(for exercise: Exercise) -> [StrengthSets.SetRow] {
+        lastLiftedSets(key: StrengthSets.SetRow(exerciseId: exercise.id, exerciseName: exercise.name).garminKey ?? exercise.name)
+    }
+
+    /// The library exercises of the athlete's strength sessions from 90 days back
+    /// to two weeks ahead, done or planned, the latest session's first.
+    func recentExercises(limit: Int = 8) -> [Exercise] {
+        let from = Calendar.current.date(byAdding: .day, value: -90, to: .now) ?? .now
+        let to = Calendar.current.date(byAdding: .day, value: 14, to: .now) ?? .now
+        let records = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.date >= from && $0.date <= to },
+            sortBy: [SortDescriptor(\.date, order: .reverse)]))) ?? []
+        var out: [Exercise] = []
+        for record in records where record.family == .strength {
+            let performed = (record.detailsJSON.jsonObject?["strength"] as? [String: Any])?["exercises"] as? [[String: Any]]
+            let rows = StrengthSets.rows(performed: performed ?? [])
+                + StrengthSets.plannedSets(WorkoutPayloadBuilder.parseSteps(record.stepsJSON) ?? [])
+            for row in rows {
+                guard let exercise = row.exerciseId.flatMap(ExerciseLibrary.find(id:))
+                        ?? row.exerciseName.flatMap(ExerciseLibrary.find(garminName:)),
+                      !out.contains(exercise) else { continue }
+                out.append(exercise)
+                if out.count == limit { return out }
+            }
+        }
+        return out
+    }
+
+    /// Depth-first through circuits: the first set of the named exercise that
+    /// carries a weight (a bodyweight prescription deliberately reports none).
+    private static func plannedWeight(in steps: [[String: Any]], exerciseId: String) -> Double? {
+        for step in steps {
+            if let children = step["repeat_steps"] as? [[String: Any]],
+               let kg = plannedWeight(in: children, exerciseId: exerciseId) { return kg }
+            guard step["exercise_id"] as? String == exerciseId,
+                  let sets = step["sets"] as? [[String: Any]] else { continue }
+            if let kg = sets.compactMap({ Coerce.double($0["weight_kg"]) }).first(where: { $0 != 0 }) { return kg }
+        }
+        return nil
+    }
+
+    /// Completed activities on/after `since` (or all), newest first.
+    func activities(since: Date? = nil) -> [WorkoutRecord] {
+        var descriptor = FetchDescriptor<WorkoutRecord>(
+            sortBy: [SortDescriptor(\.date, order: .reverse)]
+        )
+        if let since {
+            descriptor.predicate = #Predicate { $0.isCompleted && $0.date >= since }
+        } else {
+            descriptor.predicate = #Predicate { $0.isCompleted }
+        }
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// Completed activities within `[from, to]` (start-of-day inclusive), newest first.
+    func activities(from: Date, to: Date) -> [WorkoutRecord] {
+        let cal = Calendar.current
+        let lo = cal.startOfDay(for: from)
+        let hi = cal.startOfDay(for: to)
+        let descriptor = FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isCompleted && $0.date >= lo && $0.date <= hi },
+            sortBy: [SortDescriptor(\.date, order: .reverse)]
+        )
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// Every completed activity as an activity-list row, newest first. Fetches only
+    /// the columns a row needs, never the streams or curves.
+    func activityListItems() -> [ActivityListItem] {
+        var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted })
+        descriptor.propertiesToFetch = [\.id, \.date, \.startMinute, \.sport, \.name,
+                                        \.durationMinutes, \.distanceKm, \.tss, \.segmentsJSON]
+        return ((try? context.fetch(descriptor)) ?? []).map(ActivityListItem.init)
+            .sorted { $0.start > $1.start }
+    }
+
+    /// Every completed workout the athlete rated or annotated, for the feedback
+    /// export. Fetches only the columns it reads, never the streams.
+    func workoutFeedback() -> [[String: Any]] {
+        var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted },
+                                                        sortBy: [SortDescriptor(\.date)])
+        descriptor.propertiesToFetch = [\.id, \.date, \.sport, \.durationMinutes, \.tss, \.detailsJSON]
+        return ((try? context.fetch(descriptor)) ?? []).compactMap { r in
+            let details = r.detailsJSON.jsonObject ?? [:]
+            var out: [String: Any] = [:]
+            for key in ["feel", "rpe", "notes"] { out[key] = details[key] }
+            guard !out.isEmpty else { return nil }
+            out["workout_id"] = r.id
+            out["date"] = r.date.timeIntervalSince1970
+            out["sport"] = r.sport
+            out["duration_minutes"] = r.durationMinutes
+            out["tss"] = r.tss
+            return out
+        }
+    }
+
+    /// Total number of stored completed activities.
+    var count: Int {
+        (try? context.fetchCount(FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted }))) ?? 0
+    }
+
+    /// Daily total TSS over `[from, to]`, ascending — input for the PMC engine.
+    func dailyTSS(from: Date, to: Date) -> [DailyTSS] {
+        let descriptor = FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isCompleted && $0.date >= from && $0.date <= to },
+            sortBy: [SortDescriptor(\.date, order: .forward)]
+        )
+        let records = (try? context.fetch(descriptor)) ?? []
+        let cal = Calendar.current
+        var totals: [Date: Double] = [:]
+        for r in records {
+            let day = cal.startOfDay(for: r.date)
+            totals[day, default: 0] += r.tss ?? 0
+        }
+        return totals
+            .map { DailyTSS(date: $0.key, totalTSS: $0.value) }
+            .sorted { $0.date < $1.date }
+    }
+}

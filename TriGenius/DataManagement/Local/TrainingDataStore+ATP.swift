@@ -1,0 +1,169 @@
+import Foundation
+import SwiftData
+
+// MARK: - Annual Training Plan (ATP) store API
+//
+// Only inputs persist: a singleton config, the events, and sparse per-week
+// overrides (see `ATPModels.swift`). Reads return Sendable DTOs for the pure
+// engine; every mutation posts `trainingDataDidChange` so derived views recompute.
+// ATP is plan config, not time-series, so `deleteAllData()`
+// leaves it intact.
+extension TrainingDataStore {
+
+    // MARK: Config (singleton)
+
+    private func atpConfigRecord() -> ATPConfig? {
+        try? context.fetch(FetchDescriptor<ATPConfig>()).first
+    }
+
+    /// The ATP config as a DTO, or nil when no plan exists yet.
+    func atpParams() -> ATPParams? {
+        atpConfigRecord().map {
+            ATPParams(startDate: $0.startDate, startingCTL: $0.startingCTL,
+                      methodology: $0.methodology, recoveryCycle: $0.recoveryCycle,
+                      maxRampRate: $0.maxRampRate, weeklyAverageTSS: $0.weeklyAverageTSS)
+        }
+    }
+
+    /// Create or update the singleton ATP config.
+    func saveATPParams(_ p: ATPParams) {
+        let record: ATPConfig
+        if let existing = atpConfigRecord() {
+            record = existing
+        } else {
+            record = ATPConfig(startDate: p.startDate, methodology: p.methodology)
+            context.insert(record)
+        }
+        record.startDate = p.startDate
+        record.startingCTL = p.startingCTL
+        record.methodology = p.methodology
+        record.recoveryCycle = p.recoveryCycle
+        record.maxRampRate = p.maxRampRate
+        record.weeklyAverageTSS = p.weeklyAverageTSS
+        try? context.save()
+        markChanged()
+    }
+
+    // MARK: Events
+
+    /// All ATP events, ascending by date.
+    func atpEvents() -> [ATPEventInput] {
+        let descriptor = FetchDescriptor<ATPEvent>(sortBy: [SortDescriptor(\.date, order: .forward)])
+        return ((try? context.fetch(descriptor)) ?? []).map(\.input)
+    }
+
+    func atpEvent(id: String) -> ATPEventInput? {
+        (try? context.fetch(FetchDescriptor<ATPEvent>(predicate: #Predicate { $0.id == id })))?.first?.input
+    }
+
+    /// Insert a new event or update the existing one with the same id.
+    func upsertATPEvent(_ e: ATPEventInput) {
+        let id = e.id
+        if let record = (try? context.fetch(
+            FetchDescriptor<ATPEvent>(predicate: #Predicate { $0.id == id })))?.first {
+            record.apply(e)
+        } else {
+            context.insert(ATPEvent(e))
+        }
+        syncRaceSlots()
+    }
+
+    /// Remove an event by id. No-op if it's gone.
+    func deleteATPEvent(id: String) {
+        guard let record = (try? context.fetch(
+            FetchDescriptor<ATPEvent>(predicate: #Predicate { $0.id == id })))?.first else { return }
+        context.delete(record)
+        syncRaceSlots()
+    }
+
+    // MARK: Race slots
+    //
+    // Every event owns one planned `WorkoutRecord` (`race:<event id>`, source
+    // `raceSource`), so weekly targets, the PMC forecast, the calendar and manual
+    // pairing see the race like any plan. The slot is derived from its event here
+    // and nowhere else: its load resolves from the event at read time
+    // (`WorkoutRecord.raceLoad`), plan CRUD refuses it, and it is never pushed to a
+    // write target.
+
+    nonisolated static let raceSource = "race"
+
+    /// Bring every race slot in line with its event: create missing ones, carry
+    /// name/date/start time over, and drop the slots of deleted events — splitting a
+    /// linked activity back out first so it survives. Saves only on a change.
+    func syncRaceSlots() {
+        let source = Self.raceSource
+        var slots = Dictionary(
+            ((try? context.fetch(FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.source == source }))) ?? [])
+                .map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first })
+        for event in (try? context.fetch(FetchDescriptor<ATPEvent>())) ?? [] {
+            let id = "race:\(event.id)"
+            let slot = slots.removeValue(forKey: id) ?? {
+                let rec = WorkoutRecord(id: id, source: source, date: event.date, sport: "", name: "", isPlanned: true)
+                context.insert(rec)
+                return rec
+            }()
+            let legs = event.input.legs
+            let sport = legs.count == 1 ? Self.sportKey(legs[0].sport) : "multi_sport"
+            if slot.sport != sport { slot.sport = sport }
+            if slot.name != event.name { slot.name = event.name }
+            if slot.notes != event.notes { slot.notes = event.notes }
+            if slot.plannedDate != event.date { slot.plannedDate = event.date }
+            if slot.plannedStartMinute != event.startMinute { slot.plannedStartMinute = event.startMinute }
+            if !slot.isCompleted, slot.date != event.date { slot.date = event.date }
+            if !slot.isCompleted, slot.startMinute != event.startMinute { slot.startMinute = event.startMinute }
+        }
+        for orphan in slots.values {
+            if orphan.isCompleted { unfold(orphan) }
+            context.delete(orphan)
+        }
+        guard context.hasChanges else { return }
+        try? context.save()
+        markChanged()
+    }
+
+    private static func sportKey(_ family: SportFamily) -> String {
+        switch family {
+        case .swim: "swimming"
+        case .bike: "cycling"
+        case .run: "running"
+        case .strength: "strength_training"
+        case .other: "other"
+        }
+    }
+
+    // MARK: Week overrides (sparse)
+
+    /// All week overrides, ascending by week.
+    func atpOverrides() -> [ATPWeekOverrideInput] {
+        let descriptor = FetchDescriptor<ATPWeekOverride>(sortBy: [SortDescriptor(\.weekStart, order: .forward)])
+        return ((try? context.fetch(descriptor)) ?? []).map {
+            ATPWeekOverrideInput(weekStart: $0.weekStart, pinnedTSS: $0.pinnedTSS, note: $0.note)
+        }
+    }
+
+    /// Pin a week's TSS (0 = rest/vacation), upserting by week start. The week is
+    /// snapped to its Monday so the key is stable regardless of the day passed in.
+    func setATPOverride(weekStart: Date, pinnedTSS: Double, note: String = "") {
+        let monday = TrainingVolume.weekStart(of: weekStart)
+        if let existing = (try? context.fetch(
+            FetchDescriptor<ATPWeekOverride>(predicate: #Predicate { $0.weekStart == monday })))?.first {
+            existing.pinnedTSS = pinnedTSS
+            existing.note = note
+        } else {
+            context.insert(ATPWeekOverride(weekStart: monday, pinnedTSS: pinnedTSS, note: note))
+        }
+        try? context.save()
+        markChanged()
+    }
+
+    /// Remove a week's pin. No-op if none.
+    func clearATPOverride(weekStart: Date) {
+        let monday = TrainingVolume.weekStart(of: weekStart)
+        guard let record = (try? context.fetch(
+            FetchDescriptor<ATPWeekOverride>(predicate: #Predicate { $0.weekStart == monday })))?.first else { return }
+        context.delete(record)
+        try? context.save()
+        markChanged()
+    }
+}

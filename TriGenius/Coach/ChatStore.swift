@@ -63,22 +63,19 @@ final class ChatStore {
     /// The persisted session, already expiry-filtered (empty if stale/none).
     private(set) var turns: [SavedTurn]
 
-    private let storageURL: URL
+    private let file: JSONFile
 
     /// Drop a session whose last activity is older than this on load.
     private let retention: TimeInterval = 24 * 60 * 60
 
     init(filename: String = "chat_session.json") {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        storageURL = dir.appendingPathComponent(filename)
+        file = JSONFile(filename)
         turns = []
         load()
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: storageURL),
-              let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard let raw = file.load() as? [String: Any],
               let arr = raw["turns"] as? [[String: Any]] else { return }
         let loaded = arr.compactMap(SavedTurn.init(from:))
         // Expire the whole session once its most recent turn ages past retention.
@@ -92,17 +89,12 @@ final class ChatStore {
     /// Replace the persisted session with the current transcript.
     func save(_ turns: [SavedTurn]) {
         self.turns = turns
-        let dict: [String: Any] = ["turns": turns.map { $0.toDict() }]
-        guard let data = try? JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys]) else { return }
-        let url = storageURL
-        DispatchQueue.global(qos: .utility).async {
-            try? data.write(to: url, options: .atomic)
-        }
+        file.save(["turns": turns.map { $0.toDict() }])
     }
 
     /// Wipe the session (the Reset button / 24h expiry).
     func clear() {
         turns = []
-        try? FileManager.default.removeItem(at: storageURL)
+        file.delete()
     }
 }

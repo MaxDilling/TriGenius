@@ -47,6 +47,7 @@ final class ChatViewModel {
     var showGreeting = true
 
     private let brain: CoachBrain
+    private var seenResetCount: Int
     private var respondTask: Task<Void, Never>?
 
     /// The coach bubble currently being streamed into, if any. Reset to `nil`
@@ -65,6 +66,7 @@ final class ChatViewModel {
 
     init(brain: CoachBrain) {
         self.brain = brain
+        self.seenResetCount = brain.resetCount
         self.greeting = brain.greeting()
         // Restore the persisted transcript (text + cards). The brain restored its
         // own LLM context in its init; here we rebuild the visible bubbles.
@@ -113,6 +115,8 @@ final class ChatViewModel {
     /// with a `[weak self]` that immediately deallocates, silently dropping tool
     /// bubbles. `attach()` is idempotent and self-healing on each appearance.
     func attach() {
+        if seenResetCount != brain.resetCount { clearTranscript() }
+        brain.resetHandler = { [weak self] in self?.clearTranscript() }
         // Debug Mode: render the coach's hidden tool calls inline. The handler
         // only fires when Debug Mode is on (gated in CoachBrain).
         brain.toolEventHandler = { [weak self] event in
@@ -245,6 +249,8 @@ final class ChatViewModel {
         defer { endBackgroundTask() }
         #endif
         var produced = false
+        // A reply that outlives a reset must not write itself back into the chat.
+        let session = seenResetCount
 
         // `onPartial` delivers cumulative text for the current segment. The
         // first chunk of a segment swaps the thinking indicator for a coach
@@ -252,7 +258,7 @@ final class ChatViewModel {
         // resets `currentCoachID` (see `attach()`), so text that follows starts
         // a new bubble *below* the tool call — preserving chronological order.
         let final = await brain.sendMessage(text) { [weak self] partial in
-            guard let self else { return }
+            guard let self, self.seenResetCount == session else { return }
             self.isThinking = false
             produced = true
             if let id = self.currentCoachID,
@@ -264,6 +270,8 @@ final class ChatViewModel {
                 self.messages.append(ChatMessage(id: id, author: .coach, text: partial, timestamp: Date()))
             }
         }
+
+        guard seenResetCount == session else { return }
 
         // Fallback: if no partial ever arrived, show the final text.
         if !produced && !final.isEmpty {
@@ -283,12 +291,14 @@ final class ChatViewModel {
         persist()
     }
 
-    func reset() {
+    func reset() { brain.reset() }
+
+    private func clearTranscript() {
+        seenResetCount = brain.resetCount
         respondTask?.cancel()
         respondTask = nil
         isThinking = false
         isResponding = false
-        brain.reset()
         messages = []
         showGreeting = true
     }
@@ -680,12 +690,7 @@ private struct MessageBubble: View {
                 .chatBubbleSurface(isUser: message.isUser)
                 .contextMenu {
                     Button {
-                        #if os(iOS)
-                        UIPasteboard.general.string = message.text
-                        #else
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(message.text, forType: .string)
-                        #endif
+                        Clipboard.copy(message.text)
                     } label: {
                         Label("Copy", systemImage: "doc.on.doc")
                     }

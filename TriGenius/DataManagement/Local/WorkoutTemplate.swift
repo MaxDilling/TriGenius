@@ -21,7 +21,7 @@ final class WorkoutTemplate {
         id = UUID().uuidString
     }
 
-    @MainActor var workoutData: [String: Any] { WorkoutPayloadBuilder.parseWorkoutData(workoutDataJSON) ?? [:] }
+    @MainActor var workoutData: [String: Any] { workoutDataJSON.jsonObject ?? [:] }
     var family: SportFamily { SportFamily(sportKey: sport) }
 
     /// What a library row carries when dragged onto a calendar day — a workout

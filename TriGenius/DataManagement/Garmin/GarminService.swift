@@ -43,8 +43,6 @@ nonisolated final class GarminService: Sendable {
 
     /// JSON-safe value: the wrapped value, or NSNull when nil.
     private func orNull(_ v: Any?) -> Any { if let v { return v }; return NSNull() }
-    private func round1(_ v: Double) -> Double { (v * 10).rounded() / 10 }
-    private func round2(_ v: Double) -> Double { (v * 100).rounded() / 100 }
 
     /// `{z1…z5: [lo, hi]}` from six ascending bounds (z1 floor … top cap).
     private func zoneBands(_ bounds: [Int]) -> [String: [Int]] {
@@ -737,7 +735,7 @@ nonisolated final class GarminService: Sendable {
     }
 
     /// Flatten a Garmin workout-details payload into the compact step shape
-    /// `PlannedTSS` consumes (see `CoachTools` add_workout). Repeat groups are
+    /// `PlannedTSS` consumes (see `WorkoutSchedulingTools` add_workout). Repeat groups are
     /// expanded by their iteration count and pace targets (stored by Garmin as
     /// m/s) are converted to seconds (sec/km, or sec/100 m for swims) so they
     /// match the coach-supplied convention.

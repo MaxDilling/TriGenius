@@ -119,14 +119,12 @@ final class ReminderStore: ObservableObject {
     @Published private(set) var quietStartMinute: Int?
     @Published private(set) var quietEndMinute: Int?
 
-    private let storageURL: URL
+    private let file: JSONFile
 
     // MARK: - Init / persistence
 
     init(filename: String = "reminders.json") {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        storageURL = dir.appendingPathComponent(filename)
+        file = JSONFile(filename)
 
         rules = []
         quietStartMinute = nil
@@ -135,8 +133,7 @@ final class ReminderStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: storageURL),
-              let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        guard let raw = file.load() as? [String: Any] else { return }
         if let arr = raw["rules"] as? [[String: Any]] {
             rules = arr.compactMap(ReminderRule.init(from:))
         }
@@ -148,11 +145,7 @@ final class ReminderStore: ObservableObject {
         var dict: [String: Any] = ["rules": rules.map { $0.toDict() }]
         if let quietStartMinute { dict["quiet_start_minute"] = quietStartMinute }
         if let quietEndMinute { dict["quiet_end_minute"] = quietEndMinute }
-        guard let data = try? JSONSerialization.data(withJSONObject: dict, options: .prettyPrinted) else { return }
-        let url = storageURL
-        DispatchQueue.global(qos: .utility).async {
-            try? data.write(to: url, options: .atomic)
-        }
+        file.save(dict)
     }
 
     // MARK: - Mutation
@@ -172,6 +165,15 @@ final class ReminderStore: ObservableObject {
         save()
     }
 
+    /// Drop every rule and the quiet hours. `ReminderScheduler.reconcile()` afterwards
+    /// takes the scheduled notifications along.
+    func deleteAll() {
+        rules = []
+        quietStartMinute = nil
+        quietEndMinute = nil
+        file.delete()
+    }
+
     /// Set or clear the quiet-hours window (minutes since midnight, nil to clear).
     func setQuietHours(start: Int?, end: Int?) {
         quietStartMinute = start
@@ -185,8 +187,7 @@ final class ReminderStore: ObservableObject {
     /// Handles windows that wrap past midnight (e.g. 22:00 → 07:00).
     func isWithinQuietHours(_ date: Date = Date()) -> Bool {
         guard let start = quietStartMinute, let end = quietEndMinute, start != end else { return false }
-        let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
-        let now = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+        let now = MinuteOfDay.of(date)
         if start < end {
             return now >= start && now < end
         } else {
@@ -201,10 +202,8 @@ final class ReminderStore: ObservableObject {
     /// job (`ReminderScheduler.dynamicDeliveredToday`).
     func dueDynamicRules(now: Date = Date()) -> [ReminderRule] {
         guard !isWithinQuietHours(now) else { return [] }
-        let cal = Calendar.current
-        let comps = cal.dateComponents([.hour, .minute, .weekday], from: now)
-        let weekday = comps.weekday ?? 1
-        let minutesNow = (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+        let weekday = Calendar.current.component(.weekday, from: now)
+        let minutesNow = MinuteOfDay.of(now)
         return rules.filter { rule in
             guard rule.enabled, rule.kind.isDynamic else { return false }
             guard rule.weekdays.isEmpty || rule.weekdays.contains(weekday) else { return false }

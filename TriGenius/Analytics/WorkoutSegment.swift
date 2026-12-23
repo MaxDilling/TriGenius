@@ -100,9 +100,7 @@ extension WorkoutRecord {
     var detailDicts: [[String: Any]] {
         let legs = segments
         guard legs.isEmpty else { return legs.map(\.details) }
-        guard let data = detailsJSON.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
-        return [obj]
+        return detailsJSON.jsonObject.map { [$0] } ?? []
     }
 
     /// What this record contributes to each sport — itself for a single-sport

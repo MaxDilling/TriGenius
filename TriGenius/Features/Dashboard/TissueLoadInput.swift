@@ -19,9 +19,7 @@ extension TissueCardModel.Input {
         let completed = store.activities(since: historyStart).map { record -> TissueSession in
             let dose: [TissueGroup: TissueDose]
             if record.family == .strength {
-                let details = record.detailsJSON.data(using: .utf8)
-                    .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-                let entries = (details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]] ?? []
+                let entries = (record.details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]] ?? []
                 dose = TissueSession.strength(StrengthSets.rows(performed: entries))
             } else {
                 dose = record.sportContributions.reduce(into: [:]) { sum, leg in

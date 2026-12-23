@@ -137,9 +137,7 @@ nonisolated enum ZoneMetric: String, CaseIterable, Codable, Sendable {
     /// m/s → "m:ss" per km; the unit is appended once by the caller so a range
     /// doesn't carry it twice.
     private static func pace(_ speedMps: Double) -> String {
-        guard speedMps > 0 else { return "–" }
-        let s = Int((1000.0 / speedMps).rounded())
-        return String(format: "%d:%02d", s / 60, s % 60)
+        MMSS.pace(speed: speedMps, over: 1000) ?? "–"
     }
 }
 

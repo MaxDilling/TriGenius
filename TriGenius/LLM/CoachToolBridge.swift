@@ -3,7 +3,7 @@ import FoundationModels
 
 // MARK: - JSON Schema → GenerationSchema
 //
-// The coach tools (CoachTools.swift) describe their parameters as dynamic
+// The coach tools (`CoachToolHandler`) describe their parameters as dynamic
 // JSON-Schema dictionaries — the same shape the OpenAI-compatible backends
 // consume. FoundationModels
 // instead wants a `GenerationSchema`. This builder converts one to the other at

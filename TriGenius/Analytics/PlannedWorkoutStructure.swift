@@ -47,7 +47,6 @@ struct PlannedDisplayStep: Identifiable {
     var leaf: PlannedStepLeaf? { repeatCount == 1 ? steps.first : nil }
     /// The first work (non-recovery) leaf of a block, used as its headline.
     var primaryWork: PlannedStepLeaf? { steps.first { !$0.isRest } ?? steps.first }
-    var recovery: PlannedStepLeaf? { steps.first { $0.isRest } }
 }
 
 // MARK: Structure
@@ -151,11 +150,6 @@ struct PlannedWorkoutStructure {
 
     // MARK: Summaries
 
-    /// Abbreviated one-line structure, e.g. "WU 10' · 3×12' @ 250–265W · CD 10'".
-    var structuredSummary: String {
-        steps.map(summaryPart).filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-
     /// A short hint for compact rows describing the main set, e.g. "3×12'" or
     /// "5k + 4×20\"". Only shown for structured sessions with a repeat block (a
     /// plain steady session is already covered by its duration/distance + TSS);
@@ -178,22 +172,6 @@ struct PlannedWorkoutStructure {
               !leaf.typeKey.contains("warm"), !leaf.typeKey.contains("cool"),
               !leaf.typeKey.contains("recover") else { return nil }
         return PlannedWorkoutFormat.abbrev(leaf)
-    }
-
-    private func summaryPart(_ step: PlannedDisplayStep) -> String {
-        if step.isGroup {
-            guard let work = step.primaryWork else { return "" }
-            var s = "\(step.repeatCount)×\(PlannedWorkoutFormat.abbrev(work))"
-            if let t = targetText(work) { s += " @ \(t.replacingOccurrences(of: " ", with: ""))" }
-            if let rec = step.recovery { s += " / \(PlannedWorkoutFormat.abbrev(rec))" }
-            return s
-        }
-        guard let leaf = step.leaf else { return "" }
-        if leaf.typeKey.contains("warm") { return "WU \(PlannedWorkoutFormat.abbrev(leaf))" }
-        if leaf.typeKey.contains("cool") { return "CD \(PlannedWorkoutFormat.abbrev(leaf))" }
-        var s = PlannedWorkoutFormat.abbrev(leaf)
-        if let t = targetText(leaf) { s += " @ \(t.replacingOccurrences(of: " ", with: ""))" }
-        return s
     }
 }
 
@@ -270,7 +248,7 @@ enum PlannedWorkoutFormat {
             let s = Int(seconds.rounded())
             if s % 60 == 0 { return "\(s / 60)'" }
             if s < 60 { return "\(s)\"" }
-            return String(format: "%d:%02d", s / 60, s % 60)
+            return MMSS.format(s)
         case .lapButton:
             return "lap"
         }
@@ -280,7 +258,7 @@ enum PlannedWorkoutFormat {
         let s = Int(seconds.rounded())
         if s % 60 == 0 { return "\(s / 60) min" }
         if s < 60 { return "\(s) s" }
-        return String(format: "%d:%02d", s / 60, s % 60)
+        return MMSS.format(s)
     }
 
     static func distance(_ meters: Double) -> String {
@@ -327,16 +305,11 @@ enum PlannedWorkoutFormat {
         let hi = high.flatMap { $0 > 0 ? $0 : nil }
         switch (lo, hi) {
         case let (l?, h?) where abs(l - h) >= 1:
-            return "\(mmss(min(l, h)))–\(mmss(max(l, h))) \(unit)"
-        case let (l?, _): return "\(mmss(l)) \(unit)"
-        case let (_, h?): return "\(mmss(h)) \(unit)"
+            return "\(MMSS.format(min(l, h)))–\(MMSS.format(max(l, h))) \(unit)"
+        case let (l?, _): return "\(MMSS.format(l)) \(unit)"
+        case let (_, h?): return "\(MMSS.format(h)) \(unit)"
         default:          return nil
         }
-    }
-
-    private static func mmss(_ seconds: Double) -> String {
-        let s = Int(seconds.rounded())
-        return String(format: "%d:%02d", s / 60, s % 60)
     }
 
     /// A speed target range in km/h, e.g. "30–32 km/h" (or "30 km/h" when low == high).

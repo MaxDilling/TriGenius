@@ -69,7 +69,7 @@ struct TissueGrid: View {
                         Text(day.dayNumber)
                             .font(day.isToday ? .caption2.weight(.bold) : .caption2)
                             .foregroundStyle(day.isToday ? Color.primary : .secondary)
-                        marker(day)
+                        TissueDayMarker(sport: day.sport, isKey: day.isKey)
                     }
                     .frame(minWidth: cell.width, maxWidth: .infinity)
                 }
@@ -77,22 +77,6 @@ struct TissueGrid: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private func marker(_ day: TissueGridDay) -> some View {
-        if let sport = day.sport {
-            Circle()
-                .fill(Theme.Palette.sport(sport))
-                .frame(width: TissueMetrics.sportDot, height: TissueMetrics.sportDot)
-                .frame(width: TissueMetrics.keyRing, height: TissueMetrics.keyRing)
-                .overlay {
-                    if day.isKey {
-                        Circle().strokeBorder(Color.primary, lineWidth: TissueMetrics.keyRingWidth)
-                    }
-                }
-        } else {
-            Color.clear.frame(height: TissueMetrics.keyRing)
-        }
     }
 
     private func rowBody(_ row: TissueGridRow) -> some View {

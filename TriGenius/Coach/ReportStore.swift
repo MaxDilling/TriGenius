@@ -46,7 +46,7 @@ struct Report: Identifiable {
     let note: String
     /// Active LLM backend at capture time (raw token, e.g. "OpenRouter").
     let backend: String
-    /// Active data source at capture time (raw token, e.g. "garmin").
+    /// Enabled read sources at capture time (raw tokens, comma-separated).
     let dataSource: String
     let appVersion: String
     /// The conversation transcript at the moment the report was filed.
@@ -98,7 +98,7 @@ final class ReportStore: ObservableObject {
 
     @Published private(set) var reports: [Report]
 
-    private let storageURL: URL
+    private let file: JSONFile
 
     /// Keep the file bounded so reports can't grow without limit.
     private let maxReports = 100
@@ -106,27 +106,19 @@ final class ReportStore: ObservableObject {
     // MARK: - Init / persistence
 
     init(filename: String = "reports.json") {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        storageURL = dir.appendingPathComponent(filename)
+        file = JSONFile(filename)
         reports = []
         load()
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: storageURL),
-              let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        guard let raw = file.load() as? [String: Any],
               let arr = raw["reports"] as? [[String: Any]] else { return }
         reports = arr.compactMap(Report.init(from:))
     }
 
     private func save() {
-        let dict: [String: Any] = ["reports": reports.map { $0.toDict() }]
-        guard let data = try? JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted, .sortedKeys]) else { return }
-        let url = storageURL
-        DispatchQueue.global(qos: .utility).async {
-            try? data.write(to: url, options: .atomic)
-        }
+        file.save(["reports": reports.map { $0.toDict() }])
     }
 
     // MARK: - Mutation
@@ -137,7 +129,7 @@ final class ReportStore: ObservableObject {
         let report = Report(
             note: note.trimmingCharacters(in: .whitespacesAndNewlines),
             backend: UserDefaults.standard.string(forKey: "selected_backend") ?? "",
-            dataSource: UserDefaults.standard.string(forKey: "data_source") ?? "",
+            dataSource: AppSettings.storedReadSources().map(\.rawValue).sorted().joined(separator: ","),
             appVersion: Self.appVersionString,
             transcript: transcript
         )
@@ -148,15 +140,14 @@ final class ReportStore: ObservableObject {
         save()
     }
 
-    /// Wipe all filed reports (the "reset" in Settings).
-    func clear() {
-        reports.removeAll()
-        save()
+    func deleteAll() {
+        reports = []
+        file.delete()
     }
 
     var isEmpty: Bool { reports.isEmpty }
 
-    var storageFilePath: String { storageURL.path }
+    var storageFilePath: String { file.url.path }
 
     // MARK: - Export
 
@@ -181,10 +172,7 @@ final class ReportStore: ObservableObject {
     /// Pretty-printed JSON of every report (for the "Copy" button, mirroring
     /// `CoachMemory.prettyPrintedJSON`).
     var prettyPrintedJSON: String {
-        let dict: [String: Any] = ["reports": reports.map { $0.toDict() }]
-        guard let data = try? JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted, .sortedKeys]),
-              let str = String(data: data, encoding: .utf8) else { return "{}" }
-        return str
+        String(prettyJSON: ["reports": reports.map { $0.toDict() }])
     }
 
     /// Human-readable rendering of all reports, for on-screen display.

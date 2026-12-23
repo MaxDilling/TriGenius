@@ -76,6 +76,10 @@ struct WeeklyTargetSnapshot: Codable {
         try? data.write(to: url, options: .atomic)
     }
 
+    static func delete() {
+        if let url = fileURL { try? FileManager.default.removeItem(at: url) }
+    }
+
     // MARK: Placeholder
 
     /// Sample data for the widget gallery / before the app has written anything.

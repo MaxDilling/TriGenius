@@ -52,28 +52,19 @@ nonisolated enum GarminTransform {
 
     /// Convert speed in m/s into pace (mm:ss) for the requested reference distance.
     static func speedToPace(_ speedMps: Double?, distanceM: Double = 1000) -> String? {
-        guard let speedMps, speedMps > 0 else { return nil }
-        let paceSeconds = distanceM / speedMps
-        let minutes = Int(paceSeconds / 60)
-        let seconds = Int(paceSeconds.truncatingRemainder(dividingBy: 60))
-        return String(format: "%d:%02d", minutes, seconds)
+        speedMps.flatMap { MMSS.pace(speed: $0, over: distanceM) }
     }
 
     /// Format seconds as mm:ss.
     static func formatSplitTime(_ seconds: Double?) -> String? {
         guard let seconds, seconds != 0 else { return nil }
-        let minutes = Int(seconds / 60)
-        let rem = Int(seconds.truncatingRemainder(dividingBy: 60))
-        return String(format: "%d:%02d", minutes, rem)
+        return MMSS.format(seconds)
     }
 
     /// Format seconds as mm:ss.d.
     static func formatSplitTimeSubsec(_ seconds: Double?) -> String? {
         guard let seconds, seconds != 0 else { return nil }
-        let minutes = Int(seconds / 60)
-        let rem = seconds.truncatingRemainder(dividingBy: 60)
-        if minutes > 0 { return String(format: "%d:%04.1f", minutes, rem) }
-        return String(format: "0:%04.1f", rem)
+        return MMSS.tenths(seconds)
     }
 
     /// Contiguous sample segments for a named time-series metric (e.g. `directPower`,

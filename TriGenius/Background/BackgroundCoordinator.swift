@@ -141,7 +141,7 @@ final class BackgroundCoordinator {
               let latest = TrainingDataStore.shared.activities(since: since)
                 .max(by: { ($0.date, $0.startMinute ?? 0) < ($1.date, $1.startMinute ?? 0) }),
               latest.id != UserDefaults.standard.string(forKey: Self.feedbackAskedKey),
-              let details = try? JSONSerialization.jsonObject(with: Data(latest.detailsJSON.utf8)) as? [String: Any],
+              let details = latest.detailsJSON.jsonObject,
               details["feel"] == nil, details["rpe"] == nil
         else { return nil }
         return latest
@@ -216,7 +216,7 @@ final class BackgroundCoordinator {
                 let mins = w.plannedDurationMinutes
                 var s = family
                 if mins > 0 { s += " · \(durationHM(mins))" }
-                if let start = w.startMinute { s += " @ \(Self.clockString(start))" }
+                if let start = w.startMinute { s += " @ \(MinuteOfDay.format(start))" }
                 return s
             }
             return "Today's training: " + parts.joined(separator: ", ")
@@ -248,9 +248,5 @@ final class BackgroundCoordinator {
         let recent = await TrainingDataStore.shared.metricHistory("sleep_duration_h").filter { $0.date >= cutoff }
         guard let last = recent.last, last.value > 0 else { return nil }
         return last.value
-    }
-
-    private static func clockString(_ minutesAfterMidnight: Int) -> String {
-        String(format: "%02d:%02d", minutesAfterMidnight / 60, minutesAfterMidnight % 60)
     }
 }

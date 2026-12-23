@@ -25,7 +25,7 @@ enum WorkoutPayloadBuilder {
     /// prescribed, else its plan; nil when it has neither. `autoWeights` puts
     /// every exercise that can be on auto weight.
     static func templateData(from rec: WorkoutRecord, autoWeights: Bool = false) -> [String: Any]? {
-        let performed = (parseWorkoutData(rec.detailsJSON)?["strength"] as? [String: Any])?["exercises"] as? [[String: Any]]
+        let performed = (rec.details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]]
         let rows = StrengthSets.rows(performed: performed ?? [])
         let plan = StrengthProgression.autoLoading(parseSteps(rec.stepsJSON) ?? [], all: autoWeights)
         if !rows.isEmpty {
@@ -39,16 +39,11 @@ enum WorkoutPayloadBuilder {
         return data
     }
 
-    /// `workout_data` as one JSON string and back — how an undoable chat card
+    /// `workout_data` as one JSON string — how an undoable chat card
     /// carries the plan it would restore (`ChatCard.PlanUndo`).
     static func workoutDataJSON(_ data: [String: Any]) -> String {
         (try? JSONSerialization.data(withJSONObject: data))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-    }
-
-    static func parseWorkoutData(_ json: String) -> [String: Any]? {
-        guard let data = json.data(using: .utf8) else { return nil }
-        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
     /// Decode a record's `stepsJSON` into the compact step dictionaries.

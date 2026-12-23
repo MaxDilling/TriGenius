@@ -18,7 +18,7 @@ struct WorkoutFeedbackCard: View {
                                     "Very Hard", "Very Hard", "Extremely Hard", "Maximum"]
 
     var body: some View {
-        let details = (try? JSONSerialization.jsonObject(with: Data(record.detailsJSON.utf8))) as? [String: Any] ?? [:]
+        let details = record.details
         let feel = Coerce.int(details["feel"])
         let rpe = Coerce.int(details["rpe"])
         let note = Coerce.string(details["notes"]) ?? ""

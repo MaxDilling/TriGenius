@@ -190,16 +190,8 @@ struct WorkoutEditorSheet: View {
     }
 
     private var startTime: Binding<Date> {
-        Binding(
-            get: {
-                let m = draft.startMinute ?? 0
-                return Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: draft.date) ?? draft.date
-            },
-            set: {
-                let c = Calendar.current.dateComponents([.hour, .minute], from: $0)
-                draft.startMinute = (c.hour ?? 0) * 60 + (c.minute ?? 0)
-            }
-        )
+        Binding(get: { MinuteOfDay.date(draft.startMinute ?? 0, on: draft.date) },
+                set: { draft.startMinute = MinuteOfDay.of($0) })
     }
 
     /// Distance is stored in meters; the field shows km for land sports, meters
@@ -574,7 +566,7 @@ func mmssField(_ label: String, seconds: Binding<Int>) -> some View {
 /// input clears it.
 func mmssField(_ label: String, seconds: Binding<Double?>) -> some View {
     mmssTextField(label, text: Binding(
-        get: { seconds.wrappedValue.map { MMSS.format(Int($0.rounded())) } ?? "" },
+        get: { seconds.wrappedValue.map { MMSS.format($0) } ?? "" },
         set: { seconds.wrappedValue = MMSS.parse($0).map(Double.init) }
     ))
 }
@@ -588,23 +580,6 @@ private func mmssTextField(_ label: String, text: Binding<String>) -> some View 
             #if os(iOS)
             .keyboardType(.numbersAndPunctuation)
             #endif
-    }
-}
-
-/// "m:ss" ⇄ whole seconds — display-only.
-enum MMSS {
-    static func format(_ seconds: Int) -> String {
-        String(format: "%d:%02d", seconds / 60, seconds % 60)
-    }
-
-    /// "m:ss" → seconds; a bare number reads as whole minutes.
-    static func parse(_ text: String) -> Int? {
-        let parts = text.split(separator: ":")
-        if parts.count == 2, let m = Int(parts[0]), let s = Int(parts[1]), s < 60, m >= 0, s >= 0 {
-            return m * 60 + s
-        }
-        if parts.count == 1, let m = Int(parts[0]), m >= 0 { return m * 60 }
-        return nil
     }
 }
 

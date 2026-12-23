@@ -23,7 +23,7 @@ Two execution paths, forked on the backend's `managesOwnConversation`:
 - **`OpenAICompatibleBackend`** (`OpenAICompatibleService.swift`) — one stateless, CoachBrain-driven client for every OpenAI chat-completions backend. **OpenRouter** (hosted, `Bearer` key + `X-Title`, default cloud backend) and **LM Studio** (local, keyless) are configs of it: base URL / api key / extra headers / timeout / OpenRouter `web` plugin. The `web` plugin is set **only** by the `web_search` tool's nested one-shot call, never on the coach conversation. `url_citation` annotations ride `LLMCompletion.webCitations` → globe badge on the chat bubble, hover/tap popover lists sources. Streamed `reasoning` deltas surface in Debug Mode as a collapsed per-turn thinking row. Tool-call ids ride in `ToolCallRecord.thoughtSignature`, re-paired to results by position. Key in Keychain (`openRouterAPIKey`).
 - **`AppleFoundationModelBackend`** (`AppleFoundationModelService.swift`) — on-device, self-managing via a persistent `LanguageModelSession`. `CoachToolBridge.swift` converts each tool's JSON-Schema `parameters` into a FoundationModels `GenerationSchema` at runtime, so tools are defined once for both backends.
 
-## Tools (`Coach/CoachTools.swift`)
+## Tools (`Coach/*Tools.swift`)
 
 `CoachToolHandler` + `CoachToolRegistry`, all `@MainActor`. Parameters are dicts literally shaped like JSON Schema — the same dict feeds the wire API and `CoachToolBridge`. All tool results serialize through `String(compactJSON:)` (`Shared/CompactJSON.swift`) — single-line, clean numbers, no IEEE float artifacts; human-facing debug/copy UIs keep `String(prettyJSON:)`.
 

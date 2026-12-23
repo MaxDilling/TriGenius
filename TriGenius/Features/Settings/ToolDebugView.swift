@@ -47,16 +47,15 @@ struct ToolDebugView: View {
     }
 }
 
-// MARK: - System Prompt Viewer (Debug Mode)
+// MARK: - Prompt Viewer (Debug Mode)
 //
-// Shows the fully rendered system prompt for the current state — date/time,
-// athlete memory, PMC + training-load context, onboarding and data-source
-// sections — exactly as it's sent to the backend. Useful for verifying what the
-// coach actually "sees" each turn. Regenerated on appear and via Refresh, since
-// it depends on live state (memory, stored activities, time of day).
+// A prompt exactly as its backend receives it. Rebuilt on appear and via Refresh,
+// since it depends on live state (memory, stored activities, time of day).
 
-struct SystemPromptDebugView: View {
-    let brain: CoachBrain
+struct PromptDebugView: View {
+    let title: String
+    let explanation: String
+    let build: () -> String
 
     @State private var prompt: String = ""
     @State private var didCopy = false
@@ -64,7 +63,7 @@ struct SystemPromptDebugView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("The fully rendered system prompt for the current state, exactly as sent to the backend. Regenerated each time you open or refresh.")
+                Text(explanation)
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
@@ -77,7 +76,7 @@ struct SystemPromptDebugView: View {
             }
             .padding()
         }
-        .navigationTitle("System Prompt")
+        .navigationTitle(title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -89,7 +88,7 @@ struct SystemPromptDebugView: View {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
                 Button {
-                    copyToClipboard(prompt)
+                    Clipboard.copy(prompt)
                     didCopy = true
                 } label: {
                     Label(didCopy ? "Copied" : "Copy",
@@ -102,84 +101,7 @@ struct SystemPromptDebugView: View {
 
     private func refresh() {
         didCopy = false
-        prompt = brain.debugSystemPrompt
-    }
-
-    private func copyToClipboard(_ text: String) {
-        #if os(iOS)
-        UIPasteboard.general.string = text
-        #elseif os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        #endif
-    }
-}
-
-// MARK: - Dashboard Insight Prompt Viewer (Debug Mode)
-//
-// Shows the full prompt used to generate the one-liner insight under the weekly
-// rings on the Dashboard — the static system prompt plus the live, pre-classified
-// data summary that goes out as the user message — exactly as the model would
-// receive it. Rebuilt from the current local store + plan on appear and via
-// Refresh, with no side effects (no backend call, no caching).
-
-struct DashboardInsightPromptDebugView: View {
-    let context: DashboardContext
-
-    @State private var prompt: String = ""
-    @State private var didCopy = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("The full prompt that generates the one-line insight under the weekly rings on the Dashboard — system prompt plus the live training-state summary sent as the user message. Rebuilt each time you open or refresh.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                Text(prompt)
-                    .font(.system(.caption2, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
-                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-            }
-            .padding()
-        }
-        .navigationTitle("Dashboard Insight")
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    refresh()
-                } label: {
-                    Label("Refresh", systemImage: "arrow.clockwise")
-                }
-                Button {
-                    copyToClipboard(prompt)
-                    didCopy = true
-                } label: {
-                    Label(didCopy ? "Copied" : "Copy",
-                          systemImage: didCopy ? "checkmark" : "doc.on.doc")
-                }
-            }
-        }
-        .onAppear(perform: refresh)
-    }
-
-    private func refresh() {
-        didCopy = false
-        prompt = DashboardViewModel.debugInsightPrompt(context: context)
-    }
-
-    private func copyToClipboard(_ text: String) {
-        #if os(iOS)
-        UIPasteboard.general.string = text
-        #elseif os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        #endif
+        prompt = build()
     }
 }
 
@@ -263,7 +185,7 @@ struct ToolRunnerView: View {
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button {
-                                copyToClipboard(result)
+                                Clipboard.copy(result)
                                 didCopy = true
                             } label: {
                                 Label(didCopy ? "Copied" : "Copy",
@@ -319,15 +241,6 @@ struct ToolRunnerView: View {
 
     private func prettyJSON(_ object: [String: Any]) -> String {
         String(prettyJSON: object)
-    }
-
-    private func copyToClipboard(_ text: String) {
-        #if os(iOS)
-        UIPasteboard.general.string = text
-        #elseif os(macOS)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        #endif
     }
 
     /// Build an editable JSON skeleton from a tool's JSON-Schema parameters, with

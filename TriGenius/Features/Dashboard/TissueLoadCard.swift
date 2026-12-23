@@ -240,19 +240,8 @@ struct TissueLoadCard: View {
             Image(systemName: "flag.fill")
                 .font(.caption2)
                 .frame(height: TissueMetrics.keyRing)
-        } else if let sport = day.sport {
-            Circle()
-                .fill(Theme.Palette.sport(sport))
-                .frame(width: TissueMetrics.sportDot, height: TissueMetrics.sportDot)
-                .frame(width: TissueMetrics.keyRing, height: TissueMetrics.keyRing)
-                // A key session wears a ring, with the card showing through the gap.
-                .overlay {
-                    if day.isKey {
-                        Circle().strokeBorder(Color.primary, lineWidth: TissueMetrics.keyRingWidth)
-                    }
-                }
         } else {
-            Color.clear.frame(height: TissueMetrics.keyRing)
+            TissueDayMarker(sport: day.sport, isKey: day.isKey)
         }
     }
 

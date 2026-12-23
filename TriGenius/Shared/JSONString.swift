@@ -18,3 +18,10 @@ extension String {
         self = string
     }
 }
+
+extension String {
+    /// This string parsed as a JSON object; nil when it isn't one.
+    nonisolated var jsonObject: [String: Any]? {
+        (try? JSONSerialization.jsonObject(with: Data(utf8))) as? [String: Any]
+    }
+}

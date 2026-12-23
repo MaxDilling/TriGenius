@@ -171,7 +171,7 @@ final class ReminderToolHandler: CoachToolHandler {
             "id": rule.id,
             "kind": rule.kind.rawValue,
             "enabled": rule.enabled,
-            "time": String(format: "%02d:%02d", rule.hour, rule.minute),
+            "time": MinuteOfDay.format(rule.hour * 60 + rule.minute),
             "weekdays": rule.weekdays.isEmpty ? ["every day"] : rule.weekdays.map { weekdayNames[$0] }
         ]
         if let message = rule.message { d["message"] = message }
@@ -181,8 +181,8 @@ final class ReminderToolHandler: CoachToolHandler {
     private static func quietHoursDict(_ store: ReminderStore) -> Any {
         guard let start = store.quietStartMinute, let end = store.quietEndMinute else { return NSNull() }
         return [
-            "start": String(format: "%02d:%02d", start / 60, start % 60),
-            "end": String(format: "%02d:%02d", end / 60, end % 60)
+            "start": MinuteOfDay.format(start),
+            "end": MinuteOfDay.format(end)
         ]
     }
 }

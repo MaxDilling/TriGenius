@@ -374,7 +374,7 @@ nonisolated enum WorkoutNormalizer {
             guard center >= Band.minPlausiblePaceSeconds else { return nil }
             let low = center - Band.paceFasterSeconds   // faster bound (fewer sec/km)
             let high = center + Band.paceSlowerSeconds   // slower bound
-            return (low, high, "pace \(paceStr(center)) → \(paceStr(low))–\(paceStr(high))/km (band −\(Int(Band.paceFasterSeconds))/+\(Int(Band.paceSlowerSeconds)) s)")
+            return (low, high, "pace \(MMSS.format(center)) → \(MMSS.format(low))–\(MMSS.format(high))/km (band −\(Int(Band.paceFasterSeconds))/+\(Int(Band.paceSlowerSeconds)) s)")
         case "heart_rate":
             let low = (center - Band.heartRateBpm).rounded()
             let high = (center + Band.heartRateBpm).rounded()
@@ -405,15 +405,9 @@ nonisolated enum WorkoutNormalizer {
         return Coerce.token(s)
     }
 
-    private static func round1(_ v: Double) -> Double { (v * 10).rounded() / 10 }
 
     private static func shortNumber(_ v: Double) -> String {
         v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)
-    }
-
-    private static func paceStr(_ secPerKm: Double) -> String {
-        let total = Int(secPerKm.rounded())
-        return String(format: "%d:%02d", total / 60, total % 60)
     }
 
     /// The name an unnamed workout gets: a strength session by the muscle groups

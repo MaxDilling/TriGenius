@@ -4,8 +4,7 @@ import Foundation
 //
 // Weekly aggregation of stored activities per sport family — the data behind the
 // dashboard's "volume per discipline" section. Source-agnostic: it reads
-// `WorkoutRecord`s and classifies them via `SportFamily`, and reads TSS through
-// the `TSS` abstraction.
+// `WorkoutRecord`s and classifies them via `SportFamily`.
 //
 // Weeks run Monday→Sunday. We expose the current week plus the previous 5
 // (6 buckets total), matching the ~6-week window that meaningfully feeds CTL.

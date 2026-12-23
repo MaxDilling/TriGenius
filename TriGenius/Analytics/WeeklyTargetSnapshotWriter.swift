@@ -45,4 +45,9 @@ enum WeeklyTargetSnapshotWriter {
         snapshot.save()
         WidgetCenter.shared.reloadTimelines(ofKind: WeeklyTargetSnapshot.widgetKind)
     }
+
+    static func delete() {
+        WeeklyTargetSnapshot.delete()
+        WidgetCenter.shared.reloadTimelines(ofKind: WeeklyTargetSnapshot.widgetKind)
+    }
 }

@@ -339,7 +339,7 @@ final class ATPToolHandler: CoachToolHandler {
                                 "discipline": e.eventType.discipline.rawValue, "event_type": e.eventType.rawValue]
         if let t = e.targetCTL { d["target_ctl"] = Int(t) }
         if !e.notes.isEmpty { d["notes"] = e.notes }
-        if let m = e.startMinute { d["start_time"] = String(format: "%02d:%02d", m / 60, m % 60) }
+        if let m = e.startMinute { d["start_time"] = MinuteOfDay.format(m) }
         d["effort"] = e.effort.rawValue
         let loads = RaceLoad.legs(e.legs, effort: e.effort, thresholds: TrainingDataStore.shared.latestSnapshot())
         d["legs"] = zip(e.legs, loads).map { leg, load -> [String: Any] in
@@ -414,16 +414,9 @@ final class ATPToolHandler: CoachToolHandler {
     private static func weekEnd(_ weekStart: Date) -> Date {
         Calendar.current.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
     }
-    private static let isoDay: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        f.timeZone = .current
-        return f
-    }()
-    private static func iso(_ date: Date) -> String { isoDay.string(from: date) }
+    private static func iso(_ date: Date) -> String { DateFormatter.ymd.string(from: date) }
     private static func parseDay(_ s: String?) -> Date? {
-        guard let s, let d = isoDay.date(from: s) else { return nil }
+        guard let s, let d = DateFormatter.ymd.date(from: s) else { return nil }
         return Calendar.current.startOfDay(for: d)
     }
 }

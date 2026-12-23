@@ -231,8 +231,8 @@ final class HealthKitService {
             "time": Self.clock.string(from: scope.start),
             "end_time": Self.clock.string(from: scope.end),
             "sport": sport,
-            "duration_minutes": Self.round1(durationMin),
-            "distance_km": distanceM.map { Self.round2($0 / 1000) } ?? NSNull(),
+            "duration_minutes": round1(durationMin),
+            "distance_km": distanceM.map { round2($0 / 1000) } ?? NSNull(),
             "calories": total(.activeEnergyBurned, .kilocalorie()).map { Int($0.rounded()) } ?? NSNull(),
             "avg_hr": avg(.heartRate, bpm).map { Int($0.rounded()) } ?? NSNull(),
             "max_hr": peak(.heartRate, bpm).map { Int($0.rounded()) } ?? NSNull(),
@@ -269,7 +269,7 @@ final class HealthKitService {
             if let stream = try? await speedStream(during: scope) {
                 zoneSamples[.pace] = stream.samples
                 if let normSpeed = NormalizedStream.normalized(stream.samples), normSpeed > 0 {
-                    running["normalized_pace_s_per_km"] = Self.round1(1000.0 / normSpeed)
+                    running["normalized_pace_s_per_km"] = round1(1000.0 / normSpeed)
                 }
                 if !stream.raw.isEmpty {
                     metrics[.speed] = Self.streamSamples(
@@ -285,8 +285,8 @@ final class HealthKitService {
             if !running.isEmpty { data["running"] = running }
         case .bike:
             var cycling: [String: Any] = [:]
-            if let speed = avg(.cyclingSpeed, mps), speed > 0 { cycling["avg_speed_kmh"] = Self.round1(speed * 3.6) }
-            if let speed = peak(.cyclingSpeed, mps), speed > 0 { cycling["max_speed_kmh"] = Self.round1(speed * 3.6) }
+            if let speed = avg(.cyclingSpeed, mps), speed > 0 { cycling["avg_speed_kmh"] = round1(speed * 3.6) }
+            if let speed = peak(.cyclingSpeed, mps), speed > 0 { cycling["max_speed_kmh"] = round1(speed * 3.6) }
             if let power = avg(.cyclingPower, .watt()) { cycling["avg_power_w"] = Int(power.rounded()) }
             if let power = peak(.cyclingPower, .watt()) { cycling["max_power_w"] = Int(power.rounded()) }
             if let cadence = avg(.cyclingCadence, rpm) { cycling["avg_cadence_rpm"] = Int(cadence.rounded()) }
@@ -312,12 +312,12 @@ final class HealthKitService {
         case .swim:
             var swimming: [String: Any] = [:]
             if let lap = (workout.metadata?[HKMetadataKeyLapLength] as? HKQuantity)?.doubleValue(for: .meter()), lap > 0 {
-                swimming["pool_length_m"] = Self.round1(lap)
+                swimming["pool_length_m"] = round1(lap)
             }
             if let strokes = total(.swimmingStrokeCount, .count()) { swimming["total_strokes"] = Int(strokes.rounded()) }
             if let distanceM, distanceM > 0, durationMin > 0 {
                 let secPer100 = (durationMin * 60) / (distanceM / 100)
-                swimming["avg_pace_per_100m"] = String(format: "%d:%02d", Int(secPer100) / 60, Int(secPer100) % 60)
+                swimming["avg_pace_per_100m"] = MMSS.format(secPer100)
             }
             if !swimming.isEmpty { data["swimming"] = swimming }
         case .strength, .other:
@@ -405,8 +405,8 @@ final class HealthKitService {
         else { return nil }
         var d = NormalizedStream.diagnostics(stream.samples)
         d["source"] = stream.source
-        if let m = d["mean_value"] as? Double, m > 0 { d["mean_pace_s_per_km"] = Self.round1(1000.0 / m) }
-        if let n = d["normalized_value"] as? Double, n > 0 { d["normalized_pace_s_per_km"] = Self.round1(1000.0 / n) }
+        if let m = d["mean_value"] as? Double, m > 0 { d["mean_pace_s_per_km"] = round1(1000.0 / m) }
+        if let n = d["normalized_value"] as? Double, n > 0 { d["normalized_pace_s_per_km"] = round1(1000.0 / n) }
         return d
     }
 
@@ -739,8 +739,6 @@ final class HealthKitService {
         return f
     }()
 
-    private static func round1(_ v: Double) -> Double { (v * 10).rounded() / 10 }
-    private static func round2(_ v: Double) -> Double { (v * 100).rounded() / 100 }
 
     private static func sportName(for type: HKWorkoutActivityType) -> String {
         switch type {

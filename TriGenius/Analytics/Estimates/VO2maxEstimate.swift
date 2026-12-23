@@ -412,7 +412,7 @@ nonisolated enum VO2maxEstimate {
     /// are the ones the sources already shape for zone bucketing.
     static func profile(power: [NormalizedStream.Sample],
                         heartRate: [NormalizedStream.Sample]) -> [Int: (watts: Double, hr: Double)] {
-        let watts = expand(power), hr = expand(heartRate)
+        let watts = NormalizedStream.expanded(power), hr = NormalizedStream.expanded(heartRate)
         let usable = min(watts.count, hr.count)
         guard usable >= durations[0] else { return [:] }
 
@@ -433,18 +433,6 @@ nonisolated enum VO2maxEstimate {
             let meanHR = (hrSum[bestStart + d] - hrSum[bestStart]) / Double(d)
             guard bestTotal > 0, meanHR > 0 else { continue }
             out[d] = (bestTotal / Double(d), meanHR)
-        }
-        return out
-    }
-
-    /// Expand to 1 Hz, pairing the two streams by elapsed second — a stop has to keep
-    /// consuming time in both or they slide apart.
-    private static func expand(_ samples: [NormalizedStream.Sample]) -> [Double] {
-        var out: [Double] = []
-        out.reserveCapacity(samples.count)
-        for s in samples {
-            let seconds = min(max(Int(s.seconds.rounded()), 1), 30)
-            for _ in 0 ..< seconds { out.append(s.value) }
         }
         return out
     }

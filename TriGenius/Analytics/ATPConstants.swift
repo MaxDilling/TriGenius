@@ -4,7 +4,7 @@ import Foundation
 //
 // The SINGLE source of every ATP shape constant — no magic numbers in the engine.
 // These are *initial* values, meant to be fit against a corpus of TrainingPeaks
-// example plans in `ref/atp_lab/` and then hand-ported back here (see ATP_TODO.md).
+// example plans in `ref/atp_lab/` and then hand-ported back here.
 // Tuning the season shape = editing this file, nothing else.
 
 /// Periodization blocks, ordered base → race. `transition` is the post-event /

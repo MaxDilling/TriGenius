@@ -63,9 +63,6 @@ enum PMCEngine {
     static let ctlTimeConstant = 42.0
     static let atlTimeConstant = 7.0
 
-    /// Trailing window the main dashboard summarises (6 weeks).
-    static let displayDays = 42
-
     /// Pure computation. `dailyTSS` may have gaps; missing days count as 0 TSS.
     static func compute(dailyTSS: [DailyTSS], today: Date = Date()) -> PMCResult {
         let cal = Calendar.current

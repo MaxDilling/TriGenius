@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// The hairlines of the month grid.
+private let gridLine = Color.primary.opacity(0.12)
+
 /// Shared layout constants for the calendar (so the month grid's week-number gutter
 /// and the nav bar's weekday header line up).
 enum CalendarLayout {
@@ -196,7 +199,6 @@ private struct WeekRow: View {
     let rowHeight: CGFloat
     let onOpen: (CalendarDetailItem) -> Void
 
-    private let gridLine = Color.primary.opacity(0.12)
 
     var body: some View {
         HStack(spacing: 0) {
@@ -250,7 +252,6 @@ private struct DayCell: View {
     let onOpen: (CalendarDetailItem) -> Void
 
     private var isPast: Bool { day < Calendar.current.startOfDay(for: Date()) }
-    private let gridLine = Color.primary.opacity(0.12)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {

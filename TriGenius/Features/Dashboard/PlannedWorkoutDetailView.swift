@@ -46,8 +46,7 @@ struct PlannedWorkoutDetailView: View {
     }
     /// Planned start time as "07:00", when a time-of-day was assigned.
     private var startTimeText: String? {
-        guard let minute = workout.startMinute else { return nil }
-        return String(format: "%d:%02d", minute / 60, minute % 60)
+        workout.startMinute.map { MinuteOfDay.format($0) }
     }
 
     var body: some View {
@@ -226,13 +225,6 @@ struct PlannedWorkoutDetailView: View {
 
     // MARK: Detail rows
 
-    private struct DetailRow: Identifiable {
-        let id = UUID()
-        let label: String
-        let value: String
-        let icon: String
-    }
-
     // Sport and date are already in the title and header and aren't repeated
     // here.
     private var detailRowList: [DetailRow] {
@@ -271,21 +263,7 @@ struct PlannedWorkoutDetailView: View {
     }
 
     private var detailRows: some View {
-        VStack(spacing: 0) {
-            let rows = detailRowList
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                if index > 0 { Divider() }
-                HStack {
-                    Label(row.label, systemImage: row.icon).font(.subheadline)
-                    Spacer()
-                    Text(row.value)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, Theme.Spacing.s)
-            }
-        }
-        .cardSurface()
+        DetailRows(rows: detailRowList).cardSurface()
     }
 
     // MARK: Apple Watch (strength)

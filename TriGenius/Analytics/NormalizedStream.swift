@@ -72,6 +72,20 @@ nonisolated enum NormalizedStream {
         return pow(fourthAccum / weightAccum, 0.25)
     }
 
+    /// Expand to 1 Hz. A single reading standing for an implausible span is a
+    /// recording gap, not a held value; it is clamped so it cannot dominate a window.
+    /// Zero samples stay: two streams of one activity are paired by elapsed second,
+    /// so a stop has to consume time in both.
+    static func expanded(_ samples: [Sample]) -> [Double] {
+        var out: [Double] = []
+        out.reserveCapacity(samples.count)
+        for s in samples {
+            let seconds = min(max(Int(s.seconds.rounded()), 1), 30)
+            for _ in 0 ..< seconds { out.append(s.value) }
+        }
+        return out
+    }
+
     /// Debug provenance for a stream: the raw `(value, seconds)` samples plus the
     /// staged computation (moving time, time-weighted mean, normalized result).
     /// Source-neutral, so Garmin and HealthKit dump the identical shape into the
@@ -91,6 +105,4 @@ nonisolated enum NormalizedStream {
         return d
     }
 
-    private static func round2(_ v: Double) -> Double { (v * 100).rounded() / 100 }
-    private static func round3(_ v: Double) -> Double { (v * 1000).rounded() / 1000 }
 }

@@ -43,8 +43,8 @@ nonisolated enum ATPEventDiscipline: String, Codable, Sendable, CaseIterable {
     }
 }
 
-/// Specific event type within a discipline — TrainingPeaks' per-discipline lists
-/// (ATP_TODO Appendix B). The duration bucket the suggested-volume helper keys on.
+/// Specific event type within a discipline — TrainingPeaks' per-discipline lists.
+/// The duration bucket the suggested-volume helper keys on.
 nonisolated enum ATPEventType: String, Codable, Sendable, CaseIterable {
     // Triathlon
     case triSprint = "tri_sprint"
@@ -164,8 +164,7 @@ nonisolated struct RaceLeg: Codable, Sendable, Hashable {
 
     /// Minutes → "H:MM:SS".
     static func clock(minutes: Double) -> String {
-        let s = Int((minutes * 60).rounded())
-        return String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
+        HMMSS.format(Int((minutes * 60).rounded()))
     }
 }
 
