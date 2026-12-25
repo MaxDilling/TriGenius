@@ -66,18 +66,13 @@ nonisolated struct TissueSession: Sendable {
     /// How a strength session works a group — the muscle map's two colours.
     nonisolated enum Target: Sendable { case primary, secondary }
 
-    /// A set's exercise and the groups it works — through the library (which carries
-    /// the tendon flag) or, for an exercise outside it, Garmin's catalog. Nil for a set
-    /// naming neither: it loads nothing.
+    /// A set's exercise and the groups its muscles fold onto. Nil for a set of no known
+    /// exercise: it loads nothing.
     static func groups(_ set: StrengthSets.SetRow)
         -> (exercise: Exercise?, primary: [TissueGroup], secondary: [TissueGroup])? {
-        let exercise = set.exerciseId.flatMap(ExerciseLibrary.find(id:))
-            ?? set.exerciseName.flatMap(ExerciseLibrary.find(garminName:))
-        let groups = exercise.map { (primary: $0.primaryGroups, secondary: $0.secondaryGroups) }
-            ?? set.exerciseCategory.flatMap { category in
-                set.exerciseName.flatMap { GarminMuscles.groups(category: category, name: $0) }
-            }
-        return groups.map { (exercise, $0.primary, $0.secondary) }
+        guard let worked = set.workedMuscles else { return nil }
+        let groups = GarminMuscles.groups(primary: worked.primary, secondary: worked.secondary)
+        return (worked.exercise, groups.primary, groups.secondary)
     }
 
     /// Every group the sets work, primary wherever any set works it as a primary mover.

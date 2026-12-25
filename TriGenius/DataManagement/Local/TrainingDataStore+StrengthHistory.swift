@@ -60,16 +60,20 @@ extension TrainingDataStore {
         return (records ?? []).filter { $0.family == .strength }
     }
 
-    /// The sets of every completed strength session, of all time or in `[from, to]`. Fetches only the
+    /// The day and sets of every completed strength session, of all time or in `[from, to]`. Fetches only the
     /// details of strength rows, never the streams.
-    func performedStrength(from: Date = .distantPast, to: Date = .distantFuture) -> [PersistentIdentifier: [StrengthSets.SetRow]] {
+    func performedStrength(from: Date = .distantPast, to: Date = .distantFuture) -> [PersistentIdentifier: (date: Date, sets: [StrengthSets.SetRow])] {
         var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate {
             $0.isCompleted && $0.date >= from && $0.date <= to
                 && ($0.sport.localizedStandardContains("strength") || $0.sport.localizedStandardContains("gym"))
         })
-        descriptor.propertiesToFetch = [\.sport, \.detailsJSON]
+        descriptor.propertiesToFetch = [\.date, \.sport, \.detailsJSON]
         let records = (try? container.mainContext.fetch(descriptor)) ?? []
-        return Dictionary(uniqueKeysWithValues: records.map { ($0.persistentModelID, $0.recordedSets) })
+        return Dictionary(uniqueKeysWithValues: records.map { ($0.persistentModelID, ($0.date, $0.recordedSets)) })
+    }
+
+    func muscleVolume(today: Date = .now) -> MuscleVolume? {
+        MuscleVolume(sessions: Array(performedStrength(from: MuscleVolume.start(today: today), to: today).values), today: today)
     }
 
     func strengthHistory(now: Date = .now) -> StrengthHistory {

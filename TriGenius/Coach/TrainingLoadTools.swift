@@ -16,7 +16,7 @@ final class TrainingLoadToolHandler: CoachToolHandler {
         [
             ToolDefinition(
                 name: "get_training_load",
-                description: "Source-agnostic training-load & injury-risk summary derived from stored activities (works for both Garmin and Apple Health). Per sport: weekly volume and week-over-week ramp rate, longest session in the last 7 days vs the prior 30-day longest (the long-session progression check), long-session share of weekly volume, and average sessions/week. Plus acute (ATL, 7d) and chronic (CTL, 42d) load reported SEPARATELY with a week-over-week TSS step change — deliberately not a single ACWR ratio. For an athlete who trains strength, CTL, ATL and TSB are the sum of `endurance_part` (from TSS) and `strength_part` (from strength points: 3 per hard set). Strength points are not TSS: never add them to a TSS number. Compare the season plan, a race's target CTL and the ramp rate with `endurance_part` only. Use it to judge ramp/overload and long-session spikes before adjusting the plan.",
+                description: "Source-agnostic training-load & injury-risk summary derived from stored activities (works for both Garmin and Apple Health). Per sport: weekly volume and week-over-week ramp rate, longest session in the last 7 days vs the prior 30-day longest (the long-session progression check), long-session share of weekly volume, and average sessions/week. Plus acute (ATL, 7d) and chronic (CTL, 42d) load reported SEPARATELY with a week-over-week TSS step change — deliberately not a single ACWR ratio. For an athlete who trains strength, CTL, ATL and TSB are the sum of `endurance_part` (from TSS) and `strength_part` (from strength points: 3 per hard set). Strength points are not TSS: never add them to a TSS number. Compare the season plan, a race's target CTL and the ramp rate with `endurance_part` only. `strength_volume` (only with recorded strength sets) counts this week's hard sets per muscle so far against the athlete's own average of the last 4 full weeks (a primary muscle counts 1, a secondary one 0.5), and pushing against pulling sets. It is training volume; whether a muscle is recovered is `get_tissue_load`. Use it to judge ramp/overload and long-session spikes before adjusting the plan.",
                 parameters: [
                     "type": "object",
                     "properties": [
@@ -85,7 +85,24 @@ final class TrainingLoadToolHandler: CoachToolHandler {
         guard summary.hasData else {
             return "No training-load data yet — the local activity history is empty. Sync activities first."
         }
-        return String(compactJSON: Self.dict(from: summary))
+        var out = Self.dict(from: summary)
+        out["strength_volume"] = TrainingDataStore.shared.muscleVolume().map(Self.dict)
+        return String(compactJSON: out)
+    }
+
+    private static func dict(from volume: MuscleVolume) -> [String: Any] {
+        var muscles: [String: Any] = [:]
+        for row in volume.rows where row.sets > 0 || row.average > 0 {
+            muscles[row.muscle.rawValue.lowercased()] = ["this_week": round1(row.sets), "weekly_avg_4wk": round1(row.average)]
+        }
+        return [
+            "hard_sets_per_muscle": muscles,
+            "push_pull_sets": [
+                "push_this_week": round1(volume.balance.push), "pull_this_week": round1(volume.balance.pull),
+                "push_weekly_avg_4wk": round1(volume.averageBalance.push), "pull_weekly_avg_4wk": round1(volume.averageBalance.pull)
+            ],
+            "sets_of_unknown_muscle_this_week": volume.unassignedSets
+        ]
     }
 
     private static func dict(from s: TrainingLoadSummary) -> [String: Any] {

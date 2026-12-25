@@ -47,6 +47,7 @@ struct StatisticsView: View {
                 section("Training Mix") {
                     card(.sportShare)
                     card(.timeInZone)
+                    card(.muscleVolume)
                 }
 
                 card(.powerCurve)

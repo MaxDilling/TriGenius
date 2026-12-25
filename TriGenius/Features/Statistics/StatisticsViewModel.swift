@@ -31,6 +31,8 @@ final class StatisticsViewModel {
     private(set) var powerCurve: [PowerCurve.Point] = []
     /// Today's CP/W′ model, whatever the range.
     private(set) var cpModel: PowerCurve.Model?
+    /// This week's, whatever the range; nil without strength sets.
+    private(set) var muscleVolume: MuscleVolume?
     /// The range's GPS tracks; nil until `RouteCache` has delivered them.
     private(set) var routes: [RouteLine]?
     /// Each marker's whole history by key; a marker without data has no entry.
@@ -56,6 +58,7 @@ final class StatisticsViewModel {
         week = WeeklyTargets.thisWeek(weeklyStructure: weeklyStructure, atpPlan: plan,
                                       creditFactor: AppSettings.storedCreditFactor(), today: now)
         weeks = range.weeks(first: result.points.first?.date)
+        if cards?.contains(.muscleVolume) ?? true { muscleVolume = TrainingDataStore.shared.muscleVolume(today: now) }
         if cards?.contains(.routes) ?? true {
             routeLoad?.cancel()
             routeLoad = Task {

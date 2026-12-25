@@ -19,6 +19,14 @@ nonisolated enum GarminMuscle: String, CaseIterable, Codable, Sendable {
          abs = "ABS", obliques = "OBLIQUES", lats = "LATS", traps = "TRAPS", shoulders = "SHOULDERS",
          chest = "CHEST", biceps = "BICEPS", triceps = "TRICEPS", forearm = "FOREARM"
 
+    var label: String {
+        switch self {
+        case .lowerBack: "Lower back"
+        case .forearm: "Forearms"
+        default: rawValue.capitalized
+        }
+    }
+
     var group: TissueGroup {
         switch self {
         case .calves: return .calves
@@ -44,10 +52,6 @@ nonisolated enum GarminMuscles {
         return (muscles[0].compactMap(GarminMuscle.init), muscles[1].compactMap(GarminMuscle.init))
     }
 
-    static func groups(category: String, name: String) -> (primary: [TissueGroup], secondary: [TissueGroup])? {
-        muscles(category: category, name: name).map { groups(primary: $0.primary, secondary: $0.secondary) }
-    }
-
     /// The groups `primary` and `secondary` fold onto; a group already primary is not secondary too.
     static func groups(primary: [GarminMuscle], secondary: [GarminMuscle]) -> (primary: [TissueGroup], secondary: [TissueGroup]) {
         let primaryGroups = unique(primary.map(\.group))
@@ -65,6 +69,20 @@ nonisolated enum GarminMuscles {
         else { return [:] }
         return decoded
     }()
+}
+
+extension StrengthSets.SetRow {
+    /// The set's exercise and the muscles it works — through the library (which carries
+    /// the tendon flag) or, for an exercise outside it, Garmin's catalog. Nil for a set
+    /// naming neither.
+    nonisolated var workedMuscles: (exercise: Exercise?, primary: [GarminMuscle], secondary: [GarminMuscle])? {
+        if let exercise = exerciseId.flatMap(ExerciseLibrary.find(id:)) ?? exerciseName.flatMap(ExerciseLibrary.find(garminName:)) {
+            return (exercise, exercise.primaryMuscles, exercise.secondaryMuscles)
+        }
+        guard let exerciseCategory, let exerciseName,
+              let muscles = GarminMuscles.muscles(category: exerciseCategory, name: exerciseName) else { return nil }
+        return (nil, muscles.primary, muscles.secondary)
+    }
 }
 
 /// The muscles an exercise's animation colours, by Garmin's names — finer than the

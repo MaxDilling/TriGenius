@@ -526,7 +526,7 @@ extension TrainingDataStore {
                                         \.durationMinutes, \.distanceKm, \.tss, \.segmentsJSON]
         let strength = performedStrength()
         return ((try? context.fetch(descriptor)) ?? [])
-            .map { ActivityListItem($0, sets: strength[$0.persistentModelID] ?? []) }
+            .map { ActivityListItem($0, sets: strength[$0.persistentModelID]?.sets ?? []) }
             .sorted { $0.start > $1.start }
     }
 
@@ -569,7 +569,7 @@ extension TrainingDataStore {
         var totals: [Date: TrainingLoad] = [:]
         for r in records {
             totals[cal.startOfDay(for: r.date), default: .init()] +=
-                StrengthPoints.load(tss: r.tss ?? 0, sets: strength[r.persistentModelID] ?? [])
+                StrengthPoints.load(tss: r.tss ?? 0, sets: strength[r.persistentModelID]?.sets ?? [])
         }
         return totals
             .map { DailyLoad(date: $0.key, load: $0.value) }
