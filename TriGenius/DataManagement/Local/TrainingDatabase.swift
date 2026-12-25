@@ -190,6 +190,7 @@ final class TrainingDataStore {
     /// happened since it was built.
     var resolved: Resolved?
     var inputsStale = true
+    var builtCoachDatabase: (state: CoachDatabaseState, task: Task<CoachDatabase?, Never>)?
     /// `thresholdInputs: false` is for a write that touches neither a metric nor a
     /// completed workout, so nothing `performanceHistory()` reads.
     func markChanged(thresholdInputs: Bool = true) {

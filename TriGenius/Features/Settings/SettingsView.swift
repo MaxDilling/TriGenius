@@ -320,6 +320,7 @@ struct SettingsView: View {
         ReminderStore.shared.deleteAll()
         await ReminderScheduler.shared.reconcile()
         RouteCache.clear()
+        TrainingDataStore.shared.builtCoachDatabase = nil
         DashboardInsight.clearCache()
         WeeklyTargetSnapshotWriter.delete()
         MarkerMilestoneStore.shared.deleteAll()

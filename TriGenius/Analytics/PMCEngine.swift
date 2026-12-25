@@ -18,7 +18,7 @@ import Foundation
 // will improve early-history accuracy.
 
 /// CTL, ATL and TSB of one kind of load on one day.
-struct PMCValues: Sendable {
+nonisolated struct PMCValues: Sendable {
     var ctl = 0.0   // Fitness
     var atl = 0.0   // Fatigue
     var tsb = 0.0   // Form
@@ -32,7 +32,7 @@ struct PMCValues: Sendable {
 }
 
 /// One day of the PMC: the total, and the two parts it is the sum of.
-struct PMCPoint: Identifiable, Sendable {
+nonisolated struct PMCPoint: Identifiable, Sendable {
     let date: Date
     /// From TSS.
     let endurance: PMCValues
@@ -112,8 +112,8 @@ struct PMCResult: Sendable {
 
 enum PMCEngine {
 
-    static let ctlTimeConstant = 42.0
-    static let atlTimeConstant = 7.0
+    nonisolated static let ctlTimeConstant = 42.0
+    nonisolated static let atlTimeConstant = 7.0
 
     /// Pure computation. `dailyLoad` may have gaps; missing days count as no load.
     static func compute(dailyLoad: [DailyLoad], today: Date = Date()) -> PMCResult {
