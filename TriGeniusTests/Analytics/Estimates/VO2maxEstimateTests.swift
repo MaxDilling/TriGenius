@@ -115,6 +115,25 @@ struct VO2maxEstimateTests {
         }
     }
 
+    /// Two sessions on the day a 14-day break ends; dates carry no time, so they tie.
+    @Test func onlyTheFirstSessionOfADayEndsTheBreak() throws {
+        let sessions = zip([0.0, 3, 6, 9, 12, 26, 26, 29], [50.0, 52, 51, 53, 52, 51, 50, 52])
+        let track = try #require(VO2maxEstimate.track(
+            observations: sessions.enumerated().map { ("\($0)", day($1.0), log($1.1)) },
+            sessions: sessions.map { day($0.0) }, offset: VO2maxEstimate.level))
+        let beforeBreak = try #require(track.update(4).after), first = track.update(5), second = track.update(6)
+        // The first is charged 0.064 * (exp(-7/13.2) - exp(-14/13.2)), the second nothing.
+        #expect(abs(try #require(first.before).log - (beforeBreak.log - 0.015499566773199941)) < 1e-12)
+        #expect(second.before?.log == first.after?.log)
+        #expect(second.before?.sd == first.after?.sd)
+        // The filter itself, from the lab reference.
+        #expect(abs(track.rideNoise - 0.000219273837399225) < 1e-12)
+        for (i, level) in [(4, 3.970822923663713), (5, 3.9590649161079305),
+                           (6, 3.9585774589050673), (7, 3.9629684789740898)] {
+            #expect(abs(try #require(track.update(i).after).log - level) < 1e-10)
+        }
+    }
+
     @Test func belowFiveRidesThereIsNoLevel() throws {
         #expect(track(Array(rides.prefix(4))) == nil)
         // Five rides: the level exists from the fifth ride's day, not before.

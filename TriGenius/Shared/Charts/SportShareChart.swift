@@ -122,15 +122,26 @@ struct SportShareChart: View {
     private var legend: some View {
         let totals = model.totals
         let total = max(1, totals.reduce(0) { $0 + $1.value })
-        return HStack(spacing: Theme.Spacing.m) {
-            ForEach(totals, id: \.sport) { entry in
-                HStack(spacing: 3) {
-                    Circle().fill(Theme.Palette.sport(entry.sport)).frame(width: 7, height: 7)
-                    Text(entry.sport.displayName).font(.caption2).foregroundStyle(.secondary)
-                    Text("\(Int((entry.value / total * 100).rounded()))%")
-                        .font(.caption2).monospacedDigit()
-                }
+        let firstRow = (totals.count + 1) / 2
+        // Two aligned rows once the sports no longer fit one.
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: Theme.Spacing.m) { entries(totals[...], of: total) }
+            Grid(alignment: .leading, horizontalSpacing: Theme.Spacing.m, verticalSpacing: Theme.Spacing.xs) {
+                GridRow { entries(totals.prefix(firstRow), of: total) }
+                GridRow { entries(totals.dropFirst(firstRow), of: total) }
             }
+        }
+    }
+
+    private func entries(_ totals: ArraySlice<(sport: SportFamily, value: Double)>, of total: Double) -> some View {
+        ForEach(totals, id: \.sport) { entry in
+            HStack(spacing: 3) {
+                Circle().fill(Theme.Palette.sport(entry.sport)).frame(width: 7, height: 7)
+                Text(entry.sport.displayName).font(.caption2).foregroundStyle(.secondary)
+                Text("\(Int((entry.value / total * 100).rounded()))%")
+                    .font(.caption2).monospacedDigit()
+            }
+            .fixedSize()
         }
     }
 }

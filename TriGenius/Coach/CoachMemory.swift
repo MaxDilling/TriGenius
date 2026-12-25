@@ -408,7 +408,7 @@ struct WeeklyStructure {
     /// endurance sport.
     var effectiveRatio: [SportFamily: Double] {
         let shares = sportRatio.filter { SportFamily.triathlon.contains($0.key) && $0.value > 0 && trains($0.key) }
-        let total = shares.values.reduce(0, +)
+        let total = shares.total
         return shares.mapValues { $0 / total }
     }
 

@@ -69,3 +69,9 @@ nonisolated enum SportFamily: String, CaseIterable, Identifiable, Sendable, Coda
         }
     }
 }
+
+nonisolated extension [SportFamily: Double] {
+    /// The sum, always added in the same order: a dictionary's own order changes with every
+    /// launch, and with it the last digit — enough to flip a rounded target.
+    var total: Double { SportFamily.allCases.reduce(0) { $0 + (self[$1] ?? 0) } }
+}

@@ -146,12 +146,22 @@ struct PerformanceMetric: Identifiable {
         return d / (pace - minSpan / 2) - d / (pace + minSpan / 2)
     }
 
+    /// The change between two stored values in the unit `format` shows: seconds for a pace,
+    /// which fall as it gets faster.
+    func shownDelta(from before: Double, to after: Double) -> Double {
+        paceDistanceM.map { $0 / after - $0 / before } ?? after - before
+    }
+
+    /// The smallest trend change worth stating, in the unit `format` shows: a tenth of the
+    /// span its chart always covers, and never less than half a unit.
+    var minDelta: Double { max(minSpan / 10, 0.5) }
+
     /// How far a workout moved the marker, as the athlete reads it: signed, with its unit,
     /// finer than the value itself because single workouts move it by less than one. Nil
     /// where it reads as no change. A pace falls as it gets faster.
     func change(_ move: MarkerMove) -> (text: String, isImproved: Bool)? {
         guard let before = move.before, before > 0, move.after > 0 else { return nil }
-        let delta = paceDistanceM.map { $0 / move.after - $0 / before } ?? move.after - before
+        let delta = shownDelta(from: before, to: move.after)
         let coarse = paceDistanceM != nil || unit == "W"
         let text = String(format: coarse ? "%.0f" : "%.1f", abs(delta))
         guard Double(text) != 0 else { return nil }
@@ -251,22 +261,25 @@ struct PerformanceMetricsSection: View {
 // MARK: - Trend math
 
 /// First-to-last change of a metric's trend within a range, plus whether that
-/// change is an improvement. Shared by the card and the detail view so the
+/// change is an improvement, in the unit the marker shows. Shared by the card and the detail view so the
 /// delta is computed identically everywhere.
 private struct MetricTrend {
-    let rawDelta: Double
+    let delta: Double
     let isImproved: Bool
 
     init(metric: PerformanceMetric, points: [MetricPoint], range: TimeRange) {
         let points = metric.trendLine(points, in: range) ?? points.filter { range.contains($0.date) }
-        let delta = (points.last?.value ?? 0) - (points.first?.value ?? 0)
-        rawDelta = points.count >= 2 ? delta : 0
-        isImproved = metric.higherIsBetter ? rawDelta > 0 : rawDelta < 0
+        guard let first = points.first?.value, let last = points.last?.value, first > 0, last > 0 else {
+            (delta, isImproved) = (0, false)
+            return
+        }
+        delta = metric.shownDelta(from: first, to: last)
+        isImproved = metric.higherIsBetter ? last > first : last < first
     }
 
     func deltaText(_ metric: PerformanceMetric) -> String? {
-        guard abs(rawDelta) >= 0.5 else { return nil }
-        return metric.format(abs(rawDelta))
+        guard abs(delta) >= metric.minDelta else { return nil }
+        return metric.paceDistanceM == nil ? metric.format(abs(delta)) : String(format: "%.0f s", abs(delta))
     }
 }
 
@@ -289,7 +302,7 @@ struct MetricCard: View {
                         date: metric.group == .recovery ? nil : points.last?.date,
                         value: points.last.map(metric.display) ?? "—", unit: metric.unit,
                         delta: trend.deltaText(metric).map {
-                            .init(value: $0, isRise: trend.rawDelta > 0,
+                            .init(value: $0, isRise: trend.delta > 0,
                                   color: trend.isImproved ? Theme.Palette.success : Theme.Palette.warning)
                         },
                         series: recent, trendLine: metric.trendLine(points, in: range),
@@ -433,7 +446,7 @@ struct MetricDetailView: View {
                 Spacer()
                 if let deltaText = trend.deltaText(metric) {
                     HStack(spacing: 2) {
-                        Image(systemName: trend.rawDelta > 0 ? "arrow.up" : "arrow.down")
+                        Image(systemName: trend.delta > 0 ? "arrow.up" : "arrow.down")
                         Text(deltaText)
                     }
                     .font(.subheadline.weight(.semibold))

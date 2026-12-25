@@ -19,7 +19,7 @@ enum ATPSportSplit {
         ratio: [SportFamily: Double],
         floors: [SportFamily: Double] = [:]
     ) -> [SportFamily: Double] {
-        let weightTotal = ratio.values.reduce(0, +)
+        let weightTotal = ratio.total
         guard total > 0, weightTotal > 0 else { return [:] }
 
         var alloc: [SportFamily: Double] = [:]
@@ -33,8 +33,8 @@ enum ATPSportSplit {
         }
 
         // Rescale the non-fixed sports so the disciplines still sum to `total`.
-        let fixedSum = fixed.reduce(0.0) { $0 + (alloc[$1] ?? 0) }
-        let freeSum = alloc.filter { !fixed.contains($0.key) }.values.reduce(0, +)
+        let fixedSum = alloc.filter { fixed.contains($0.key) }.total
+        let freeSum = alloc.filter { !fixed.contains($0.key) }.total
         let freeBudget = max(0, total - fixedSum)
         if freeSum > 0 {
             for (sport, v) in alloc where !fixed.contains(sport) {

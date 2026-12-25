@@ -171,9 +171,8 @@ nonisolated enum VO2maxEstimate {
         /// session before is already in `before`. `before` is nil when `i` completes the
         /// first `minimumRides`.
         func update(_ i: Int) -> (before: (log: Double, sd: Double)?, after: (log: Double, sd: Double)?) {
-            let previous = sessions[max(VO2maxEstimate.count(sessions, below: days[i]) - 1, 0)]
-            return (state(after: i - 1, at: days[i], idleSince: previous),
-                    state(after: i, at: days[i], idleSince: days[i]))
+            (state(after: i - 1, at: days[i], idleSince: i == 0 ? days[0] : idleStart(before: i, days, sessions)),
+             state(after: i, at: days[i], idleSince: days[i]))
         }
 
         /// The newest observation the level at `date` rests on — what a hand-entered value
@@ -270,17 +269,23 @@ nonisolated enum VO2maxEstimate {
     /// them. The source supplies only the observations — a ride's mean effort reading, a
     /// run's best MAS — and `offset`; the filter is the same for both.
     static func track(observations: [Observation], sessions: [Date], offset: Double) -> Track? {
-        let sorted = observations.sorted { $0.date < $1.date }
+        let sorted = observations.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
         let t = sorted.map { day($0.date) }, z = sorted.map(\.log)
         guard z.count >= minimumRides else { return nil }
         let train = Array(Set(t + sessions.map(day))).sorted()
         let drift = t.indices.map { i -> Double in
-            guard i > 0 else { return 0 }
-            return detraining(idleDays: t[i] - train[max(count(train, below: t[i]) - 1, 0)])
+            i == 0 ? 0 : detraining(idleDays: t[i] - idleStart(before: i, t, train))
         }
         let noise = exp(minimizeBounded(rideNoiseBounds) { run(t, z, drift, rideNoise: exp($0)).loss })
         let (x, p, _) = run(t, z, drift, rideNoise: noise)
         return Track(ids: sorted.map(\.id), days: t, level: x, variance: p, sessions: train, rideNoise: noise, offset: offset)
+    }
+
+    /// When the idle time before observation `i` (> 0) began: the last session on an earlier
+    /// day, or observation `i - 1` itself — dates carry no time, so two sessions of one day
+    /// tie, and only the first of them ends the break.
+    private static func idleStart(before i: Int, _ days: [Double], _ sessions: [Double]) -> Double {
+        max(days[i - 1], sessions[max(count(sessions, below: days[i]) - 1, 0)])
     }
 
     /// The Kalman pass: level + offset as a 2×2 covariance `[[a, b], [b, c]]`, an
