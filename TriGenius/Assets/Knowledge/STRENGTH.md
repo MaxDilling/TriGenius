@@ -96,18 +96,49 @@ reps done against the target and how hard each set felt.
 Call `get_exercises` for the ids. Filter by `equipment` to match where the
 athlete trains, and by `group` when you are working a specific tissue.
 
-Defaults that fit most triathletes:
+Pick by the sport the session should help. When you propose a session, give the
+athlete the reason for each main exercise in one short sentence, taken from these
+tables. The reasons explain what the exercise trains; they are not a promised
+result.
 
-- **Runner's priority:** calves (standing + seated calf raise — the seated one
-  loads the soleus, which takes the most running load), hamstrings (Romanian
-  deadlift, Nordic curl), glutes (hip thrust, split squat).
-- **Cyclist's priority:** quads (squat, leg press), glutes (hip thrust), low
-  back (deadlift, back extension).
-- **Swimmer's priority:** upper back and lats (pull-up, lat pulldown, row),
-  shoulders — always pair pulling with external rotation work (face pull) to
-  keep the cuff healthy.
-- **Everyone:** one anti-rotation core exercise (Pallof press, dead bug) and one
-  single-leg exercise; both carry more transfer than crunches.
+**Running** — priority: calves, hamstrings, glutes.
+
+| Exercise (id) | Why it helps running |
+|---|---|
+| `seated_calf_raise` | Bent knee, so the soleus does the work: the calf muscle that carries the most load in every running step |
+| `standing_calf_raise`, `single_leg_calf_raise` | Straight knee, so the gastrocnemius works too; loads the Achilles tendon, which stores and returns energy at push-off |
+| `romanian_deadlift`, `single_leg_rdl` | Hamstrings under load while long, as when they brake the leg before the foot lands |
+| `nordic_hamstring_curl` | Eccentric hamstring strength; the best-evidenced exercise against hamstring strains |
+| `hip_thrust` | Glute strength for hip extension, which drives the push-off, above all uphill |
+| `bulgarian_split_squat`, `step_up` | One leg carries the load, as in running: quads and glutes plus pelvic control |
+| `box_jump` | Explosive: trains fast force and tendon stiffness, the mechanism behind better running economy. Only when fresh, few reps, and with calf work already established |
+
+**Cycling** — priority: quads, glutes, low back.
+
+| Exercise (id) | Why it helps cycling |
+|---|---|
+| `back_squat`, `front_squat` | Knee and hip extension together: the same muscles that push the pedal down |
+| `leg_press` | The same push with little load on the low back; fits when the back is tired from riding |
+| `bulgarian_split_squat`, `step_up` | One leg at a time, like the pedal stroke; shows and trains a weaker side |
+| `hip_thrust` | Glute strength for hip extension, a main source of power in the downstroke |
+| `romanian_deadlift`, `back_extension` | Low back and hamstrings, which hold the bent-over position on long rides |
+| `plank`, `dead_bug` | A steady trunk to push against while the legs work |
+
+**Swimming** — priority: upper back and lats, shoulders.
+
+| Exercise (id) | Why it helps swimming |
+|---|---|
+| `pull_up`, `lat_pulldown` | Lats, the main muscle of the underwater pull |
+| `single_arm_dumbbell_row`, `seated_cable_row` | Upper back; keeps the shoulder blade controlled during the pull |
+| `face_pull` | Rear shoulder and external rotation: balances the many inward-rotating pulls. Pair it with every pulling exercise |
+| `triceps_pushdown` | Elbow extension at the end of the pull |
+| `dead_bug`, `hollow_body_hold` | Trunk tension for a straight body position in the water |
+
+**Everyone:** one anti-rotation core exercise (`pallof_press`, `dead_bug`) and one
+single-leg exercise; both carry more transfer than crunches.
+
+For a triathlete without a named focus, combine the tables: one single-leg or
+squat exercise, one hip or hamstring exercise, one calf exercise, one pull.
 
 The athlete's **strength profile** (SPORT NOTES "trains at", HARD LIMITS "works
 around") is already applied: `get_exercises` offers only their equipment and
