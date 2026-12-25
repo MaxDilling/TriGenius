@@ -2,8 +2,8 @@ import Foundation
 
 // MARK: - Activity / health read handler (source-agnostic)
 //
-// Always registered. Serves `get_power_curve` and `get_metric_history` from the
-// local store, which merges every enabled read source (Apple Health + Garmin),
+// Always registered. Serves `get_power_curve`, `get_pace_curve` and `get_metric_history`
+// from the local store, which merges every enabled read source (Apple Health + Garmin),
 // so the coach sees one unified history regardless of where it came from — plus
 // `set_performance_metric`, the coach's write onto the same manual-entry path
 // the Statistics screen uses (the `PerformanceMetric` catalog supplies keys,
@@ -21,6 +21,18 @@ final class ActivityReadToolHandler: CoachToolHandler {
                     "type": "object",
                     "properties": [
                         "start_date": ["type": "string", "description": "Start date in YYYY-MM-DD format."],
+                        "end_date": ["type": "string", "description": "End date in YYYY-MM-DD format. Defaults to today."]
+                    ],
+                    "required": ["start_date"]
+                ]
+            ),
+            ToolDefinition(
+                name: "get_pace_curve",
+                description: "The athlete's best RUNNING times over a date range: for each distance (400 m, 800 m, 1 km, 1 mile, 2, 3, 5, 10, 15 km, half marathon, 30 km, marathon) the shortest time run, from any part of any run. Use it for personal bests, race predictions and progress in running speed. Every entry has `distance`, `time`, `pace_per_km`, and the run that set it: `run`, `workout_id`, `date`. Times are clock times: pauses count, hills are NOT adjusted for. Most best times come from training runs, so the athlete could be faster in a race. A distance missing from the list was not run in this range: say so, never estimate its time. If `runs_not_loaded` is present, those runs are missing from the result: tell the athlete a best time may still improve. `runs_not_counted` is the number of runs without GPS (such as on a treadmill) or with a faulty recording. Running only; for cycling use get_power_curve.",
+                parameters: [
+                    "type": "object",
+                    "properties": [
+                        "start_date": ["type": "string", "description": "Start date in YYYY-MM-DD format. For all-time bests use a date years back, e.g. \"2000-01-01\"."],
                         "end_date": ["type": "string", "description": "End date in YYYY-MM-DD format. Defaults to today."]
                     ],
                     "required": ["start_date"]
@@ -59,6 +71,8 @@ final class ActivityReadToolHandler: CoachToolHandler {
         switch name {
         case "get_power_curve":
             return powerCurve(arguments: arguments)
+        case "get_pace_curve":
+            return paceCurve(arguments: arguments)
         case "get_metric_history":
             return metricHistory(arguments: arguments)
         case "set_performance_metric":
@@ -68,21 +82,49 @@ final class ActivityReadToolHandler: CoachToolHandler {
         }
     }
 
-    private func powerCurve(arguments: [String: Any]) -> String {
+    private struct InvalidInput: Error { let message: String }
+
+    /// The curve tools' `start_date` (required) and `end_date` (today when absent).
+    private func dateRange(_ arguments: [String: Any]) throws(InvalidInput) -> (start: Date, end: Date) {
         guard let startStr = arguments["start_date"] as? String,
               let start = DateFormatter.ymd.date(from: startStr) else {
-            return "✗ Error: start_date must be a YYYY-MM-DD date."
+            throw InvalidInput(message: "✗ Error: start_date must be a YYYY-MM-DD date.")
         }
-        let end: Date
+        var end = Date()
         if let endStr = arguments["end_date"] as? String {
             guard let parsed = DateFormatter.ymd.date(from: endStr) else {
-                return "✗ Error: end_date must be a YYYY-MM-DD date."
+                throw InvalidInput(message: "✗ Error: end_date must be a YYYY-MM-DD date.")
             }
             end = parsed
-        } else {
-            end = Date()
         }
-        guard start <= end else { return "✗ Error: start_date must be on or before end_date." }
+        guard start <= end else { throw InvalidInput(message: "✗ Error: start_date must be on or before end_date.") }
+        return (start, end)
+    }
+
+    private func paceCurve(arguments: [String: Any]) -> String {
+        let start: Date, end: Date
+        do { (start, end) = try dateRange(arguments) } catch { return error.message }
+        let curve = TrainingDataStore.shared.paceCurve(from: start, to: end)
+        var out: [String: Any] = [
+            "period": ["start": DateFormatter.ymd.string(from: start), "end": DateFormatter.ymd.string(from: end)],
+            "best_times": curve.points.map { p in
+                ["distance": PaceCurve.distanceLabel(p.meters),
+                 "time": MMSS.elapsed(p.seconds),
+                 "pace_per_km": MMSS.format(p.secondsPerKm),
+                 "run": p.activityName,
+                 "workout_id": p.activityId,
+                 "date": DateFormatter.ymd.string(from: p.date)]
+            },
+        ]
+        let notLoaded = curve.notLoaded.values.reduce(0, +), leftOut = curve.leftOut.values.reduce(0, +)
+        if notLoaded > 0 { out["runs_not_loaded"] = notLoaded }
+        if leftOut > 0 { out["runs_not_counted"] = leftOut }
+        return String(compactJSON: out)
+    }
+
+    private func powerCurve(arguments: [String: Any]) -> String {
+        let start: Date, end: Date
+        do { (start, end) = try dateRange(arguments) } catch { return error.message }
         let period = ["start": DateFormatter.ymd.string(from: start), "end": DateFormatter.ymd.string(from: end)]
         let records = TrainingDataStore.shared.activities(from: start, to: end)
         let points = PowerCurve.aggregate(records: records)

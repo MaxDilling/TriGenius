@@ -240,7 +240,7 @@ final class CoachBrain {
     }
 
     /// (Re)build the tool registry for the active read sources + write target. The
-    /// reads (`get_metric_history`/`get_power_curve`) and the workout-scheduling tools
+    /// reads (`ActivityReadToolHandler`) and the workout-scheduling tools
     /// are source-agnostic; only the Garmin-specific extras depend on Garmin being a
     /// read source.
     private func configureTools() {
