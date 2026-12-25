@@ -224,7 +224,7 @@ extension TrainingDataStore {
                 submax[seconds] = pair
             }
         }
-        return .init(date: a.date,
+        return .init(id: a.id, date: a.date,
                      steadyHR20: hrStreams.compactMap(LTHREstimate.steadyWindow).max() ?? 0,
                      peakHR: hrStreams.flatMap { $0.map(\.value) }.max() ?? 0,
                      paceProfile: profile, submaxProfile: submax,
@@ -564,10 +564,11 @@ extension TrainingDataStore {
         return (try? context.fetch(descriptor)) ?? []
     }
 
-    /// Every completed activity as an activity-list row, newest first. Fetches only
-    /// the columns a row needs, never the streams or curves.
-    func activityListItems() -> [ActivityListItem] {
+    /// Every completed activity as an activity-list row, newest first, or only those with
+    /// `ids`. Fetches only the columns a row needs, never the streams or curves.
+    func activityListItems(ids: [String]? = nil) -> [ActivityListItem] {
         var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted })
+        if let ids { descriptor.predicate = #Predicate { $0.isCompleted && ids.contains($0.id) } }
         descriptor.propertiesToFetch = [\.id, \.date, \.startMinute, \.sport, \.name,
                                         \.durationMinutes, \.distanceKm, \.tss, \.segmentsJSON]
         return ((try? context.fetch(descriptor)) ?? []).map(ActivityListItem.init)

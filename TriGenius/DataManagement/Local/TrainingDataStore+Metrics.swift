@@ -77,7 +77,7 @@ extension TrainingDataStore {
                                        || $0.submaxProfileJSON != "" || $0.wPrimeFloorsJSON != "")
                 }))) ?? []
             for r in rows {
-                mix(r.date, r.steadyHR20, r.peakHR, r.paceHRProfileJSON, r.submaxProfileJSON,
+                mix(r.id, r.date, r.steadyHR20, r.peakHR, r.paceHRProfileJSON, r.submaxProfileJSON,
                     r.wPrimeFloorsJSON, r.sport)
             }
         }
@@ -102,7 +102,7 @@ extension TrainingDataStore {
         }
         var observations = rows.map {
             PerformanceHistory.ActivityEvidence(
-                date: $0.date, steadyHR20: $0.steadyHR20, peakHR: $0.peakHR,
+                id: $0.id, date: $0.date, steadyHR20: $0.steadyHR20, peakHR: $0.peakHR,
                 paceProfile: LTPaceEstimate.decode($0.paceHRProfileJSON),
                 submaxProfile: VO2maxEstimate.decode($0.submaxProfileJSON),
                 wPrimeFloors: CriticalPowerEstimate.decode($0.wPrimeFloorsJSON),
@@ -217,6 +217,9 @@ extension TrainingDataStore {
         /// screen asking for one shares one computation of all three
         /// (`PerformanceHistory.seriesFamily`).
         var series: [String: Task<[String: [MetricPoint]], Never>] = [:]
+        /// The workouts that moved each estimate, per family like `series` but resolved
+        /// only once a marker's page asks.
+        var moves: [String: Task<[String: [MarkerMove]], Never>] = [:]
     }
 
     /// Latest value per metric key — the source for the coach's prompt context,
@@ -247,6 +250,25 @@ extension TrainingDataStore {
         let task = Task.detached(priority: .utility) { history.estimatedSeries(family) }
         resolved?.series[family[0]] = task
         return task
+    }
+
+    /// Every workout that moved an estimated marker (`PerformanceHistory.moves`), resolved
+    /// off the main actor and cached. Empty for a marker that holds readings.
+    func markerMoves(_ key: String) async -> [MarkerMove] {
+        guard PerformanceHistory.estimatedKeys.contains(key) else { return [] }
+        let history = performanceHistory()
+        let family = PerformanceHistory.seriesFamily(of: key)
+        let task = resolved?.moves[family[0]] ?? Task.detached(priority: .userInitiated) { history.moves(family) }
+        resolved?.moves[family[0]] = task
+        return await task.value[key] ?? []
+    }
+
+    /// What one workout did to every estimated marker, by key.
+    func markerMoves(ofActivity id: String) async -> [String: MarkerMove] {
+        let history = performanceHistory()
+        return await Task.detached(priority: .utility) {
+            history.moves(PerformanceHistory.estimatedKeys, of: id).compactMapValues(\.first)
+        }.value
     }
 
     /// Start the expensive series before anyone opens them.

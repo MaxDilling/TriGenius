@@ -24,7 +24,7 @@ struct PerformanceHistoryTests {
         let floors = CriticalPowerEstimate.floors(power: [Double](repeating: 150, count: 600)
             + [Double](repeating: 350, count: 300) + [Double](repeating: 150, count: 600))
         return (0 ..< 8).map { k in
-            .init(date: ago(Double(40 - 4 * k)), steadyHR20: 0, peakHR: 180,
+            .init(id: "ride\(k)", date: ago(Double(40 - 4 * k)), steadyHR20: 0, peakHR: 180,
                   submaxProfile: [480: (watts: 240 + Double(k % 3) * 10, hr: 152),
                                   1200: (watts: 225, hr: 156)],
                   wPrimeFloors: floors, family: .bike)
@@ -137,6 +137,100 @@ struct PerformanceHistoryTests {
         let run = PerformanceHistory.scoringKeys(sport: "running", multisport: false)
         #expect(run?.contains("cycling_ftp") == false)
         #expect(run?.contains("lactate_threshold_speed") == true)
+    }
+
+    // MARK: What each workout did (`moves`)
+
+    /// The fifth ride makes the filter answer; each later one moves it from the value just
+    /// before it to the value of its day — the same values the series shows.
+    @Test func ridesMoveVO2maxFromTheValueBeforeThemToTheirOwn() throws {
+        let history = cycling(ftp: false, cp: false, vo2: true)
+        let moves = try #require(history.moves(["vo2max_cycling"])["vo2max_cycling"])
+        #expect(moves.map(\.activityID) == ["ride4", "ride5", "ride6", "ride7"])
+        #expect(moves[0].before == nil)
+        for move in moves {
+            #expect(move.after == history.snapshot(asOf: move.date).vo2maxCycling)
+        }
+        for move in moves.dropFirst() {
+            let justBefore = try #require(history.snapshot(asOf: move.date.addingTimeInterval(-1)).vo2maxCycling)
+            #expect(abs(try #require(move.before) - justBefore) < 1e-9)
+        }
+    }
+
+    /// CP, W′ and FTP move by the posterior with the ride against the one without it.
+    @Test func ridesMoveTheCPFamilyByThePosteriorShift() throws {
+        let history = cycling()
+        let moves = history.moves(PerformanceHistory.cpPosteriorKeys)
+        let cp = try #require(moves["critical_power"])
+        for move in cp {
+            #expect(move.after == history.snapshot(asOf: move.date).criticalPower)
+            guard let before = move.before else { continue }
+            #expect(before == history.snapshot(asOf: move.date.addingTimeInterval(-1)).criticalPower)
+        }
+        // FTP is CP × 0.76/0.821 and nothing else, so it moves on the same rides.
+        let ftp = try #require(moves["cycling_ftp"])
+        #expect(ftp.map(\.activityID) == cp.map(\.activityID))
+        #expect(zip(ftp, cp).allSatisfy { $0.after == CriticalPowerEstimate.ftp(cp: $1.after) })
+    }
+
+    @Test func oneWorkoutsMovesAreItsShareOfAll() {
+        let history = cycling(vo2: true)
+        let all = history.moves(PerformanceHistory.estimatedKeys)
+        let one = history.moves(PerformanceHistory.estimatedKeys, of: "ride6")
+        #expect(one["vo2max_cycling"]?.count == 1)
+        #expect(one == all.mapValues { $0.filter { $0.activityID == "ride6" } }.filter { !$0.value.isEmpty })
+    }
+
+    /// Three weeks off pull the level down before the next ride; the ride is measured from
+    /// there and not charged with the break.
+    @Test func detrainingIsNotBlamedOnTheRideAfterABreak() throws {
+        let last = PerformanceHistory.ActivityEvidence(
+            id: "back", date: ago(-9), steadyHR20: 0, peakHR: 180, submaxProfile: rides[7].submaxProfile, family: .bike)
+        let history = PerformanceHistory(
+            byKey: ["max_hr": [entry(ago(100), 190)], "resting_hr": [entry(ago(100), 50)],
+                    "weight_kg": [entry(ago(100), 70)]],
+            estimateFTPFromCP: false, estimateVO2maxFromRides: true, evidence: rides + [last])
+        let moves = try #require(history.moves(["vo2max_cycling"])["vo2max_cycling"])
+        let ride7 = try #require(moves.first { $0.activityID == "ride7" })
+        let back = try #require(moves.last)
+        // 21 days since ride7: 0.064 · (e^(−7/13.2) − e^(−21/13.2)) off the log level.
+        let fallen = ride7.after * exp(-0.064 * (exp(-7 / 13.2) - exp(-21 / 13.2)))
+        #expect(back.activityID == "back")
+        #expect(abs(try #require(back.before) - fallen) < 1e-6)
+    }
+
+    /// A value entered by hand has no cause workout; the first ride after it sets the
+    /// calculated value again instead of being charged with the difference.
+    @Test func aHandEnteredValueIsNotAWorkoutsMove() throws {
+        func moves(enteredDaysAgo days: Double) -> [MarkerMove] {
+            cycling(cp: false, extra: ["cycling_ftp": [entry(ago(days), 250, rank: PerformanceHistory.manualRank)]])
+                .moves(["cycling_ftp"])["cycling_ftp"] ?? []
+        }
+        // Between ride6 (16 days ago) and ride7 (12 days ago).
+        let afterEntry = moves(enteredDaysAgo: 14).filter { $0.date > ago(14) }
+        #expect(afterEntry.map(\.activityID) == ["ride7"])
+        #expect(afterEntry.first?.before == nil)
+        // Entered on the last ride's day, it stands over every ride so far.
+        #expect(moves(enteredDaysAgo: 12).allSatisfy { $0.activityID != "ride7" })
+    }
+
+    @Test func aMarkerThatHoldsReadingsHasNoMoves() {
+        #expect(cycling(ftp: false, cp: false).moves(PerformanceHistory.estimatedKeys).isEmpty)
+    }
+
+    /// Both run markers read one MAS, so a run moves them by the same share of it.
+    @Test func runsMoveBothRunMarkersByTheSameUpdate() throws {
+        let moves = runHistory(pacedRuns, lthr: [entry(ago(300), 184)])
+            .moves(["lactate_threshold_speed", "vo2max_running"])
+        let pace = try #require(moves["lactate_threshold_speed"]), vo2 = try #require(moves["vo2max_running"])
+        #expect(pace.map(\.activityID) == vo2.map(\.activityID))
+        #expect(pace.first?.before == nil)
+        for (p, v) in zip(pace, vo2) {
+            #expect(abs(p.after - (v.after - 3.5) / 12 * fraction) < 1e-9)
+        }
+        // The runs 40 days ago and before held 3.0 m/s, the later ones 3.2.
+        let firstFaster = try #require(pace.first { $0.date > ago(40) })
+        #expect(firstFaster.after > (try #require(firstFaster.before)))
     }
 
     // MARK: LTHR from HRmax + sustained efforts
@@ -295,7 +389,7 @@ struct PerformanceHistoryTests {
     /// clears the 206 bpm maximum every fixture below uses.
     private func paceRun(_ date: Date, _ speed: Double,
                          family: SportFamily = .run) -> PerformanceHistory.ActivityEvidence {
-        .init(date: date, steadyHR20: 0, peakHR: 190, paceProfile: [170: speed, 175: speed - 0.1],
+        .init(id: "run\(date.timeIntervalSince1970)", date: date, steadyHR20: 0, peakHR: 190, paceProfile: [170: speed, 175: speed - 0.1],
               family: family)
     }
 

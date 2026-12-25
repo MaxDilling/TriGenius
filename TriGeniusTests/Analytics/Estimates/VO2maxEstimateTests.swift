@@ -99,6 +99,22 @@ struct VO2maxEstimateTests {
         }
     }
 
+    /// The filter's own step per ride, computed by hand from its equations on this fixture.
+    /// The seventh ride comes 6 days after a run, so no detraining is due before it.
+    @Test func eachRidesUpdateIsTheFiltersStep() throws {
+        let track = try #require(track(rides))
+        #expect(track.update(3).after == nil)          // four rides: no level yet
+        #expect(track.update(4).before == nil)         // the fifth makes it answer
+        #expect(abs(try #require(track.update(4).after).log - 4.118920085655162) < 1e-10)
+        for (i, before, after) in [(5, 4.118920085655162, 4.135104595663208),
+                                   (6, 4.135104595663208, 4.133151475621543),
+                                   (7, 4.133151475621543, 4.143420222908415)] {
+            let update = track.update(i)
+            #expect(abs(try #require(update.before).log - before) < 1e-10)
+            #expect(abs(try #require(update.after).log - after) < 1e-10)
+        }
+    }
+
     @Test func belowFiveRidesThereIsNoLevel() throws {
         #expect(track(Array(rides.prefix(4))) == nil)
         // Five rides: the level exists from the fifth ride's day, not before.

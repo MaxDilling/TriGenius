@@ -55,6 +55,8 @@ struct TrainingDetailView: View {
     @State private var editingSets: [StrengthSets.SetRow]?
     /// Every chart this page can show, built once per stored stream by `loadCharts`.
     @State private var charts = Charts()
+    /// The performance markers this workout moved noticeably.
+    @State private var markerMoves: [WorkoutMarkersCard.Row] = []
     @State private var detailsMemo = Memo<String, [String: Any]>()
     @State private var routeCursor = RouteCursor()
 
@@ -99,7 +101,10 @@ struct TrainingDetailView: View {
         .onGeometryChange(for: Bool.self) { $0.size.width >= 1000 } action: { isWide = $0 }
         .environment(\.routeCursor, routeCursor)
         .task(id: ChartSource(streams: record.streamsData, details: record.detailsJSON,
-                              segments: record.segmentsJSON)) { await loadCharts() }
+                              segments: record.segmentsJSON)) {
+            await loadCharts()
+            markerMoves = await WorkoutMarkersCard.rows(for: record)
+        }
         .background(Color.appBackground)
         .navigationTitle(legs.isEmpty ? Self.sportTitle(record.sport) : WorkoutSegments.sessionName(legs.map(\.segment)))
         #if os(iOS)
@@ -128,6 +133,7 @@ struct TrainingDetailView: View {
                 ActivityMetricsCard(details: details)
                 WorkoutZonesCard(details: details, charted: charts.whole, chartsLoaded: charts.scoredAgainst != nil)
                 feelCard
+                markersCard
                 streamsSection(charts.whole)
                 SwimSection(details: details)
             } else {
@@ -172,6 +178,7 @@ struct TrainingDetailView: View {
             plannedStructureCard
             ActivityMetricsCard(details: details, title: legs.isEmpty ? "Activity" : "Metrics", extra: transitionsRow)
             feelCard
+            markersCard
             WorkoutZonesCard(details: details, charted: legs.isEmpty ? charts.whole : [], chartsLoaded: charts.scoredAgainst != nil)
                 .frame(maxHeight: .infinity, alignment: .top)
         }
@@ -288,6 +295,15 @@ struct TrainingDetailView: View {
     private var feelCard: some View {
         if record.isCompleted {
             WorkoutFeedbackCard(record: record)
+        }
+    }
+
+    // MARK: Performance markers this workout moved
+
+    @ViewBuilder
+    private var markersCard: some View {
+        if !markerMoves.isEmpty {
+            WorkoutMarkersCard(rows: markerMoves, date: record.date)
         }
     }
 

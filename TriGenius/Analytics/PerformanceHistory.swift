@@ -85,6 +85,20 @@ nonisolated struct MetricPoint: Sendable, Identifiable {
     }
 }
 
+/// What one workout did to an estimated marker: the estimate on the workout's own day
+/// without it and with it, in the metric's stored unit (LT pace in m/s). Whatever else
+/// moves the marker — detraining, evidence ageing out, a new weight — is in both values
+/// and never lands on a workout.
+nonisolated struct MarkerMove: Sendable, Identifiable, Equatable {
+    let activityID: String
+    let date: Date
+    /// Nil when the workout is what made the estimate answer: no value was calculated
+    /// before it, or a hand-entered one stood.
+    let before: Double?
+    let after: Double
+    var id: String { activityID }
+}
+
 /// Latest value per performance metric, read from the DB to build the coach's
 /// system-prompt context and the Settings display.
 nonisolated struct PerformanceSnapshot: Sendable {
@@ -213,6 +227,7 @@ nonisolated struct PerformanceHistory: Sendable {
     /// from the same fetch — materializing every stored stream blob twice would be
     /// the expensive part.
     struct ActivityEvidence: Sendable {
+        var id = ""
         let date: Date
         let steadyHR20: Double
         let peakHR: Double
@@ -394,7 +409,7 @@ nonisolated struct PerformanceHistory: Sendable {
             guard o.family == .bike, !o.submaxProfile.isEmpty,
                   let hr = heartRange(on: o.date), o.peakHR <= hr.max,
                   let mass = mass(on: o.date) else { return nil }
-            return .init(date: o.date, profile: o.submaxProfile,
+            return .init(id: o.id, date: o.date, profile: o.submaxProfile,
                          hrMax: hr.max, hrRest: hr.rest, massKg: mass)
         }
         guard let track = VO2maxEstimate.track(rides: rides, sessions: sessionDates) else { return nil }
@@ -405,7 +420,11 @@ nonisolated struct PerformanceHistory: Sendable {
 
     /// The aerobic CP (W) and its log sd on `date` — the prior `CriticalPowerEstimate` reads.
     private func aerobicCP(_ date: Date) -> (cp: Double, logSD: Double)? {
-        guard let state = cycling?.track.state(at: date), let mass = mass(on: date) else { return nil }
+        aerobicCP(cycling?.track.state(at: date), on: date)
+    }
+
+    private func aerobicCP(_ state: (log: Double, sd: Double)?, on date: Date) -> (cp: Double, logSD: Double)? {
+        guard let state, let mass = mass(on: date) else { return nil }
         return (CriticalPowerEstimate.wattsPerAbsoluteVO2 * mass * exp(state.log), state.sd)
     }
 
@@ -417,7 +436,7 @@ nonisolated struct PerformanceHistory: Sendable {
         let runs = evidence.compactMap { o -> LTPaceEstimate.Run? in
             guard o.family == .run, !o.paceProfile.isEmpty,
                   let hr = heartRange(on: o.date), o.peakHR <= hr.max else { return nil }
-            return .init(date: o.date, profile: o.paceProfile, hrMax: hr.max, hrRest: hr.rest)
+            return .init(id: o.id, date: o.date, profile: o.paceProfile, hrMax: hr.max, hrRest: hr.rest)
         }
         return LTPaceEstimate.track(runs: runs, sessions: sessionDates).map { .init($0, through: .now) }
     }
@@ -432,10 +451,10 @@ nonisolated struct PerformanceHistory: Sendable {
             let trusted = o.peakHR <= hrMax
             switch gate {
             case .heartRate:
-                return .init(date: o.date, steadyHR: trusted ? o.steadyHR20 : 0, hrMax: hrMax)
+                return .init(id: o.id, date: o.date, steadyHR: trusted ? o.steadyHR20 : 0, hrMax: hrMax)
             case .power:
                 let best = o.submaxProfile[LTHREstimate.windowSeconds]
-                return .init(date: o.date, steadyHR: trusted ? best?.hr ?? 0 : 0, watts: best?.watts,
+                return .init(id: o.id, date: o.date, steadyHR: trusted ? best?.hr ?? 0 : 0, watts: best?.watts,
                              hrMax: hrMax)
             }
         }
@@ -692,6 +711,114 @@ nonisolated struct PerformanceHistory: Sendable {
         }
         return value.map {
             MetricPoint(date: date, value: $0, isEstimated: isEstimated, confidence: isEstimated ? confidence : nil)
+        }
+    }
+
+    // MARK: What each workout did
+
+    /// Every workout that moved one of `keys`, ascending by date — or only `activityID`'s
+    /// moves. Each is read off the estimator itself: the filter's update for VO2max and LT
+    /// pace, the posterior with and without the ride for CP, W′ and FTP, the pool with and
+    /// without the effort for LTHR. Two workouts of one day count one after the other.
+    ///
+    /// The run markers are shown smoothed (`VO2maxEstimate.SmoothedTrack`), so their curve
+    /// takes a move in over the days after it.
+    ///
+    /// CP, W′ and FTP cost two posteriors per ride — ask for them together
+    /// (`seriesFamily`) and off the main actor.
+    func moves(_ keys: [String], of activityID: String? = nil) -> [String: [MarkerMove]] {
+        var out: [String: [MarkerMove]] = [:]
+        /// `since` and `evidence` are the newest evidence without and with the workout,
+        /// which a hand-entered value is weighed against.
+        func add(_ key: String, _ id: String, _ date: Date, before: Double?, since: Date?,
+                 after: Double?, evidence: Date?) {
+            guard let after, activityID == nil || id == activityID,
+                  !manualStands(key, asOf: date, over: evidence) else { return }
+            let before = manualStands(key, asOf: date, over: since) ? nil : before
+            guard before != after else { return }
+            out[key, default: []].append(.init(activityID: id, date: date, before: before, after: after))
+        }
+        func addUpdates(_ key: String, _ track: VO2maxEstimate.Track?, _ family: SportFamily,
+                        value: (Double) -> Double?) {
+            guard let track else { return }
+            let index = Dictionary(zip(track.ids, track.ids.indices)) { $1 }
+            var previous: Date?
+            for o in evidence where o.family == family {
+                guard let i = index[o.id] else { continue }
+                let update = track.update(i)
+                add(key, o.id, o.date, before: update.before.flatMap { value(exp($0.log)) }, since: previous,
+                    after: update.after.flatMap { value(exp($0.log)) }, evidence: o.date)
+                previous = o.date
+            }
+        }
+
+        if estimateVO2maxFromRides, keys.contains("vo2max_cycling") {
+            addUpdates("vo2max_cycling", cycling?.track, .bike) { $0 }
+        }
+        if estimateRunningVO2maxFromRuns, keys.contains("vo2max_running") {
+            addUpdates("vo2max_running", running?.track, .run, value: VO2maxEstimate.running)
+        }
+        if estimateLTPaceFromRuns, keys.contains("lactate_threshold_speed"), let ltPaceFraction {
+            // Off the published 1 s/km grid, on which most moves would round away.
+            addUpdates("lactate_threshold_speed", running?.track, .run) { $0 * ltPaceFraction }
+        }
+        for (key, track) in [("lactate_threshold_hr", runLTHR), ("lactate_threshold_hr_cycling", bikeLTHR)]
+        where keys.contains(key) {
+            for (effort, before, after) in track?.updates() ?? [] {
+                // `.rough` is the population fraction, which no effort produced.
+                let before = before?.confidence == .rough ? nil : before
+                let after = after?.confidence == .rough ? nil : after
+                add(key, effort.id, effort.date, before: before?.bpm, since: before?.evidenceDate,
+                    after: after?.bpm, evidence: after?.evidenceDate)
+            }
+        }
+        addCriticalPowerMoves(keys, of: activityID, add)
+        return out
+    }
+
+    /// CP, W′ and FTP: a ride enters the posterior twice, through the VO2max filter (the
+    /// aerobic prior) and through its W′ floors, and is taken out of both.
+    private func addCriticalPowerMoves(
+        _ keys: [String], of activityID: String?,
+        _ add: (String, String, Date, Double?, Date?, Double?, Date?) -> Void
+    ) {
+        let wantsCP = estimateCPFromRides && keys.contains("critical_power")
+        let wantsWPrime = estimateCPFromRides && keys.contains("w_prime")
+        let wantsFTP = estimateFTPFromCP && keys.contains("cycling_ftp")
+        guard wantsCP || wantsWPrime || wantsFTP, let cycling else { return }
+        let index = Dictionary(zip(cycling.track.ids, cycling.track.ids.indices)) { $1 }
+        var floors = 0
+        var previous: Date?
+        for o in evidence {
+            let proven = floors
+            if !o.wPrimeFloors.isEmpty { floors += 1 }
+            let observation = index[o.id]
+            guard floors > proven || observation != nil else { continue }
+            defer { previous = o.date }
+            guard activityID == nil || o.id == activityID else { continue }
+
+            func posterior(_ level: (log: Double, sd: Double)?, floors: Int) -> CriticalPowerEstimate.Estimate? {
+                CriticalPowerEstimate.estimate(asOf: o.date, rides: Array(cycling.floors.prefix(floors))) {
+                    $0 == o.date ? aerobicCP(level, on: $0) : aerobicCP($0)
+                }
+            }
+            // A ride the filter could not read moves the posterior through its floors alone.
+            let state = cycling.track.state(at: o.date)
+            let level = observation.map(cycling.track.update) ?? (before: state, after: state)
+            guard let after = posterior(level.after, floors: floors) else { continue }
+            let before = posterior(level.before, floors: proven)
+            if wantsCP {
+                add("critical_power", o.id, o.date, before?.cp, previous, after.cp, o.date)
+            }
+            if wantsFTP {
+                add("cycling_ftp", o.id, o.date, before.map { CriticalPowerEstimate.ftp(cp: $0.cp) }, previous,
+                    CriticalPowerEstimate.ftp(cp: after.cp), o.date)
+            }
+            // Without any floor W′ is the population's, which no ride produced.
+            if wantsWPrime, after.ridesWithFloors > 0 {
+                add("w_prime", o.id, o.date, before.flatMap { $0.ridesWithFloors > 0 ? $0.wPrimeKJ : nil }, previous,
+                    after.wPrimeKJ, o.date)
+            }
         }
     }
 

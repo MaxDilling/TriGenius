@@ -161,6 +161,40 @@ struct LTHREstimateTests {
         #expect(r.bpm == 176.4)
     }
 
+    // MARK: What each effort did
+
+    @Test func aFirstEffortFollowsThePopulationFraction() throws {
+        let u = try #require(LTHREstimate.Track(efforts: [effort(1, 176, hrMax: 200)], gate: .heartRate).updates().first)
+        #expect(u.before?.confidence == .rough)
+        #expect(u.after?.bpm == 176)
+    }
+
+    @Test func twoEffortsOfOneDayCountOneAfterTheOther() {
+        // Alone the first is 170; q0.75 of the equally old {170, 176} is 176.
+        let u = LTHREstimate.Track(efforts: [effort(1, 170, hrMax: 200), effort(1, 176, hrMax: 200)],
+                                   gate: .heartRate).updates()
+        #expect(u.map { $0.after?.bpm } == [170, 176])
+        #expect(u[1].before?.bpm == 170)
+    }
+
+    /// 160 is under the 0.84 × 200 gate: it is in no pool, so it moves nothing.
+    @Test func anEasyRunMovesNothing() {
+        let u = LTHREstimate.Track(efforts: [effort(5, 176, hrMax: 200), effort(1, 160, hrMax: 200)],
+                                   gate: .heartRate).updates()
+        #expect(u[1].before == u[1].after)
+    }
+
+    /// The pool sits at 180 until ten days ago. The first 190 may lift it by the 27 days'
+    /// budget, 27/30 bpm. The second, a day later, gets 1/30 with it and 1/30 without it:
+    /// that step is the series walking toward its pool, not the second run's.
+    @Test func theLimitedWalkIsNotBlamedOnTheNextEffort() {
+        let track = LTHREstimate.Track(efforts: [40.0, 39, 38, 37].map { effort($0, 180, hrMax: 200) }
+            + [10.0, 9].map { effort($0, 190, hrMax: 200) }, gate: .heartRate)
+        let moves = track.updates().map { ($0.after?.bpm ?? 0) - ($0.before?.bpm ?? 0) }
+        #expect(abs(moves[4] - 0.9) < 1e-9)
+        #expect(abs(moves[5]) < 1e-9)
+    }
+
     @Test func noHRMaxYieldsNoEstimate() {
         #expect(estimate([effort(1, 180, hrMax: 200)], hrMax: 0) == nil)
     }

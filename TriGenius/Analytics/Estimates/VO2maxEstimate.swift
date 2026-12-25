@@ -100,6 +100,8 @@ nonisolated enum VO2maxEstimate {
     /// One ride's evidence: its best-power/HR profile (`profile`) and the athlete on
     /// its date — HRmax, the resting-HR baseline and body mass in force that day.
     struct Ride: Sendable {
+        /// The activity's id, which the filter carries along (`Track.ids`).
+        var id = ""
         let date: Date
         let profile: [Int: (watts: Double, hr: Double)]
         let hrMax: Double
@@ -133,6 +135,8 @@ nonisolated enum VO2maxEstimate {
     /// (`LTPaceEstimate.track`). A causal filter: the value at a date uses only sessions up
     /// to it, which is what the athlete would have been shown.
     struct Track: Sendable {
+        /// The activity behind each observation.
+        let ids: [String]
         /// Observation times, days since 1970, and the log level and its variance after each.
         let days: [Double]
         let level: [Double]
@@ -148,11 +152,28 @@ nonisolated enum VO2maxEstimate {
         func state(at date: Date) -> (log: Double, sd: Double)? {
             let t = VO2maxEstimate.day(date)
             let i = VO2maxEstimate.count(days, atMost: t) - 1
-            guard i >= minimumRides - 1 else { return nil }
+            guard i >= 0 else { return nil }
             let lastSession = sessions[max(VO2maxEstimate.count(sessions, atMost: t) - 1, 0)]
-            let drift = detraining(idleDays: t - max(days[i], lastSession))
+            return state(after: i, at: t, idleSince: max(days[i], lastSession))
+        }
+
+        /// The state on day `t` with observation `i` the newest one in it, or nil before
+        /// `minimumRides`.
+        private func state(after i: Int, at t: Double, idleSince session: Double) -> (log: Double, sd: Double)? {
+            guard i >= minimumRides - 1 else { return nil }
+            let drift = detraining(idleDays: t - session)
             let v = variance[i] + processVariancePerDay * (t - days[i]) + (detrainSD * drift) * (detrainSD * drift)
             return (level[i] + offset - drift, v.squareRoot())
+        }
+
+        /// The state at observation `i`'s own time without it and with it. The difference is
+        /// the filter's update for that session alone: the detraining charged since the
+        /// session before is already in `before`. `before` is nil when `i` completes the
+        /// first `minimumRides`.
+        func update(_ i: Int) -> (before: (log: Double, sd: Double)?, after: (log: Double, sd: Double)?) {
+            let previous = sessions[max(VO2maxEstimate.count(sessions, below: days[i]) - 1, 0)]
+            return (state(after: i - 1, at: days[i], idleSince: previous),
+                    state(after: i, at: days[i], idleSince: days[i]))
         }
 
         /// The newest observation the level at `date` rests on — what a hand-entered value
@@ -230,23 +251,25 @@ nonisolated enum VO2maxEstimate {
     /// are every training session, any sport, so running through a riding break does
     /// not detrain.
     static func track(rides: [Ride], sessions: [Date]) -> Track? {
-        let observations = rides.compactMap { ride -> (date: Date, log: Double)? in
+        let observations = rides.compactMap { ride -> Observation? in
             let logs = durations.compactMap { d in
                 ride.profile[d].flatMap {
                     reading(seconds: d, watts: $0.watts, heartRate: $0.hr, hrMax: ride.hrMax,
                             hrRest: ride.hrRest, massKg: ride.massKg)
                 }
             }.map(log)
-            return logs.isEmpty ? nil : (ride.date, logs.reduce(0, +) / Double(logs.count))
+            return logs.isEmpty ? nil : (ride.id, ride.date, logs.reduce(0, +) / Double(logs.count))
         }
         return track(observations: observations, sessions: sessions, offset: level)
     }
 
+    /// One session's log reading, with the activity it came from.
+    typealias Observation = (id: String, date: Date, log: Double)
+
     /// The filter over one log observation per session, or nil below `minimumRides` of
     /// them. The source supplies only the observations — a ride's mean effort reading, a
     /// run's best MAS — and `offset`; the filter is the same for both.
-    static func track(observations: [(date: Date, log: Double)], sessions: [Date],
-                      offset: Double) -> Track? {
+    static func track(observations: [Observation], sessions: [Date], offset: Double) -> Track? {
         let sorted = observations.sorted { $0.date < $1.date }
         let t = sorted.map { day($0.date) }, z = sorted.map(\.log)
         guard z.count >= minimumRides else { return nil }
@@ -257,7 +280,7 @@ nonisolated enum VO2maxEstimate {
         }
         let noise = exp(minimizeBounded(rideNoiseBounds) { run(t, z, drift, rideNoise: exp($0)).loss })
         let (x, p, _) = run(t, z, drift, rideNoise: noise)
-        return Track(days: t, level: x, variance: p, sessions: train, rideNoise: noise, offset: offset)
+        return Track(ids: sorted.map(\.id), days: t, level: x, variance: p, sessions: train, rideNoise: noise, offset: offset)
     }
 
     /// The Kalman pass: level + offset as a 2×2 covariance `[[a, b], [b, c]]`, an

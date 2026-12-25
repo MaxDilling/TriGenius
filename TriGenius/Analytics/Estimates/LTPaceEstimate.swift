@@ -151,6 +151,8 @@ nonisolated enum LTPaceEstimate {
     /// One run's evidence: its heart rate → best grade-adjusted speed profile, and the
     /// HRmax and resting-HR baseline in force on its date.
     struct Run: Sendable {
+        /// The activity's id, which the filter carries along (`VO2maxEstimate.Track.ids`).
+        var id = ""
         let date: Date
         let profile: [Int: Double]
         let hrMax: Double
@@ -165,9 +167,9 @@ nonisolated enum LTPaceEstimate {
     /// `ltSpeed(mas:fractionOfMAS:)` and running VO2max through `VO2maxEstimate.running(mas:)`
     /// — so the two can never describe different athletes.
     static func track(runs: [Run], sessions: [Date]) -> VO2maxEstimate.Track? {
-        let observations = runs.compactMap { run -> (date: Date, log: Double)? in
+        let observations = runs.compactMap { run -> VO2maxEstimate.Observation? in
             reading(profile: run.profile, hrMax: run.hrMax, hrRest: run.hrRest)
-                .map { (run.date, log($0)) }
+                .map { (run.id, run.date, log($0)) }
         }
         return VO2maxEstimate.track(observations: observations, sessions: sessions, offset: 0)
     }

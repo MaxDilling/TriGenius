@@ -88,13 +88,15 @@ nonisolated enum LTHREstimate {
     /// it, and the HRmax of its own date — each effort is gated against the maximum it was
     /// produced under, not today's.
     struct Effort: Sendable, Equatable {
+        /// The activity's id (`Track.updates`).
+        let id: String
         let date: Date
         let steadyHR: Double
         let watts: Double?
         let hrMax: Double
 
-        init(date: Date, steadyHR: Double, watts: Double? = nil, hrMax: Double) {
-            self.date = date; self.steadyHR = steadyHR; self.watts = watts; self.hrMax = hrMax
+        init(id: String = "", date: Date, steadyHR: Double, watts: Double? = nil, hrMax: Double) {
+            self.id = id; self.date = date; self.steadyHR = steadyHR; self.watts = watts; self.hrMax = hrMax
         }
     }
 
@@ -202,7 +204,7 @@ nonisolated enum LTHREstimate {
             var steps: [Date] = [], held: [Held?] = []
             var state: Held?
             for effort in sorted where effort.date != steps.last {
-                state = Self.step(evidence, gate, from: state, at: effort.date, hrMax: effort.hrMax).held
+                state = Self.step(evidence[...], gate, from: state, at: effort.date, hrMax: effort.hrMax).held
                 steps.append(effort.date)
                 held.append(state)
             }
@@ -224,6 +226,21 @@ nonisolated enum LTHREstimate {
         /// as a change in the athlete when it only means the window went quiet. Only when
         /// nothing has *ever* qualified does the fraction stand, as `.rough`.
         func estimate(hrMax: Double, asOf: Date) -> Estimate? {
+            estimate(evidence[...], hrMax: hrMax, asOf: asOf)
+        }
+
+        /// The answer on each effort's own date without it and with it. The limited series
+        /// also walks toward its pool between hard efforts; that step is in both answers,
+        /// so the difference is the effort's alone.
+        func updates() -> [(effort: Effort, before: Estimate?, after: Estimate?)] {
+            evidence.indices.map { i in
+                let effort = evidence[i]
+                return (effort, estimate(evidence[..<i], hrMax: effort.hrMax, asOf: effort.date),
+                        estimate(evidence[...i], hrMax: effort.hrMax, asOf: effort.date))
+            }
+        }
+
+        private func estimate(_ evidence: ArraySlice<Effort>, hrMax: Double, asOf: Date) -> Estimate? {
             guard hrMax > 0 else { return nil }
             let prior = steps.lastIndex { $0 < asOf }.flatMap { held[$0] }
             if let value = Self.step(evidence, gate, from: prior, at: asOf, hrMax: hrMax).estimate {
@@ -241,7 +258,7 @@ nonisolated enum LTHREstimate {
         }
 
         /// The windowed aggregate on `date`, limited against `prior` when anchored.
-        private static func step(_ evidence: [Effort], _ gate: Gate, from prior: Held?,
+        private static func step(_ evidence: ArraySlice<Effort>, _ gate: Gate, from prior: Held?,
                                  at date: Date, hrMax: Double) -> (estimate: Estimate?, held: Held?) {
             let raw = LTHREstimate.windowed(evidence, gate: gate, endingAt: date, hrMax: hrMax)
             guard let raw, raw.confidence == .anchored else { return (raw, nil) }
@@ -257,7 +274,7 @@ nonisolated enum LTHREstimate {
 
     /// The unlimited aggregate of the window ending at `end`; `hrMax` is that day's, which
     /// only the plausibility floor reads — the intensity gate takes each effort's own.
-    private static func windowed(_ efforts: [Effort], gate: Gate, endingAt end: Date,
+    private static func windowed(_ efforts: ArraySlice<Effort>, gate: Gate, endingAt end: Date,
                                  hrMax: Double) -> Estimate? {
         let cutoff = end.addingTimeInterval(-Double(historyDays) * 86_400)
         let window = efforts.filter { $0.date > cutoff && $0.date <= end }

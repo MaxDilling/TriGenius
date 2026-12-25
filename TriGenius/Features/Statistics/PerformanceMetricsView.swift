@@ -146,6 +146,26 @@ struct PerformanceMetric: Identifiable {
         return d / (pace - minSpan / 2) - d / (pace + minSpan / 2)
     }
 
+    /// How far a workout moved the marker, as the athlete reads it: signed, with its unit,
+    /// finer than the value itself because single workouts move it by less than one. Nil
+    /// where it reads as no change. A pace falls as it gets faster.
+    func change(_ move: MarkerMove) -> (text: String, isImproved: Bool)? {
+        guard let before = move.before, before > 0, move.after > 0 else { return nil }
+        let delta = paceDistanceM.map { $0 / move.after - $0 / before } ?? move.after - before
+        let coarse = paceDistanceM != nil || unit == "W"
+        let text = String(format: coarse ? "%.0f" : "%.1f", abs(delta))
+        guard Double(text) != 0 else { return nil }
+        let suffix = paceDistanceM != nil ? " s\(unit)" : unit == "ml/kg/min" ? "" : " \(unit)"
+        return ((delta > 0 ? "+" : "−") + text + suffix, (move.after > before) == higherIsBetter)
+    }
+
+    /// Whether a workout moved the marker enough to say so on the workout's own page: a
+    /// tenth of the span its chart always covers.
+    func isNoticeable(_ move: MarkerMove) -> Bool {
+        guard let before = move.before else { return true }
+        return abs(move.after - before) >= storedMinSpan(around: move.after) / 10
+    }
+
     /// One point as the athlete reads it: an estimate is prefixed "~" so a derived
     /// number is never mistaken for a measured one.
     func display(_ point: MetricPoint) -> String {
@@ -292,6 +312,9 @@ struct MetricDetailView: View {
     @State private var manualEntries: [MetricPoint] = []
     @State private var showAdd = false
     @State private var editEntry: MetricPoint?
+    /// The workouts that moved the estimate, over its whole history; nil until resolved.
+    @State private var workouts: [MarkerWorkout]?
+    @State private var showsAllWorkouts = false
 
     init(metric: PerformanceMetric, points: [MetricPoint], range: TimeRange = .threeMonths) {
         self.metric = metric
@@ -306,7 +329,16 @@ struct MetricDetailView: View {
     private var trend: MetricTrend { MetricTrend(metric: metric, points: points, range: range) }
 
     private var scrubbedPoint: MetricPoint? {
-        scrubDate.flatMap { date in visiblePoints.first { $0.date == date } }
+        scrubDate.flatMap { date in curve.first { $0.date == date } }
+    }
+
+    /// The range's workouts, the largest move first, of equal ones the newest.
+    private var rankedWorkouts: [MarkerWorkout]? {
+        workouts?.filter { range.contains($0.move.date) }.sorted { ($0.size, $0.move.date) > ($1.size, $1.move.date) }
+    }
+
+    private func loadWorkouts() async {
+        workouts = await MarkerWorkout.load(metric)
     }
 
     var body: some View {
@@ -315,6 +347,9 @@ struct MetricDetailView: View {
                 readout
                 chart
                 stats
+                if visiblePoints.contains(where: \.isEstimated) {
+                    MarkerWorkoutsSection(metric: metric, workouts: rankedWorkouts, showsAll: $showsAllWorkouts)
+                }
                 SectionHeading("About \(metric.title)")
                 Text(metric.about)
                     .font(.subheadline).foregroundStyle(.secondary)
@@ -337,9 +372,13 @@ struct MetricDetailView: View {
                 }
             }
         }
-        .task { manualEntries = TrainingDataStore.shared.manualMetricEntries(key: metric.key) }
+        .task {
+            manualEntries = TrainingDataStore.shared.manualMetricEntries(key: metric.key)
+            await loadWorkouts()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in
             manualEntries = TrainingDataStore.shared.manualMetricEntries(key: metric.key)
+            Task { await loadWorkouts() }
         }
         .sheet(isPresented: $showAdd) { ManualMetricEntryView(defaultKey: metric.key) }
         .sheet(item: $editEntry) { p in
@@ -408,18 +447,59 @@ struct MetricDetailView: View {
                      ?? (first.date..<last.date).formatted(.interval.day().month(.abbreviated).year()))
                     .font(.subheadline).foregroundStyle(.secondary)
             }
+            scrubbedWorkouts(on: scrubbed?.date)
         }
+    }
+
+    /// What the workouts of the scrubbed day did. The line keeps its height while idle, so
+    /// the chart holds still under the finger.
+    @ViewBuilder
+    private func scrubbedWorkouts(on date: Date?) -> some View {
+        if let workouts, !workouts.isEmpty {
+            HStack(spacing: Theme.Spacing.s) {
+                ForEach(workouts.filter { $0.move.date == date }) { w in
+                    HStack(spacing: Theme.Spacing.xs) {
+                        Text(w.item.name).foregroundStyle(.secondary)
+                        MarkerChange(metric: metric, move: w.move)
+                    }
+                }
+            }
+            .font(.subheadline).lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+        }
+    }
+
+    /// The charted points plus one on every workout that moved the marker. The series keeps
+    /// only the days its displayed value changes on, so a small move has no point of its
+    /// own, and the line would cut past the value that held that day.
+    private var curve: [MetricPoint] {
+        let points = visiblePoints
+        let missing = Set((rankedWorkouts ?? []).map(\.move.date)).subtracting(points.map(\.date))
+        let added = missing.compactMap { date in
+            points.last { $0.date < date }.map {
+                MetricPoint(date: date, value: $0.value, isEstimated: $0.isEstimated,
+                            confidence: $0.confidence, isStandIn: $0.isStandIn)
+            }
+        }
+        return added.isEmpty ? points : (points + added).sorted { $0.date < $1.date }
+    }
+
+    /// The listed workouts on the curve, so the list and the chart read as one.
+    private func workoutMarks(_ curve: [MetricPoint]) -> [MetricPoint] {
+        let listed = Set(MarkerWorkoutsSection.listed(rankedWorkouts ?? [], all: showsAllWorkouts).map(\.move.date))
+        return curve.filter { listed.contains($0.date) }
     }
 
     @ViewBuilder
     private var chart: some View {
-        if visiblePoints.count >= 2, let axis = metric.axis(visiblePoints) {
+        let curve = curve
+        if curve.count >= 2, let axis = metric.axis(curve) {
             Chart {
                 // One `LineMark` per stretch, not per point: `lineStyle` applies to a
                 // whole *series*, so a per-point dash makes the last point style the
                 // entire line — which drew a 3-month window fully dashed and a 6-month
                 // one fully solid off the same data.
-                ForEach(MetricPoint.stretches(visiblePoints)) { stretch in
+                ForEach(MetricPoint.stretches(curve)) { stretch in
                     ForEach(stretch.points) { p in
                         LineMark(x: .value("Date", p.date), y: .value("Value", p.value),
                                  series: .value("Stretch", stretch.id))
@@ -437,7 +517,7 @@ struct MetricDetailView: View {
                         .foregroundStyle(metric.accent)
                         .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
                 }
-                ForEach(visiblePoints) { p in
+                ForEach(curve) { p in
                     AreaMark(x: .value("Date", p.date), y: .value("Value", p.value))
                         .interpolationMethod(.linear)
                         .foregroundStyle(
@@ -447,6 +527,14 @@ struct MetricDetailView: View {
                             )
                         )
                 }
+                ForEach(workoutMarks(curve)) { p in
+                    PointMark(x: .value("Date", p.date), y: .value("Value", p.value))
+                        .symbol {
+                            Circle().fill(Color.appBackground)
+                                .overlay { Circle().strokeBorder(metric.accent, lineWidth: 2) }
+                                .frame(width: 9, height: 9)
+                        }
+                }
                 if let p = scrubbedPoint {
                     RuleMark(x: .value("Scrub", p.date))
                         .foregroundStyle(.secondary.opacity(0.6))
@@ -454,7 +542,7 @@ struct MetricDetailView: View {
                 }
             }
             .chartScrubbing($scrubDate) { date in
-                visiblePoints.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })?.date
+                curve.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })?.date
             }
             .chartYScale(domain: axis.domain)
             .chartYAxis {
