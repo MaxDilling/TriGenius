@@ -15,7 +15,8 @@ import Combine
 //   • Tissue Load: the structural load card → its grid / group detail.
 //   • AI insight: the coach's one-line read on the week → chat, prefilled.
 //
-// "Edit Dashboard" beneath them opens `DashboardLayoutView` as a sheet.
+// "Edit Dashboard" (beneath them, or a long press on any card) starts the edit mode of
+// `DashboardEditing.swift`; its "+" opens `DashboardLayoutView` as a sheet.
 //
 // Everything that leads somewhere carries a `Chevron`.
 //
@@ -39,6 +40,9 @@ struct DashboardView: View {
     @State private var showsTissueGrid = false
     /// The group a tapped Tissue Load row opens.
     @State private var selectedGroup: TissueGroup?
+    @State private var isEditing = false
+    @State private var drag: SectionDrag?
+    @State private var frames = SectionFrames()
     @State private var showsLayout = false
     /// The improvement whose marker page is open.
     @State private var openedMilestone: MarkerMilestone?
@@ -59,32 +63,20 @@ struct DashboardView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: Theme.Spacing.xl) {
-                if viewModel.isLoading && viewModel.stats.pmc == nil {
-                    ProgressView("Loading…").padding(.top, 60)
-                } else {
-                    if let error = viewModel.errorMessage {
-                        Text(error).font(.caption).foregroundStyle(Theme.Palette.danger)
-                    }
-                    header
-                    milestoneCard
-                    ForEach(settings.dashboardLayout.filter(\.isVisible)) { item in
-                        sectionView(item.section)
-                    }
-                    Button("Edit Dashboard") { showsLayout = true }
-                        .buttonStyle(.glass)
-                }
-            }
-            .padding(Theme.Spacing.l)
-            .animation(.snappy, value: milestones.milestones)
-        }
-        .background(Color.appBackground)
-        .onAppear { isOnScreen = true }
-        .onDisappear { isOnScreen = false }
+        page
         .navigationDestination(item: $openedMilestone) { milestone in
             if let metric = PerformanceMetric.metric(for: milestone.key) {
                 MetricDetailDestination(metric: metric, date: milestone.since)
+            }
+        }
+        .navigationDestination(isPresented: $showsTissueGrid) {
+            if let input = viewModel.tissueInput {
+                TissueLoadScreen(input: input, onAskCoach: { router.ask($0) })
+            }
+        }
+        .navigationDestination(item: $selectedGroup) { group in
+            if let input = viewModel.tissueInput, let detail = TissueGroupDetailModel.make(group: group, input: input) {
+                TissueGroupDetail(model: detail, onAskCoach: { router.ask($0) })
             }
         }
         #if os(iOS)
@@ -135,15 +127,141 @@ struct DashboardView: View {
         }
     }
 
+    /// The scrolling content and its edit mode.
+    private var page: some View {
+        ScrollView {
+            VStack(spacing: Theme.Spacing.xl) {
+                if viewModel.isLoading && viewModel.stats.pmc == nil {
+                    ProgressView("Loading…").padding(.top, 60)
+                } else {
+                    if let error = viewModel.errorMessage {
+                        Text(error).font(.caption).foregroundStyle(Theme.Palette.danger)
+                    }
+                    if !isEditing { header }
+                    milestoneCard
+                    sections
+                    if !isEditing {
+                        Button("Edit Dashboard") { isEditing = true }
+                            .buttonStyle(.glass)
+                    }
+                }
+            }
+            .padding(Theme.Spacing.l)
+            .animation(.snappy, value: milestones.milestones)
+        }
+        .safeAreaBar(edge: .top) {
+            if isEditing {
+                ScreenHeader("Edit Dashboard") { editControls }
+                    .padding(.horizontal)
+                    .padding(.vertical, Theme.Spacing.s)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.snappy, value: isEditing)
+        // On the scroll view, not on the stacks inside it: there the dropped card flies
+        // off by the scroll offset before it lands.
+        .reorderContainer(for: StatCard.self) { move in
+            withAnimation(.snappy) {
+                settings.pinnedCards.move(move.sources, before: move.target, isShown: shownCards.contains)
+            }
+        }
+        .overlay(alignment: .top) { liftedSection }
+        .coordinateSpace(.named(Self.space))
+        .sensoryFeedback(.impact(weight: .medium), trigger: drag?.section) { $1 != nil }
+        .sensoryFeedback(.selection, trigger: drag?.order) { $0 != nil && $1 != nil }
+        .background(Color.appBackground)
+        .environment(\.dashboardEditing, $isEditing)
+        .sensoryFeedback(.impact, trigger: isEditing)
+        .onAppear { isOnScreen = true }
+        .onDisappear {
+            isOnScreen = false
+            isEditing = false
+        }
+        .onChange(of: scenePhase) { if scenePhase == .background { isEditing = false } }
+        .onChange(of: isEditing) { if !isEditing { drag = nil } }
+    }
+
+    private var sections: some View {
+        ForEach(drag?.order ?? visibleSections) { section in
+            sectionView(section)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: {
+                    frames.frames[section] = $0
+                }
+                .animation(nil) { $0.opacity(drag?.section == section ? 0 : 1) }
+        }
+    }
+
+    private var visibleSections: [DashboardSection] {
+        settings.dashboardLayout.filter(\.isVisible).map(\.section)
+    }
+
+    // MARK: Moving a section
+
+    private nonisolated static let space = "dashboard"
+
+    @ViewBuilder private var liftedSection: some View {
+        if let drag {
+            sectionView(drag.section)
+                .padding(.horizontal, Theme.Spacing.l)
+                .scaleEffect(drag.isLanding ? 1 : 1.03)
+                .shadow(color: .black.opacity(drag.isLanding ? 0 : 0.2), radius: 16, y: 8)
+                .offset(y: drag.top)
+                .allowsHitTesting(false)
+                .transition(.identity)
+        }
+    }
+
+    private func dragSection(_ section: DashboardSection, to location: CGPoint) {
+        guard var drag else {
+            guard let frame = frames.frames[section] else { return }
+            withAnimation(.snappy) {
+                self.drag = SectionDrag(section: section, order: visibleSections,
+                                        grab: location.y - frame.minY, top: frame.minY)
+            }
+            return
+        }
+        guard drag.section == section, !drag.isLanding else { return }
+        drag.top = location.y - drag.grab
+        self.drag?.top = drag.top
+        drag.reorder(frames: frames.frames)
+        if drag.order != self.drag?.order { withAnimation(.snappy) { self.drag?.order = drag.order } }
+    }
+
+    private func dropSection() {
+        guard let drag, !drag.isLanding else { return }
+        let next = drag.order.drop { $0 != drag.section }.dropFirst().first
+        settings.dashboardLayout.move([drag.section], before: next, isShown: \.isVisible)
+        withAnimation(.snappy) {
+            self.drag?.isLanding = true
+            if let slot = frames.frames[drag.section] { self.drag?.top = slot.minY }
+        } completion: {
+            withAnimation(.snappy) { self.drag = nil }
+        }
+    }
+
+    private func sectionHandle(_ section: DashboardSection) -> some ViewModifier {
+        SectionHandle(isEnabled: isEditing, space: Self.space,
+                      onChange: { dragSection(section, to: $0) }, onEnd: dropSection)
+    }
+
     /// Renders one configurable dashboard section (order + visibility come from
     /// `AppSettings.dashboardLayout`; the header stays fixed above them).
     @ViewBuilder private func sectionView(_ section: DashboardSection) -> some View {
         switch section {
-        case .upNext: upNext
+        case .upNext: upNext.modifier(sectionHandle(section))
         case .pinned: pinned
-        case .tissueLoad: tissueLoad
-        case .aiInsight: aiInsightCard
+        case .tissueLoad: tissueLoad.modifier(sectionHandle(section))
+        case .aiInsight: aiInsightCard.modifier(sectionHandle(section))
         }
+    }
+
+    /// A section's card while editing: enough to tell it by, short enough that all
+    /// sections fit a phone screen.
+    private static let editingHeight: CGFloat = 120
+
+    private func hide(_ section: DashboardSection) {
+        guard let index = settings.dashboardLayout.firstIndex(where: { $0.section == section }) else { return }
+        withAnimation(.snappy) { settings.dashboardLayout[index].isVisible = false }
     }
 
     /// Cheap, DB-free fingerprint of the non-DB inputs the weekly targets depend on
@@ -189,6 +307,21 @@ struct DashboardView: View {
         }
     }
 
+    private var editControls: some View {
+        HStack(spacing: 0) {
+            Button { showsLayout = true } label: {
+                Image(systemName: "plus").font(.title3).headerSegment()
+            }
+            .accessibilityLabel("Add Cards")
+            Button { isEditing = false } label: {
+                Text("Done").font(.body.weight(.semibold)).headerSegment()
+            }
+            .keyboardShortcut(.cancelAction)
+        }
+        .buttonStyle(.plain)
+        .headerPill()
+    }
+
     private var greeting: String {
         if let name = athleteName, !name.isEmpty { return "Hi \(name)" }
         return "Hi there"
@@ -197,7 +330,7 @@ struct DashboardView: View {
     // MARK: Milestones
 
     @ViewBuilder private var milestoneCard: some View {
-        if !milestones.milestones.isEmpty {
+        if !milestones.milestones.isEmpty, !isEditing {
             MarkerMilestoneCard(
                 milestones: milestones.milestones,
                 hasPlayed: milestones.hasPlayed,
@@ -216,40 +349,42 @@ struct DashboardView: View {
 
     // MARK: Pinned
 
+    /// Only cards with data: `reorderable()` gives an empty one a cell all the same.
+    private var shownCards: [StatCard] {
+        settings.pinnedCards.filter { StatCardView.hasData($0, in: viewModel.stats) }
+    }
+
     private var pinned: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             SectionHeading("Pinned") {
-                NavigationLink { StatisticsView(weeklyStructure: weeklyStructure) } label: {
-                    HStack(spacing: Theme.Spacing.xs) {
-                        Text("All Stats").font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
-                        Chevron()
+                if !isEditing {
+                    NavigationLink { StatisticsView(weeklyStructure: weeklyStructure) } label: {
+                        HStack(spacing: Theme.Spacing.xs) {
+                            Text("All Stats").font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
+                            Chevron()
+                        }
                     }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            // Below it, a press lifts a card.
+            .modifier(sectionHandle(.pinned))
             let stats = viewModel.stats
             if stats.pmc?.snapshot == nil {
                 Text("No training-load data yet. Sync your activities to see CTL / ATL / TSB.")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .contentCard()
             }
-            let cards = settings.pinnedCards.filter { $0.metric.map { stats.histories[$0.key] != nil } ?? true }
-            ForEach(StatCard.rows(cards, wide: wide.isWide, fitnessParts: stats.pmc?.snapshot?.showsStrength == true), id: \.self) { row in
-                if row[0].span(wide: wide.isWide) == nil || (!wide.isWide && row.count == 1) {
-                    StatCardView(card: row[0], stats: stats, markerRange: .threeMonths)
-                } else if wide.isWide {
-                    SpanGrid(columns: 4, spacing: Theme.Spacing.m) {
-                        ForEach(row) { card in
-                            StatCardView(card: card, stats: stats, markerRange: .threeMonths)
-                                .layoutValue(key: SpanGrid.Span.self, value: card.span(wide: true) ?? 1)
-                        }
-                    }
-                } else {
-                    LazyVGrid(columns: SummaryTile.columns(wide: false), spacing: Theme.Spacing.m) {
-                        ForEach(row) { StatCardView(card: $0, stats: stats, markerRange: .threeMonths) }
-                    }
+            SpanGrid(columns: wide.isWide ? 4 : nil, spacing: Theme.Spacing.m) {
+                ForEach(shownCards) { card in
+                    StatCardView(card: card, stats: stats, markerRange: .threeMonths)
+                        .editableCard(isEditing) { withAnimation(.snappy) { settings.togglePin(card) } }
+                        .gridSpan(card.span(wide: wide.isWide, fitnessParts: stats.pmc?.snapshot?.showsStrength == true))
                 }
+                .reorderable()
             }
+            // Every section short, so any place is in reach without scrolling.
+            .cutShort(drag == nil ? nil : Self.editingHeight, surface: .appBackground)
         }
     }
 
@@ -269,16 +404,8 @@ struct DashboardView: View {
                                onAskCoach: { router.openChat(prefill: $0) })
                     .contentShape(Rectangle())
                     .onTapGesture { showsTissueGrid = true }
-            }
-            .navigationDestination(isPresented: $showsTissueGrid) {
-                if let input = viewModel.tissueInput {
-                    TissueLoadScreen(input: input, onAskCoach: { router.ask($0) })
-                }
-            }
-            .navigationDestination(item: $selectedGroup) { group in
-                if let input = viewModel.tissueInput, let detail = TissueGroupDetailModel.make(group: group, input: input) {
-                    TissueGroupDetail(model: detail, onAskCoach: { router.ask($0) })
-                }
+                    .editDashboardMenu()
+                    .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.tissueLoad) }
             }
         }
     }
@@ -307,6 +434,8 @@ struct DashboardView: View {
             .coachAccent()
             .contentShape(Rectangle())
             .onTapGesture { router.openChat(prefill: viewModel.insightFollowUpPrompt) }
+            .editDashboardMenu()
+            .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.aiInsight) }
         }
     }
 
@@ -332,23 +461,27 @@ struct DashboardView: View {
             SectionHeading("Up Next")
 
             let items = upNextItems
-            if items.isEmpty {
-                Text("No workouts logged or planned.")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .contentCard()
-            } else if wide.isWide, items.count > 3 {
-                // Split in halves rather than interleaved: the agenda is date-sorted,
-                // so each column stays chronological on its own.
-                let split = (items.count + 1) / 2
-                HStack(alignment: .top, spacing: 0) {
-                    upNextColumn(Array(items.prefix(split)))
-                    Divider()
-                    upNextColumn(Array(items.dropFirst(split)))
+            Group {
+                if items.isEmpty {
+                    Text("No workouts logged or planned.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                        .contentCard()
+                } else if wide.isWide, items.count > 3 {
+                    // Split in halves rather than interleaved: the agenda is date-sorted,
+                    // so each column stays chronological on its own.
+                    let split = (items.count + 1) / 2
+                    HStack(alignment: .top, spacing: 0) {
+                        upNextColumn(Array(items.prefix(split)))
+                        Divider()
+                        upNextColumn(Array(items.dropFirst(split)))
+                    }
+                    .contentCard(padding: 0)
+                } else {
+                    upNextColumn(items).contentCard(padding: 0)
                 }
-                .contentCard(padding: 0)
-            } else {
-                upNextColumn(items).contentCard(padding: 0)
             }
+            .editDashboardMenu()
+            .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.upNext) }
         }
     }
 
@@ -416,5 +549,12 @@ private struct UpNextItem: Identifiable {
             return parts.joined(separator: " · ")
         }
         return planned?.plannedSummaryLine() ?? ""
+    }
+}
+
+private extension ReorderDifference {
+    /// The item to insert before; nil at the end.
+    var target: ItemID? {
+        if case .before(let id) = destination.position { id } else { nil }
     }
 }

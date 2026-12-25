@@ -24,14 +24,9 @@ struct StatisticsView: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
                 if let pmc = viewModel.pmc {
                     section("Fitness & Form") {
-                        ForEach(StatCard.rows(StatCard.pmcTiles, wide: wide.isWide,
-                                              fitnessParts: pmc.snapshot?.showsStrength == true), id: \.self) { row in
-                            if row.count == 1 {
-                                card(row[0])
-                            } else {
-                                LazyVGrid(columns: SummaryTile.columns(wide: wide.isWide, fill: 4), spacing: Theme.Spacing.m) {
-                                    ForEach(row) { card($0) }
-                                }
+                        SpanGrid(columns: wide.isWide ? 4 : nil, spacing: Theme.Spacing.m) {
+                            ForEach(StatCard.pmcTiles) {
+                                card($0).gridSpan($0.span(wide: wide.isWide, fitnessParts: pmc.snapshot?.showsStrength == true))
                             }
                         }
                     }

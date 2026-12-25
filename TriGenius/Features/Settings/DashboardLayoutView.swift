@@ -34,7 +34,8 @@ struct DashboardLayoutView: View {
                 let unpinned = group.cards.filter { !settings.pinnedCards.contains($0) }
                 if !unpinned.isEmpty {
                     Section(group.title) {
-                        ForEach(unpinned) { cardRow($0, pinned: false) }
+                        // Another identity than a pinned row, or a card just pinned gets no drag handle.
+                        ForEach(unpinned, id: \.title) { cardRow($0, pinned: false) }
                     }
                 }
             }

@@ -40,15 +40,12 @@ struct SummaryTile: View {
         hoverDate.flatMap { date in series.first { $0.date == date } }
     }
 
-    /// Tiles flow into as many columns as fit; a fixed set of `fill` tiles spreads
-    /// across the full width instead where there is room. The compact minimum is the
-    /// narrowest tile whose title ("Fitness (CTL)") doesn't truncate — still two
+    /// The narrowest tile whose title ("Fitness (CTL)") doesn't truncate — still two
     /// columns on the smallest iPhone.
-    static func columns(wide: Bool, fill: Int? = nil) -> [GridItem] {
-        if wide, let fill {
-            return Array(repeating: GridItem(.flexible(), spacing: Theme.Spacing.m), count: fill)
-        }
-        return [GridItem(.adaptive(minimum: wide ? 240 : 165), spacing: Theme.Spacing.m)]
+    static let compactMinWidth: CGFloat = 165
+    /// Tiles flow into as many columns as fit.
+    static func columns(wide: Bool) -> [GridItem] {
+        [GridItem(.adaptive(minimum: wide ? 240 : compactMinWidth), spacing: Theme.Spacing.m)]
     }
 
     var body: some View {

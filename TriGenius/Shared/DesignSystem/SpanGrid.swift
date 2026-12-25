@@ -1,13 +1,21 @@
 import SwiftUI
 
-/// Equal columns that cells fill in order, each taking its `Span` of them and
+/// Equal columns that cells fill in order, each taking its `gridSpan` of them and
 /// wrapping once it no longer fits the line. A line is as tall as its tallest cell,
 /// and every cell of it is offered that height.
 struct SpanGrid: Layout {
-    let columns: Int
+    /// nil: as many tiles as fit side by side, the last cell of a short line taking the
+    /// rest of it.
+    let columns: Int?
     let spacing: CGFloat
 
-    struct Span: LayoutValueKey { static let defaultValue = 1 }
+    /// The whole line, however many columns it has.
+    static let fullSpan = 1000
+
+    /// An alignment guide rather than a layout value, which `reorderable()` drops.
+    fileprivate enum Span: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { 1 }
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions().width
@@ -22,25 +30,39 @@ struct SpanGrid: Layout {
     }
 
     private func frames(width: CGFloat, _ subviews: Subviews) -> [CGRect] {
+        let columns = self.columns ?? max(1, Int((width + spacing) / (SummaryTile.compactMinWidth + spacing)))
         let unit = (width - spacing * CGFloat(columns - 1)) / CGFloat(columns)
         var frames: [CGRect] = []
-        var column = 0, lineStart = 0, y: CGFloat = 0
+        var line: [(subview: LayoutSubview, span: Int)] = []
+        var y: CGFloat = 0
         func closeLine() {
-            let height = frames[lineStart...].map(\.height).max() ?? 0
-            for i in lineStart..<frames.count { frames[i].size.height = height }
+            guard !line.isEmpty else { return }
+            if self.columns == nil { line[line.count - 1].span += columns - line.map(\.span).reduce(0, +) }
+            let widths = line.map { unit * CGFloat($0.span) + spacing * CGFloat($0.span - 1) }
+            let height = zip(line, widths).map { cell, width in
+                cell.subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+            }.max() ?? 0
+            var x: CGFloat = 0
+            for width in widths {
+                frames.append(CGRect(x: x, y: y, width: width, height: height))
+                x += width + spacing
+            }
             y += height + spacing
-            column = 0
-            lineStart = frames.count
+            line = []
         }
         for subview in subviews {
-            let span = min(subview[Span.self], columns)
-            if column + span > columns { closeLine() }
-            let cellWidth = unit * CGFloat(span) + spacing * CGFloat(span - 1)
-            let height = subview.sizeThatFits(ProposedViewSize(width: cellWidth, height: nil)).height
-            frames.append(CGRect(x: CGFloat(column) * (unit + spacing), y: y, width: cellWidth, height: height))
-            column += span
+            let span = min(Int(subview.dimensions(in: .unspecified)[HorizontalAlignment(Span.self)]), columns)
+            if line.map(\.span).reduce(0, +) + span > columns { closeLine() }
+            line.append((subview, span))
         }
         closeLine()
         return frames
+    }
+}
+
+extension View {
+    /// How many columns this cell of a `SpanGrid` takes.
+    func gridSpan(_ columns: Int) -> some View {
+        alignmentGuide(HorizontalAlignment(SpanGrid.Span.self)) { _ in CGFloat(columns) }
     }
 }

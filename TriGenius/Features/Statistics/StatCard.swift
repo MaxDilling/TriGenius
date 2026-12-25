@@ -59,30 +59,13 @@ struct StatCard: Hashable, Identifiable {
 
     var title: String { Self.fixedTitles[self] ?? metric?.title ?? id }
 
-    /// The grid columns a card takes: one for a `SummaryTile`, two for Weekly Target
-    /// on wide layouts (filling a line's gap beside the tiles); nil stands alone at
-    /// full width.
-    func span(wide: Bool) -> Int? {
+    /// The columns a card takes in a `SpanGrid`: one for a `SummaryTile`, two for Weekly
+    /// Target on wide layouts (filling a line's gap beside the tiles), else all of them —
+    /// on narrow layouts so does the Fitness card once it shows its two parts.
+    func span(wide: Bool, fitnessParts: Bool) -> Int {
+        if self == .ctl, fitnessParts, !wide { return SpanGrid.fullSpan }
         if metric != nil || Self.pmcTiles.contains(self) { return 1 }
-        return wide && self == .weeklyTarget ? 2 : nil
-    }
-
-    /// The cards as laid out: consecutive grid cards share one grid, a full-width
-    /// card stands alone. On narrow layouts so does the Fitness card once it shows its
-    /// two parts, and a tile that would leave half a line empty.
-    static func rows(_ cards: [StatCard], wide: Bool, fitnessParts: Bool) -> [[StatCard]] {
-        func inGrid(_ card: StatCard) -> Bool {
-            card.span(wide: wide) != nil && (wide || !fitnessParts || card != .ctl)
-        }
-        let rows: [[StatCard]] = cards.reduce(into: []) { rows, card in
-            if inGrid(card), let last = rows.last?.last, inGrid(last) {
-                rows[rows.count - 1].append(card)
-            } else {
-                rows.append([card])
-            }
-        }
-        guard !wide else { return rows }
-        return rows.flatMap { $0.count > 1 && $0.count % 2 == 1 ? [$0.dropLast(), [$0[$0.count - 1]]] : [$0] }
+        return wide && self == .weeklyTarget ? 2 : SpanGrid.fullSpan
     }
 }
 
@@ -96,6 +79,7 @@ struct StatCardView: View {
     /// The marker tiles' window when it differs from the view model's range.
     var markerRange: TimeRange?
     @EnvironmentObject private var settings: AppSettings
+    @Environment(\.dashboardEditing) private var editing
 
     var body: some View {
         content
@@ -106,7 +90,19 @@ struct StatCardView: View {
                 let pinned = settings.pinnedCards.contains(card)
                 Button(pinned ? "Unpin from Dashboard" : "Pin to Dashboard",
                        systemImage: pinned ? "pin.slash" : "pin") { settings.togglePin(card) }
+                if let editing { EditDashboardButton(isEditing: editing) }
             }
+    }
+
+    /// Whether the card has something to show.
+    static func hasData(_ card: StatCard, in stats: StatisticsViewModel) -> Bool {
+        switch card {
+        case .ctl, .atl, .tsb, .ramp: stats.pmc != nil
+        case .fitnessPlan: !stats.ctlTrend.actual.isEmpty
+        case .weeklyTarget: stats.week?.visibleFamilies.isEmpty == false
+        case .muscleVolume: stats.muscleVolume != nil
+        default: card.metric.map { stats.histories[$0.key] != nil } ?? true
+        }
     }
 
     @ViewBuilder private var content: some View {
