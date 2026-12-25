@@ -18,7 +18,7 @@ enum FeedbackExport {
         ]
         export["athlete_name"] = athleteName
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("trigenius-feedback.json")
-        guard let data = try? JSONSerialization.data(withJSONObject: export, options: [.prettyPrinted, .sortedKeys]),
+        guard let data = try? JSONSerialization.data(withJSONObject: export, options: .sortedKeys),
               (try? data.write(to: url, options: .atomic)) != nil else { return nil }
         return url
     }

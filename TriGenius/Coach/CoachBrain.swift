@@ -466,7 +466,7 @@ final class CoachBrain {
     /// What a rating of the reply to the n-th user message stores: the conversation
     /// up to and including that reply, with every tool call and its untruncated
     /// result, and — only when the reply came from the current session — the frozen
-    /// system prompt and the backend that produced it. nil when the turn is gone.
+    /// system prompt, the tool definitions and the backend that produced it. nil when the turn is gone.
     func ratingContext(forReplyTo n: Int) -> [String: Any]? {
         guard let start = userTurnIndex(n) else { return nil }
         var messages: [[String: Any]] = []
@@ -489,6 +489,8 @@ final class CoachBrain {
             context["system_prompt"] = sessionSystemPrompt
             context["backend"] = backend.displayName
             context["model"] = backend.modelID
+            context["tools"] = availableTools.map(\.openAIDict)
+            context["reasoning_effort"] = backend.reasoningEffort
         }
         return context
     }

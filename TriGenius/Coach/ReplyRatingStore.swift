@@ -36,7 +36,7 @@ final class ReplyRatingStore {
 
     func save(id: String, _ rating: [String: Any]) {
         guard JSONSerialization.isValidJSONObject(rating),
-              let data = try? JSONSerialization.data(withJSONObject: rating, options: [.prettyPrinted, .sortedKeys]),
+              let data = try? JSONSerialization.data(withJSONObject: rating, options: .sortedKeys),
               (try? data.write(to: file(id), options: .atomic)) != nil
         else { return }
         ids.insert(id)

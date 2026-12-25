@@ -7,6 +7,18 @@ nonisolated struct ToolDefinition {
     let description: String
     /// JSON Schema object (type: "object", properties: {...}, required: [...])
     let parameters: [String: Any]
+
+    /// The chat-completions form: what a request sends and a reply rating stores.
+    var openAIDict: [String: Any] {
+        [
+            "type": "function",
+            "function": [
+                "name": name,
+                "description": description,
+                "parameters": parameters
+            ]
+        ]
+    }
 }
 
 // MARK: - Conversation Model
@@ -89,6 +101,9 @@ protocol LLMBackend: AnyObject {
     var displayName: String { get }
     /// The model behind this backend, as recorded with a reply rating.
     var modelID: String { get }
+    /// The `reasoning.effort` each request carries, as recorded with a reply
+    /// rating; nil when none is sent.
+    var reasoningEffort: String? { get }
     var supportsTools: Bool { get }
     var isAvailable: Bool { get }
 
@@ -157,6 +172,7 @@ protocol LLMBackend: AnyObject {
 
 extension LLMBackend {
     var managesOwnConversation: Bool { false }
+    var reasoningEffort: String? { nil }
 
     func respond(
         userMessage: String,

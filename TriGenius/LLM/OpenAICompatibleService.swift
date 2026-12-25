@@ -49,7 +49,7 @@ final class OpenAICompatibleBackend: LLMBackend {
     private let extraHeaders: [String: String]
     private let timeout: TimeInterval
     private let webSearch: Bool
-    private let reasoningEffort: String?
+    let reasoningEffort: String?
     private(set) var model: String
     var modelID: String { model }
 
@@ -214,7 +214,7 @@ final class OpenAICompatibleBackend: LLMBackend {
         ]
 
         if !tools.isEmpty {
-            body["tools"] = tools.map(openAIToolDict(from:))
+            body["tools"] = tools.map(\.openAIDict)
         }
 
         if let reasoningEffort {
@@ -297,17 +297,6 @@ final class OpenAICompatibleBackend: LLMBackend {
         }
 
         return messages
-    }
-
-    private func openAIToolDict(from tool: ToolDefinition) -> [String: Any] {
-        [
-            "type": "function",
-            "function": [
-                "name": tool.name,
-                "description": tool.description,
-                "parameters": tool.parameters
-            ]
-        ]
     }
 
     // MARK: - Decoding helpers
