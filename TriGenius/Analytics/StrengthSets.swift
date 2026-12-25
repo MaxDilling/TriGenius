@@ -217,8 +217,9 @@ nonisolated enum StrengthSets {
     /// one exercise, each set as recorded. What `plan` prescribed for a set wins
     /// where the record can't stand for it: every rest (one may have been
     /// skipped) and, on an auto-load exercise, the reps its weight is judged by.
-    /// Unplanned, a rest is the recorded one rounded to 15 s and the pause after
-    /// an exercise its default (until lap).
+    /// Unplanned, a rest is the recorded one rounded to 15 s — none when that
+    /// leaves 0, a skipped rest — and the pause after an exercise its default
+    /// (until lap).
     static func plannedSteps(performed rows: [SetRow], plan: [[String: Any]] = []) -> [[String: Any]] {
         let prescribed = StrengthSession.units(planned: plan).flatMap(\.sets)
         let auto = StrengthProgression.autoKeys(plan)
@@ -248,7 +249,8 @@ nonisolated enum StrengthSets {
             switch setRest {
             case .lapButton: set["rest_until_lap"] = true
             case .timed(let seconds): set["rest_seconds"] = seconds
-            case nil: if !isLast, let rest = row.restSeconds { set["rest_seconds"] = (rest / 15).rounded() * 15 }
+            case nil:
+                if !isLast, let rest = row.restSeconds.map({ ($0 / 15).rounded() * 15 }), rest > 0 { set["rest_seconds"] = rest }
             }
 
             if isFirst {

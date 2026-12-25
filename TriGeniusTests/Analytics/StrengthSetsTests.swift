@@ -102,6 +102,13 @@ private func compare(_ planned: [[String: Any]], _ performed: [[String: Any]]) -
     #expect(StrengthSets.restAfter(steps, at: 0) == .timed(seconds: 120))
 }
 
+@Test func anUnplannedSkippedRestIsNotRepeatedAsZero() {
+    let rows = StrengthSets.rows(performed: [
+        ["exercise_id": "back_squat", "sets": [3.0, 58, 200].map { ["reps": 7, "rest_seconds": $0] as [String: Any] }],
+    ])
+    #expect(StrengthSets.plannedSets(StrengthSets.plannedSteps(performed: rows)).map { $0.restSeconds } == [nil, 60, nil])
+}
+
 @Test func aRepeatedAutoExerciseKeepsItsTargetReps() {
     var squat = plannedExercise("back_squat", reps: [8, 8])
     squat["load"] = "auto"
