@@ -299,6 +299,14 @@ final class ChatViewModel {
 
     func reset() { brain.reset() }
 
+    /// The model plan mode switches to, nil where there is none.
+    var planModel: String? { brain.planModel }
+
+    var isPlanning: Bool {
+        get { brain.isPlanning }
+        set { brain.setPlanning(newValue) }
+    }
+
     private func clearTranscript() {
         seenResetCount = brain.resetCount
         respondTask?.cancel()
@@ -525,6 +533,8 @@ struct CoachChatView: View {
                 text: $viewModel.inputText,
                 isFocused: $inputFocused,
                 isResponding: viewModel.isResponding,
+                planModel: viewModel.planModel,
+                isPlanning: $viewModel.isPlanning,
                 onSend: { viewModel.sendMessage() },
                 onStop: { viewModel.stop() }
             )
@@ -928,12 +938,51 @@ private struct InputBar: View {
     @Binding var text: String
     var isFocused: FocusState<Bool>.Binding
     let isResponding: Bool
+    /// nil hides the plan button.
+    let planModel: String?
+    @Binding var isPlanning: Bool
     let onSend: () -> Void
     let onStop: () -> Void
 
+    /// One line of input — the buttons stay beside the last line as the field grows.
+    private static let rowHeight: CGFloat = 42
+
     var body: some View {
-        HStack(spacing: 10) {
-            TextField("Message…", text: $text, axis: .vertical)
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            if isPlanning, let planModel {
+                Text("Planning with \(planModel.split(separator: "/").last.map(String.init) ?? planModel) in this chat")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .transition(.opacity)
+            }
+            messageRow
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .background(Color.appBackground)
+        .animation(.snappy, value: isPlanning)
+    }
+
+    private var planButton: some View {
+        Button { isPlanning.toggle() } label: {
+            Label("Plan", systemImage: "map")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(isPlanning ? Color.white : .primary)
+                .padding(.horizontal, Theme.Spacing.m)
+                .frame(minHeight: Self.rowHeight)
+                .background(isPlanning ? Color.blue : Color.appTertiaryBackground, in: .capsule)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .disabled(isResponding)
+        .sensoryFeedback(.selection, trigger: isPlanning)
+        .help("Plan ahead with a stronger model")
+    }
+
+    private var messageRow: some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            if planModel != nil { planButton }
+            TextField(isPlanning ? "Plan ahead…" : "Message…", text: $text, axis: .vertical)
                 .lineLimit(1...5)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
@@ -951,6 +1000,7 @@ private struct InputBar: View {
                         .font(.system(size: 32))
                         .foregroundStyle(Theme.Palette.danger)
                 }
+                .frame(minHeight: Self.rowHeight)
                 .help("Stop generating")
             } else {
                 Button(action: onSend) {
@@ -958,12 +1008,10 @@ private struct InputBar: View {
                         .font(.system(size: 32))
                         .foregroundStyle(canSend ? Color.blue : Color.appTertiaryLabel)
                 }
+                .frame(minHeight: Self.rowHeight)
                 .disabled(!canSend)
             }
         }
-        .padding(.horizontal)
-        .padding(.vertical, 10)
-        .background(Color.appBackground)
     }
 
     private var canSend: Bool {

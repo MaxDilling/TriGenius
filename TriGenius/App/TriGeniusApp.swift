@@ -156,7 +156,7 @@ struct TriGeniusApp: App {
         // not leak chat-derived queries to a cloud provider.
         brain.setWebSearch(enabled: settings.selectedBackend == .openRouter && settings.openRouterWebSearch)
         brain.setSources(read: settings.readSources, write: settings.writeTarget)
-        brain.setBackend(settings.makeBackend())
+        brain.setBackends(chat: settings.makeBackend(), plan: settings.makePlanBackend())
         // Re-push upcoming plans to the (possibly newly chosen) write target.
         Task { await DataSyncCoordinator.shared.reconcileWriteTarget(settings.writeTarget) }
     }

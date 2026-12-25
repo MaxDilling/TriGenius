@@ -171,7 +171,17 @@ final class CoachBrain {
     private(set) var conversationHistory: [ConversationTurn] = []
     private let memory: CoachMemory
     private var toolRegistry: CoachToolRegistry
+    /// The backend answering now: `chatBackend`, or `planBackend` in plan mode.
     private var backend: LLMBackend
+    @ObservationIgnored private var chatBackend: LLMBackend
+    /// nil when the active provider has no plan mode.
+    private var planBackend: LLMBackend?
+    /// This conversation runs on the plan model. Kept across a relaunch like the
+    /// conversation itself; ends with it or by the athlete's tap.
+    private(set) var isPlanning = false {
+        didSet { UserDefaults.standard.set(isPlanning, forKey: Self.planningKey) }
+    }
+    private static let planningKey = "chat_plan_mode"
     /// Active read sources (parallel). The store merges them; tools read the union.
     private(set) var readSources: Set<DataSource>
     /// Where planned workouts are written (single active target).
@@ -201,14 +211,17 @@ final class CoachBrain {
         self.readSources = readSources
         self.writeTarget = writeTarget
         self.toolRegistry = CoachToolRegistry()
-        // Default to a placeholder backend; caller sets the real one via setBackend
-        self.backend = NoAPIKeyBackend()
+        // Default to a placeholder backend; caller sets the real one via setBackends
+        let placeholder = NoAPIKeyBackend()
+        self.backend = placeholder
+        self.chatBackend = placeholder
 
         configureTools()
         // Restore a persisted session (survives app restart, cleared only by the
         // Reset button or 24h expiry). Only text turns are LLM context; a self-
-        // managing backend re-seeds from these via setBackend → reseedBackend.
+        // managing backend re-seeds from these via setBackends → reseedBackend.
         conversationHistory = Self.restoredHistory()
+        isPlanning = !conversationHistory.isEmpty && UserDefaults.standard.bool(forKey: Self.planningKey)
     }
 
     /// Rebuild `conversationHistory` from the persisted chat session — text turns
@@ -281,7 +294,7 @@ final class CoachBrain {
     }
 
     /// Register/unregister the `web_search` tool. No conversation reset: the
-    /// caller (`applyBackend`) always follows up with `setBackend`, which resets.
+    /// caller (`applyBackend`) always follows up with `setBackends`, which resets.
     func setWebSearch(enabled: Bool) {
         guard enabled != webSearchEnabled else { return }
         webSearchEnabled = enabled
@@ -301,7 +314,25 @@ final class CoachBrain {
 
     // MARK: - Backend management
 
-    func setBackend(_ backend: LLMBackend) {
+    /// The chat's backend and, if the provider has one, the plan mode's.
+    func setBackends(chat: LLMBackend, plan: LLMBackend?) {
+        chatBackend = chat
+        planBackend = plan
+        if plan == nil { isPlanning = false }
+        activate(planBackend.flatMap { isPlanning ? $0 : nil } ?? chat)
+    }
+
+    /// The plan mode's model, nil when the active provider has no plan mode.
+    var planModel: String? { planBackend?.modelID }
+
+    /// Switch this conversation to the plan model or back; it carries on either way.
+    func setPlanning(_ on: Bool) {
+        guard on != isPlanning, let planBackend else { return }
+        isPlanning = on
+        activate(on ? planBackend : chatBackend)
+    }
+
+    private func activate(_ backend: LLMBackend) {
         // Tear down any session held by the previous backend.
         self.backend.resetConversation()
         self.backend = backend
@@ -633,6 +664,7 @@ final class CoachBrain {
         // (fresh snapshot of profile/training/data-source context).
         sessionSystemPrompt = nil
         backend.resetConversation()
+        setPlanning(false)
     }
 
     // DateFormatter allocation is expensive — reuse static instances.

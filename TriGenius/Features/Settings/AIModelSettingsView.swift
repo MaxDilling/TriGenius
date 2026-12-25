@@ -91,6 +91,18 @@ struct AIModelSettingsView: View {
             }
             .onChange(of: settings.openRouterModel) { onBackendChanged() }
 
+            Picker("Plan model", selection: $settings.openRouterPlanModel) {
+                ForEach(AppSettings.availableOpenRouterModels, id: \.model) { entry in
+                    Text(entry.model).tag(entry.model)
+                }
+            }
+            .onChange(of: settings.openRouterPlanModel) { onBackendChanged() }
+            Text(settings.openRouterPlanModel == settings.openRouterModel
+                 ? "Same as the chat's model, so the chat shows no Plan button."
+                 : "Answers while Plan is switched on in the chat, for season and block planning. A stronger model costs more per reply.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
             Picker("Summary model", selection: $settings.openRouterSummaryModel) {
                 ForEach(AppSettings.availableSummaryModels, id: \.model) { entry in
                     Text(entry.model).tag(entry.model)

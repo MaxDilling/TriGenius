@@ -70,6 +70,10 @@ final class AppSettings: ObservableObject {
     @Published var openRouterSummaryModel: String {
         didSet { UserDefaults.standard.set(openRouterSummaryModel, forKey: "openrouter_summary_model") }
     }
+    /// The OpenRouter model id the chat's plan mode switches to.
+    @Published var openRouterPlanModel: String {
+        didSet { UserDefaults.standard.set(openRouterPlanModel, forKey: "openrouter_plan_model") }
+    }
     /// Give the coach the `web_search` tool (a nested OpenRouter call with the
     /// `web` plugin, billed per search). Persisted under `openrouter_web_search`.
     @Published var openRouterWebSearch: Bool {
@@ -284,6 +288,9 @@ final class AppSettings: ObservableObject {
         ("openrouter/auto", "low")
     ]
 
+    /// The plan mode's default, from `availableOpenRouterModels`.
+    static let defaultPlanModel = "openai/gpt-6.1-terra"
+
     static func openRouterReasoningEffort(for model: String) -> String? {
         availableOpenRouterModels.first { $0.model == model }?.reasoningEffort
     }
@@ -298,6 +305,7 @@ final class AppSettings: ObservableObject {
         cloudAIConsent = UserDefaults.standard.bool(forKey: "cloud_ai_consent")
         openRouterModel = Self.storedOpenRouterModel()
         openRouterSummaryModel = UserDefaults.standard.string(forKey: "openrouter_summary_model") ?? Self.availableSummaryModels[0].model
+        openRouterPlanModel = UserDefaults.standard.string(forKey: "openrouter_plan_model") ?? Self.defaultPlanModel
         openRouterWebSearch = UserDefaults.standard.bool(forKey: "openrouter_web_search")
         estimateFTPFromCP = UserDefaults.standard.bool(forKey: Self.estimateFTPFromCPKey)
         estimateCPFromRides = UserDefaults.standard.bool(forKey: Self.estimateCPFromRidesKey)
@@ -461,6 +469,13 @@ final class AppSettings: ObservableObject {
 
     func makeBackend() -> LLMBackend {
         makeBackend(openRouterModel: openRouterModel, reasoningEffort: Self.openRouterReasoningEffort(for: openRouterModel))
+    }
+
+    /// The chat's plan mode backend. nil hides the mode: only OpenRouter has a second
+    /// model to switch to, and it must differ from the chat's own.
+    func makePlanBackend() -> LLMBackend? {
+        guard selectedBackend == .openRouter, canCoachAnswer, openRouterPlanModel != openRouterModel else { return nil }
+        return makeBackend(openRouterModel: openRouterPlanModel, reasoningEffort: Self.openRouterReasoningEffort(for: openRouterPlanModel))
     }
 
     /// The dashboard AI summary's backend: the active one, on its own model when that's OpenRouter.
