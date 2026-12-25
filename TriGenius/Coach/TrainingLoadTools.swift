@@ -3,7 +3,8 @@ import Foundation
 // MARK: - Training Load Tool Handler
 //
 // Always-on and source-agnostic: the injury-relevant *derived* layer on top of
-// the local store, computed by `TrainingLoadAnalytics` so it reads the same
+// the local store — `TrainingLoadAnalytics` for volume and load, `TissueLoadModel`
+// (as `CoachTissueContext`) for the structural side — so it reads the same
 // whether activities came from Garmin or Apple Health. Replaces Garmin's
 // `get_training_status` (which returned a single, Garmin-only ACWR number — the
 // framing INJURIES.MD / CYCLING.md §5 explicitly advise against).
@@ -23,12 +24,62 @@ final class TrainingLoadToolHandler: CoachToolHandler {
                     ],
                     "required": []
                 ]
+            ),
+            ToolDefinition(
+                name: "get_tissue_load",
+                description: "Structural load per tissue group (muscle and tendon), computed by the app from completed and planned sessions, strength included. With `group`: that group in detail. Without: every group that is not clear today or has a planned conflict in `groups`, the names of all others in `clear_today`. Levels: 0 fresh, 1 light, 2 moderate, 3 loaded, 4 heavy; 0–1 means clear for hard work. `muscle_levels` / `tendon_levels` hold one morning level per day, starting today. `clear_on` is the first day the group is clear; when absent, it does not clear within the days shown. `drivers` are the past sessions that loaded it, `planned_affecting` the coming ones; `conflict: true` marks a planned load spike above the group's 30-day peak.",
+                parameters: [
+                    "type": "object",
+                    "properties": [
+                        "group": ["type": "string", "enum": TissueGroup.allCases.map(\.rawValue), "description": "One tissue group. Omit for the overview."]
+                    ],
+                    "required": []
+                ]
             )
         ]
     }
 
     func execute(name: String, arguments: [String: Any]) async throws -> String {
-        guard name == "get_training_load" else { return "Unknown training-load tool: \(name)" }
+        switch name {
+        case "get_training_load": return trainingLoad(arguments)
+        case "get_tissue_load": return try tissueLoad(arguments)
+        default: return "Unknown training-load tool: \(name)"
+        }
+    }
+
+    private func tissueLoad(_ arguments: [String: Any]) throws -> String {
+        let input = TissueCardModel.Input.live(atpPlan: ATPEngine.current()).input
+        guard input.sessionCount > 0 else {
+            return "No tissue-load data yet — no recent session loads a tissue group. Sync activities first."
+        }
+        if let name = arguments["group"] as? String {
+            guard let group = TissueGroup(rawValue: name) else {
+                return "Unknown group '\(name)'. Use one of: \(TissueGroup.allCases.map(\.rawValue).joined(separator: ", "))."
+            }
+            guard let context = CoachTissueContext.make(group: group, input: input) else {
+                return "No tissue-load data for \(name)."
+            }
+            return String(compactJSON: try Self.json(context))
+        }
+        let conflicting = Set(input.conflicts.map(\.group))
+        let (listed, clear) = input.forecasts.reduce(into: ([TissueGroup](), [String]())) { lists, forecast in
+            if TissueLogic.clearDay(forecast) == 0, !conflicting.contains(forecast.group) {
+                lists.1.append(forecast.group.rawValue)
+            } else {
+                lists.0.append(forecast.group)
+            }
+        }
+        return String(compactJSON: [
+            "groups": try listed.compactMap { CoachTissueContext.make(group: $0, input: input) }.map(Self.json),
+            "clear_today": clear
+        ])
+    }
+
+    private static func json(_ context: CoachTissueContext) throws -> Any {
+        try JSONSerialization.jsonObject(with: JSONEncoder().encode(context))
+    }
+
+    private func trainingLoad(_ arguments: [String: Any]) -> String {
         let weeks = min(max((arguments["weeks"] as? Int) ?? 6, 3), 12)
         let summary = TrainingLoadAnalytics.summary(weeks: weeks)
         guard summary.hasData else {

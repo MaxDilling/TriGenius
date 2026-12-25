@@ -80,7 +80,8 @@ is the primary value in every surface; the load levels behind it are the evidenc
   `chronicStatus` / `chronicRows`. Pure and pinned by `TriGeniusTests/Analytics/Tissue/`.
 - **`TissueLeadLine`** — the card's headline, a decision tree over fixed templates.
 - **`CoachTissueContext`** — what the coach is handed when the athlete asks about a
-  group: snake_case keys, calendar days, coarse confidence. The coach explains and
+  group, through its `get_tissue_load` tool (without a group: every group not clear or
+  in conflict): snake_case keys, calendar days, coarse confidence. The coach explains and
   offers options; it never re-derives any of these numbers.
 
 Four things are load-bearing:
