@@ -174,7 +174,8 @@ extension View {
 // MARK: - Segmented picker
 
 /// The segmented switch every heading, card and toolbar uses to change what a view
-/// shows — compact, or spanning the width it is given (`fill`).
+/// shows — compact, or spanning the width it is given (`fill`). In a toolbar only as
+/// a `SegmentedToolbarItem`.
 struct SegmentedPicker<Value: Hashable>: View {
     private let title: String
     @Binding private var selection: Value
@@ -198,5 +199,23 @@ struct SegmentedPicker<Value: Hashable>: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize(horizontal: !fill, vertical: true)
+    }
+}
+
+/// A `SegmentedPicker` in a toolbar. The segmented control draws its own glass capsule
+/// there, so the toolbar's shared one has to go or two capsules stack.
+struct SegmentedToolbarItem<Value: Hashable>: ToolbarContent {
+    private let placement: ToolbarItemPlacement
+    private let picker: SegmentedPicker<Value>
+
+    init(_ title: String, placement: ToolbarItemPlacement = .primaryAction, selection: Binding<Value>,
+         options: [Value], label: @escaping (Value) -> String) {
+        self.placement = placement
+        self.picker = SegmentedPicker(title, selection: selection, options: options, label: label)
+    }
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: placement) { picker }
+            .sharedBackgroundVisibility(.hidden)
     }
 }

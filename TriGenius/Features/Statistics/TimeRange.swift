@@ -55,9 +55,8 @@ extension View {
     func rangeBar(_ range: Binding<TimeRange>) -> some View {
         #if os(macOS)
         toolbar {
-            ToolbarItem(placement: .principal) {
-                SegmentedPicker("Range", selection: range, options: TimeRange.allCases, label: \.rawValue)
-            }
+            SegmentedToolbarItem("Range", placement: .principal, selection: range,
+                                 options: TimeRange.allCases, label: \.rawValue)
         }
         #else
         safeAreaBar(edge: .top) {

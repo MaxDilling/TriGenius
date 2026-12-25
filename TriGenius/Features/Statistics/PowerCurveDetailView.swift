@@ -45,10 +45,8 @@ struct PowerCurveDetailView: View {
         #endif
         .rangeBar($range)
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                SegmentedPicker("Scale", selection: $scale,
-                                options: PowerCurveChart.Scale.allCases, label: \.label)
-            }
+            SegmentedToolbarItem("Scale", selection: $scale,
+                                 options: PowerCurveChart.Scale.allCases, label: \.label)
         }
         .task(id: range) {
             snapshot = TrainingDataStore.shared.latestSnapshot()
