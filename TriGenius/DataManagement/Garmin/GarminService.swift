@@ -992,7 +992,7 @@ nonisolated final class GarminService: Sendable {
             if let maxHR = (defaultZones["maxHeartRateUsed"] as? NSNumber)?.intValue { settings["max_hr"] = maxHR }
             func z(_ key: String) -> Int { (defaultZones[key] as? NSNumber)?.intValue ?? 0 }
             settings["hr_zones"] = zoneBands([
-                0, z("zone1Floor"), z("zone2Floor"), z("zone3Floor"), z("zone4Floor"), z("maxHeartRateUsed")
+                0, z("zone2Floor"), z("zone3Floor"), z("zone4Floor"), z("zone5Floor"), z("maxHeartRateUsed")
             ])
         }
 

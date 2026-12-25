@@ -27,8 +27,7 @@ nonisolated enum ZoneMetric: String, CaseIterable, Codable, Sendable {
     func upperBounds(snapshot: PerformanceSnapshot, family: SportFamily) -> [Double]? {
         switch self {
         case .heartRate:
-            guard let lthr = snapshot.thresholdHR(for: family), lthr > 0 else { return nil }
-            return TSSConstants.hrZoneUpperFractionsOfLTHR.map { $0 * Double(lthr) }
+            return snapshot.hrZones.upperBounds(snapshot: snapshot, family: family)
         case .power:
             guard family == .bike, let ftp = snapshot.cyclingFTP, ftp > 0 else { return nil }
             return TSSConstants.powerZoneUpperFractionsOfFTP.map { $0 * Double(ftp) }
@@ -111,6 +110,15 @@ nonisolated enum ZoneMetric: String, CaseIterable, Codable, Sendable {
             default: return nil
             }
         }
+        // Bounds between two beats separate whole beats, so the zones don't share one.
+        if self == .heartRate, bounds.allSatisfy({ $0.truncatingRemainder(dividingBy: 1) == 0.5 }) {
+            switch (low, high) {
+            case let (nil, .some(h)): return "≤ \(Int(h - 0.5)) bpm"
+            case let (.some(l), nil): return "≥ \(Int(l + 0.5)) bpm"
+            case let (.some(l), .some(h)): return "\(Int(l + 0.5)) – \(Int(h - 0.5)) bpm"
+            default: return nil
+            }
+        }
         let unit = self == .heartRate ? "bpm" : "W"
         switch (low, high) {
         case let (nil, .some(h)): return "< \(Int(h.rounded())) \(unit)"
@@ -120,9 +128,10 @@ nonisolated enum ZoneMetric: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// The same range as percentages of threshold — always available, since it is the
-    /// model rather than the athlete's current numbers.
-    func fractionText(zone: Int) -> String? {
+    /// The same range as percentages of threshold — available without the athlete's
+    /// numbers, since it is the model. Nil for heart-rate `bounds` of another model.
+    func fractionText(zone: Int, bounds: [Double]?) -> String? {
+        if self == .heartRate, !HRZones.isThresholdModel(bounds) { return nil }
         let f = thresholdFractions
         guard f.count == 4, zone >= 0, zone < 5 else { return nil }
         func pct(_ v: Double) -> String { "\(Int((v * 100).rounded()))" }
@@ -152,13 +161,21 @@ nonisolated enum ZoneBucketing {
 
     /// Bucket every metric that has both samples and a zone model on this date, and
     /// write the result into `details` at the metric's own path. A metric missing
-    /// either input is left untouched — absence stays absence.
+    /// either input is left untouched — absence stays absence — unless what stands there
+    /// came from a heart-rate zone model the athlete has since left.
     static func apply(_ samples: ZoneSamples, to details: inout [String: Any], snapshot: PerformanceSnapshot) {
         let family = SportFamily(sportKey: details["sport"] as? String ?? "other")
         for metric in ZoneMetric.allCases {
-            guard let stream = samples[metric], !stream.isEmpty,
-                  let bounds = metric.upperBounds(snapshot: snapshot, family: family),
-                  let zones = seconds(stream, upperBounds: bounds) else { continue }
+            guard let stream = samples[metric], !stream.isEmpty else { continue }
+            guard let bounds = metric.upperBounds(snapshot: snapshot, family: family) else {
+                if metric == .heartRate, snapshot.hrZones.model != .threshold
+                    || !HRZones.isThresholdModel(ZoneDistribution.zoneBounds(details: details, metric: metric)) {
+                    details[metric.detailsPath.seconds] = nil
+                    details[metric.detailsPath.bounds] = nil
+                }
+                continue
+            }
+            guard let zones = seconds(stream, upperBounds: bounds) else { continue }
             let dict = Dictionary(uniqueKeysWithValues: zones.enumerated().map {
                 ("z\($0.offset + 1)", Int($0.element.rounded()))
             })

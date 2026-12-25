@@ -126,6 +126,7 @@ extension TrainingDataStore {
             estimateRunningVO2maxFromRuns: settings.runVO2,
             estimateCyclingLTHRFromRides: settings.bikeLTHR,
             ltPaceFractionOverride: settings.fraction,
+            hrZones: settings.hrZones,
             evidence: observations,
             sessionDates: sessions)
         if incoming.isEmpty {
@@ -181,6 +182,46 @@ extension TrainingDataStore {
         return rows.count
     }
 
+    /// Put the heart-rate time in zone of every completed workout on the chosen zone model,
+    /// from the stored histograms. No load is scored: it doesn't read the model. A choice
+    /// made while this runs supersedes it.
+    func rebucketHeartRateZones() async {
+        let model = HRZones.current
+        let history = performanceHistory()
+        let rows = (try? context.fetch(FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted }))) ?? []
+        for (i, r) in rows.enumerated() {
+            Self.rebucketHeartRate(r, history: history)
+            guard i % 25 == 24 else { continue }
+            await Task.yield()
+            guard HRZones.current == model else { return }
+        }
+        try? context.save()
+        markChanged(thresholdInputs: false)
+    }
+
+    /// Writes only what changed: every write is exported to iCloud.
+    private static func rebucketHeartRate(_ r: WorkoutRecord, history: PerformanceHistory) {
+        let snapshot = history.snapshot(asOf: r.date, resolving: ["lactate_threshold_hr", "lactate_threshold_hr_cycling"])
+        func apply(_ histogram: Data, to details: inout [String: Any]) -> Bool {
+            guard let samples = ZoneHistogram.decode(histogram)?[.heartRate] else { return false }
+            func zones(_ d: [String: Any]) -> [[Double]?] {
+                [ZoneDistribution.zoneSeconds(details: d, metric: .heartRate),
+                 ZoneDistribution.zoneBounds(details: d, metric: .heartRate)]
+            }
+            let before = zones(details)
+            ZoneBucketing.apply([.heartRate: samples], to: &details, snapshot: snapshot)
+            return zones(details) != before
+        }
+        if !r.segmentsJSON.isEmpty {
+            var segments = WorkoutSegments.decode(r.segmentsJSON)
+            var changed = false
+            for i in segments.indices where apply(segments[i].zoneHistogramData, to: &segments[i].details) { changed = true }
+            if changed { r.segmentsJSON = WorkoutSegments.encode(segments) }
+        } else if var details = r.detailsJSON.jsonObject, apply(r.zoneHistogramData, to: &details) {
+            r.detailsJSON = jsonString(details) ?? r.detailsJSON
+        }
+    }
+
     /// Re-score one stored row in place, no refetch. The athlete's other edits are already
     /// materialized into the details; their TSS goes on top (`applyManualTSS`).
     static func rescore(_ r: WorkoutRecord, history: PerformanceHistory) {
@@ -207,6 +248,7 @@ extension TrainingDataStore {
     struct Key: Equatable {
         let ftp, cp, vo2max, lthr, ltPace, runVO2, bikeLTHR: Bool
         let fraction: Double?
+        let hrZones: HRZones
     }
 
     /// The resolver and everything resolved from it, valid for exactly one state of its
@@ -246,7 +288,7 @@ extension TrainingDataStore {
                    ltPace: on(AppSettings.estimateLTPaceFromRunsKey),
                    runVO2: on(AppSettings.estimateRunningVO2maxFromRunsKey),
                    bikeLTHR: on(AppSettings.estimateCyclingLTHRFromRidesKey),
-                   fraction: AppSettings.storedLTPaceFraction)
+                   fraction: AppSettings.storedLTPaceFraction, hrZones: .current)
     }
 
     private func seriesTask(_ key: String) -> Task<[String: [MetricPoint]], Never> {

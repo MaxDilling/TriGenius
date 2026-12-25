@@ -29,6 +29,11 @@ struct PerformanceSettingsView: View {
                     ForEach(group.keys.compactMap(PerformanceMetric.metric(for:))) { row($0) }
                 }
             }
+            Section("Zones") {
+                NavigationLink { HRZoneSettingsView(settings: settings) } label: {
+                    LabeledContent("Heart Rate Zones", value: settings.hrZones.model.title)
+                }
+            }
             Section {} footer: {
                 Text("\(Image(systemName: MetricSource.calculated(nil).icon)) calculated from your training · \(Image(systemName: MetricSource.synced.icon)) synced from \(settings.metricsSource.displayName) · \(Image(systemName: MetricSource.entered.icon)) entered by you. Open a value to see its history, enter one yourself, or switch its calculation on — a calculated value replaces the synced one.")
                     .fixedSize(horizontal: false, vertical: true)

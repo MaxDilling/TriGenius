@@ -245,6 +245,19 @@ final class CoachMemory: ObservableObject {
             parts.append("Markers (current; \"was\" = 3 months ago): " + markers.joined(separator: " · "))
         }
 
+        // The bounds `hr_zones_seconds` is counted on; the coach must not assume its own.
+        let hrZones = [("run", SportFamily.run), ("bike", .bike)].compactMap { label, family in
+            ZoneMetric.heartRate.upperBounds(snapshot: now, family: family).map { bounds in
+                (label, (0..<5).compactMap { zone in
+                    ZoneMetric.heartRate.rangeText(zone: zone, bounds: bounds).map { "Z\(zone + 1) \($0)" }
+                }.joined(separator: ", "))
+            }
+        }
+        if !hrZones.isEmpty {
+            parts.append("Heart rate zones (\(now.hrZones.model.title)): " + (Set(hrZones.map(\.1)).count == 1
+                ? hrZones[0].1 : hrZones.map { "\($0): \($1)" }.joined(separator: " · ")))
+        }
+
         let sports = SportFamily.selectable.map(\.coachName)
 
         // Hard limits: stated limitations + active injuries — the binding set.

@@ -39,7 +39,7 @@ nonisolated struct CoachDatabase: Sendable {
               about: "completed workouts, one row each; a triathlon or brick has one row per leg (same workout_id, leg 1, 2, …), so count sessions with COUNT(DISTINCT workout_id). sport is 'running', 'cycling', 'swimming', 'strength' or 'other'; sport_detail is the finer type, such as 'hiking'. week_start is the week's Monday. tss is endurance only. tss_basis says how the load was computed, or 'entered by the athlete'. A strength session has hard_sets and strength_points, or strength_tss when no sets were recorded: never add these to tss. feel 1–5, rpe 1–10."),
         Table(name: "time_in_zone",
               definition: "workout_id TEXT, leg INTEGER, date TEXT, sport TEXT, metric TEXT, zone INTEGER, seconds REAL",
-              about: "metric is 'heart_rate', 'power' (cycling) or 'pace' (running); zone 1–5. Always filter one metric."),
+              about: "metric is 'heart_rate', 'power' (cycling) or 'pace' (running); zone 1–5, heart rate on the athlete's own zone model. Always filter one metric."),
         Table(name: "strength_sets",
               definition: "workout_id TEXT, date TEXT, set_number INTEGER, exercise TEXT, reps INTEGER, seconds REAL, weight_kg REAL, hard_set INTEGER, primary_muscles TEXT, secondary_muscles TEXT",
               about: "every recorded set. weight_kg is NULL for bodyweight. hard_set is 0 for warm-ups and stretches. The muscle columns are comma-separated lists such as 'quads,glutes': use LIKE '%quads%'."),

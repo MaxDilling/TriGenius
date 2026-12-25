@@ -267,6 +267,15 @@ final class AppSettings: ObservableObject {
         return v > 0 ? v : nil
     }
 
+    /// The heart-rate zone model (`HRZones`). `TrainingDataStore` reads it from defaults.
+    @Published var hrZones: HRZones {
+        didSet {
+            guard hrZones != oldValue else { return }
+            UserDefaults.standard.set(hrZones.stored, forKey: HRZones.storageKey)
+            AthleteSettingsSync.hrZonesDidChange()
+        }
+    }
+
     typealias OpenRouterModel = (model: String, reasoningEffort: String)
 
     /// A curated shortlist of tool-capable OpenRouter model ids, each fixed to the
@@ -315,6 +324,7 @@ final class AppSettings: ObservableObject {
         estimateLTPaceFromRuns = UserDefaults.standard.bool(forKey: Self.estimateLTPaceFromRunsKey)
         estimateRunningVO2maxFromRuns = UserDefaults.standard.bool(forKey: Self.estimateRunningVO2maxFromRunsKey)
         ltPaceFractionOfMAS = UserDefaults.standard.double(forKey: Self.ltPaceFractionOfMASKey)
+        hrZones = .current
         readSources = Self.loadReadSources()
         metricsSource = Self.loadMetricsSource()
         writeTarget = Self.loadWriteTarget()
@@ -341,6 +351,7 @@ final class AppSettings: ObservableObject {
         assign(\.estimateLTPaceFromRuns, UserDefaults.standard.bool(forKey: Self.estimateLTPaceFromRunsKey))
         assign(\.estimateRunningVO2maxFromRuns, UserDefaults.standard.bool(forKey: Self.estimateRunningVO2maxFromRunsKey))
         assign(\.ltPaceFractionOfMAS, UserDefaults.standard.double(forKey: Self.ltPaceFractionOfMASKey))
+        assign(\.hrZones, .current)
     }
 
     /// Re-read the layouts another device changed (`AthleteSettingsSync`).

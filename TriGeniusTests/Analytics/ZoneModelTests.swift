@@ -140,7 +140,8 @@ import Testing
 }
 
 @Test func fractionText_isTheModel_notTheAthletesNumbers() {
-    #expect(ZoneMetric.pace.fractionText(zone: 4) == "≥ 100 % of threshold speed")
-    #expect(ZoneMetric.power.fractionText(zone: 0) == "< 55 % of FTP")
-    #expect(ZoneMetric.heartRate.fractionText(zone: 1) == "79–87 % of LTHR")
+    #expect(ZoneMetric.pace.fractionText(zone: 4, bounds: nil) == "≥ 100 % of threshold speed")
+    #expect(ZoneMetric.power.fractionText(zone: 0, bounds: nil) == "< 55 % of FTP")
+    #expect(ZoneMetric.heartRate.fractionText(zone: 1, bounds: [126.4, 138.4, 146.4, 157.6]) == "79–87 % of LTHR")
+    #expect(ZoneMetric.heartRate.fractionText(zone: 1, bounds: [135.5, 143.5, 151.5, 159.5]) == nil)
 }

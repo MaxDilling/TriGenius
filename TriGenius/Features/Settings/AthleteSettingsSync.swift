@@ -12,6 +12,8 @@ import Foundation
 // key per setting, so two devices changing different switches both keep their change;
 // the same switch is last-writer-wins, which for a boolean is the only merge there is.
 //
+// The heart-rate zone model rides it too, but moves no threshold and no load.
+//
 // The dashboard layout and the tab bar ride the same mirror, so the athlete arranges them once. No
 // threshold reads them, so they take their own path past the re-resolve.
 
@@ -49,6 +51,14 @@ enum AthleteSettingsSync {
         TrainingDataStore.shared.invalidateResolvedValues()
     }
 
+    /// The heart-rate zone model changed: mirror it and move the history's time in zone onto
+    /// it. Load doesn't depend on the model, so nothing needs a rescore.
+    @MainActor static func hrZonesDidChange() {
+        cloud.set(UserDefaults.standard.string(forKey: HRZones.storageKey), forKey: HRZones.storageKey)
+        TrainingDataStore.shared.invalidateResolvedValues()
+        Task { await TrainingDataStore.shared.rebucketHeartRateZones() }
+    }
+
     /// Pull the cloud values into `settings` and keep watching for changes pushed from
     /// another device. Call once at launch.
     static func startSync(into settings: AppSettings) {
@@ -83,6 +93,11 @@ enum AthleteSettingsSync {
             let value = cloud.double(forKey: key)
             guard UserDefaults.standard.double(forKey: key) != value else { continue }
             UserDefaults.standard.set(value, forKey: key)
+            changed = true
+        }
+        if let value = cloud.string(forKey: HRZones.storageKey),
+           UserDefaults.standard.string(forKey: HRZones.storageKey) != value {
+            UserDefaults.standard.set(value, forKey: HRZones.storageKey)
             changed = true
         }
         guard changed else { return }

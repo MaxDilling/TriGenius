@@ -148,7 +148,9 @@ nonisolated enum TSSCalculator {
     }
 
     private static func hrZoneTSS(_ details: [String: Any]) -> Double? {
-        guard let zones = details["hr_zones_seconds"] as? [String: Any] else { return nil }
+        guard let zones = details["hr_zones_seconds"] as? [String: Any],
+              HRZones.isThresholdModel(ZoneDistribution.zoneBounds(details: details, metric: .heartRate))
+        else { return nil }
         var load = 0.0
         var any = false
         for (i, frac) in TSSConstants.hrZoneMidFractionOfLTHR.enumerated() {

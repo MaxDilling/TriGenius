@@ -143,6 +143,10 @@ nonisolated struct PerformanceSnapshot: Sendable {
     var cyclingLactateThrHRConfidence: EstimateConfidence = .rough
     /// Maximum heart rate, in bpm.
     var maxHR: Int?
+    /// Resting heart rate, in bpm: the 28-day median.
+    var restingHR: Double?
+    /// The zone model heart rate is bucketed on.
+    var hrZones = HRZones()
     /// Running lactate-threshold pace, in seconds per km.
     var lactateThrPaceSeconds: Double?
     /// True when `lactateThrPaceSeconds` was reconstructed from ordinary runs
@@ -265,6 +269,7 @@ nonisolated struct PerformanceHistory: Sendable {
     /// to show how the pace itself moved.
     private var ltPaceFraction: Double?
     private let evidence: [ActivityEvidence]
+    private let hrZones: HRZones
     /// The cycling VO2max filter and every ride's W′ floors, built once over every ride.
     private var cycling: Cycling?
     /// The running MAS filter as the athlete is shown it, built once the same way
@@ -292,9 +297,11 @@ nonisolated struct PerformanceHistory: Sendable {
          /// The athlete's own %HRR at threshold, when they measured it in a threshold
          /// test. Nil derives the fraction from the resolved LTHR.
          ltPaceFractionOverride: Double? = nil,
+         hrZones: HRZones = HRZones(),
          evidence: [ActivityEvidence] = [],
          sessionDates: [Date] = []) {
         self.byKey = byKey.mapValues { $0.sorted { $0.date < $1.date } }
+        self.hrZones = hrZones
         self.estimateFTPFromCP = estimateFTPFromCP
         self.estimateCPFromRides = estimateCPFromRides
         self.estimateVO2maxFromRides = estimateVO2maxFromRides
@@ -488,6 +495,8 @@ nonisolated struct PerformanceHistory: Sendable {
         // `.distantFuture` asks for the latest value, so every observation window has to
         // hang off today — not off a window ending in the year 4000.
         let anchor = min(date, .now)
+        snap.restingHR = restingHR(asOf: anchor)
+        snap.hrZones = hrZones
 
         if estimateVO2maxFromRides, wanted("vo2max_cycling"), let track = cycling?.track,
            let state = track.state(at: anchor),

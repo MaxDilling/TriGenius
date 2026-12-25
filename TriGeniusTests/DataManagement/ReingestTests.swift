@@ -172,6 +172,49 @@ final class ReingestTests {
         #expect((row.name, row.distanceKm, row.tss) == ("Race", 20, tss))
     }
 
+    /// Another zone model re-buckets history as a re-fetch under it would, legs included, moves no
+    /// load, and going back restores every number.
+    @Test func aZoneModelReachesHistoryAndLeavesTheLoad() async throws {
+        defer { UserDefaults.standard.removeObject(forKey: HRZones.storageKey) }
+        UserDefaults.standard.removeObject(forKey: HRZones.storageKey)
+        store.ingestMetrics([IngestedMetric(metricKey: "lactate_threshold_hr", value: 170, unit: "bpm", source: "manual", date: day)])
+        let samples: ZoneSamples = [.heartRate: [(130, 600), (150, 1200), (170, 300)]]
+        func hike(_ id: String, multisport: Bool) -> IngestedActivity {
+            let leg = WorkoutSegment(offsetSeconds: 0, sourceId: "leg", details: ["sport": "hiking", "duration_minutes": 35])
+            return IngestedActivity(
+                id: id, source: "garmin", date: day, sport: multisport ? "multi_sport" : "hiking", name: "Hike",
+                durationMinutes: 35, distanceKm: 3, detailsJSON: multisport ? "{}" : #"{"sport":"hiking","duration_minutes":35}"#,
+                powerCurveJSON: "", paceCurveJSON: "", streamsData: Data(),
+                segmentsJSON: multisport ? WorkoutSegments.encode([leg]) : "",
+                zoneSamples: multisport ? [:] : samples, legZoneSamples: multisport ? ["leg": samples] : [:], ingestVersion: 1)
+        }
+        let hikes = [hike("garmin:1", multisport: false), hike("garmin:2", multisport: true)]
+        func zones() -> [[Double]?] {
+            ["garmin:1", "garmin:2"].map { id in
+                store.activity(id: id)?.detailDicts.first.flatMap { ZoneDistribution.zoneSeconds(details: $0, metric: .heartRate) }
+            }
+        }
+        func load() -> [Double?] { ["garmin:1", "garmin:2"].map { store.activity(id: $0)?.tss } }
+        store.ingest(hikes)
+        let (before, tss) = (zones(), load())
+        #expect(before == [[600, 0, 1200, 0, 300], [600, 0, 1200, 0, 300]])
+        #expect(tss.allSatisfy { $0 != nil })
+
+        UserDefaults.standard.set(HRZones(model: .friel).stored, forKey: HRZones.storageKey)
+        await store.rebucketHeartRateZones()
+        #expect(zones() == [[600, 1200, 0, 0, 300], [600, 1200, 0, 0, 300]])
+        #expect(load() == tss)
+        await store.rescoreAllActivities()
+        store.ingest(hikes)
+        #expect(zones() == [[600, 1200, 0, 0, 300], [600, 1200, 0, 0, 300]])
+        #expect(load() == tss)
+
+        UserDefaults.standard.removeObject(forKey: HRZones.storageKey)
+        await store.rebucketHeartRateZones()
+        #expect(zones() == before)
+        #expect(load() == tss)
+    }
+
     @Test func correctedStrengthSetsOutliveARefetch() throws {
         let recorded: [String: Any] = ["strength": ["exercises": [["exercise_name": "Squat", "sets": [["reps": 5]]]]]]
         store.ingest([activity("garmin:1", sport: "strength_training", details: recorded, version: 1)])

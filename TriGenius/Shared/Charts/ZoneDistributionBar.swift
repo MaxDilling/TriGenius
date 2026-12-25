@@ -93,7 +93,7 @@ struct ZoneDistributionBar: View {
                 if let range = model.bounds.flatMap({ model.metric.rangeText(zone: zone, bounds: $0) }) {
                     Text(model.boundsNote.map { "\(range) (\($0))" } ?? range)
                 }
-                if let fractions = model.metric.fractionText(zone: zone) {
+                if let fractions = model.metric.fractionText(zone: zone, bounds: model.bounds) {
                     Text(fractions).foregroundStyle(.secondary)
                 }
             }
