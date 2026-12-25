@@ -32,6 +32,10 @@ final class CoachRouter {
     var openedWorkoutID: String?
     /// The workout whose feedback sheet is up — the post-workout question in the foreground.
     var feedbackWorkoutID: String?
+    /// The improvements being celebrated over the whole app; empty when none are.
+    var celebration: [MarkerMilestone] = []
+    /// The improvement whose marker page the dashboard shows.
+    var openedMilestone: MarkerMilestone?
 
     /// Switch to the Coach tab and pre-fill (but do not send) the given prompt.
     func openChat(prefill: String) {

@@ -5,9 +5,9 @@ import Combine
 //
 // The athlete's home screen. A `ScreenHeader` greeting the athlete by name, with
 // Settings as its one control and the plan line (current ATP period + countdown to
-// the next A event → Plan page) under it, a `MarkerMilestoneCard` when a performance
-// marker has improved, then the `DashboardSection` blocks in the athlete's configured
-// order/visibility (`AppSettings.dashboardLayout`):
+// the next A event → Plan page) under it, a `MarkerMilestoneCard` once an improved
+// marker had its `MilestoneCelebration`, then the `DashboardSection` blocks in the
+// athlete's configured order/visibility (`AppSettings.dashboardLayout`):
 //   • Up Next: the next four workouts — today's completed, then upcoming
 //     planned — one row per workout → its detail screen.
 //   • Pinned: the athlete's pick of `StatCard`s (`AppSettings.pinnedCards`), each
@@ -44,8 +44,6 @@ struct DashboardView: View {
     @State private var drag: SectionDrag?
     @State private var frames = SectionFrames()
     @State private var showsLayout = false
-    /// The improvement whose marker page is open.
-    @State private var openedMilestone: MarkerMilestone?
     @State private var isOnScreen = false
     @Environment(\.scenePhase) private var scenePhase
     private let milestones = MarkerMilestoneStore.shared
@@ -63,8 +61,14 @@ struct DashboardView: View {
     }
 
     var body: some View {
+        @Bindable var router = router
         page
-        .navigationDestination(item: $openedMilestone) { milestone in
+        .task(id: canCelebrate) {
+            // The screen settles first.
+            guard canCelebrate, (try? await Task.sleep(for: .seconds(0.6))) != nil else { return }
+            router.celebration = milestones.milestones
+        }
+        .navigationDestination(item: $router.openedMilestone) { milestone in
             if let metric = PerformanceMetric.metric(for: milestone.key) {
                 MetricDetailDestination(metric: metric, date: milestone.since)
             }
@@ -148,6 +152,7 @@ struct DashboardView: View {
             }
             .padding(Theme.Spacing.l)
             .animation(.snappy, value: milestones.milestones)
+            .animation(.snappy, value: milestones.hasPlayed)
         }
         .safeAreaBar(edge: .top) {
             if isEditing {
@@ -329,20 +334,21 @@ struct DashboardView: View {
 
     // MARK: Milestones
 
+    /// Whether improvements wait to be celebrated and nothing but the dashboard is in
+    /// front of the athlete.
+    private var canCelebrate: Bool {
+        !milestones.hasPlayed && !milestones.milestones.isEmpty && router.celebration.isEmpty
+            && isOnScreen && scenePhase == .active && router.selectedTab == .area(.dashboard)
+            && router.feedbackWorkoutID == nil && !showsLayout && !isEditing && drag == nil
+            && !LiveStrengthController.shared.isPresented
+    }
+
     @ViewBuilder private var milestoneCard: some View {
-        if !milestones.milestones.isEmpty, !isEditing {
-            MarkerMilestoneCard(
-                milestones: milestones.milestones,
-                hasPlayed: milestones.hasPlayed,
-                isOnScreen: isOnScreen && scenePhase == .active && router.selectedTab == .area(.dashboard)
-                    && router.feedbackWorkoutID == nil && !showsLayout
-                    && !LiveStrengthController.shared.isPresented,
-                onPlayed: { milestones.markPlayed() },
-                onOpen: { milestone in
-                    openedMilestone = milestone
-                    milestones.remove(milestone)
-                }
-            )
+        if milestones.hasPlayed, !milestones.milestones.isEmpty, !isEditing {
+            MarkerMilestoneCard(milestones: milestones.milestones) { milestone in
+                router.openedMilestone = milestone
+                milestones.remove(milestone)
+            }
             .transition(.opacity.combined(with: .scale(0.96)))
         }
     }

@@ -2,10 +2,10 @@ import Foundation
 
 // MARK: - Marker milestones
 //
-// Whether a performance marker has improved enough to be worth a small moment on the
-// dashboard. A baseline remembers a *day*, not a value: both ends of the comparison are
-// resolved from the same history under the same settings, so a re-import, a recompute or a
-// changed formula moves them together and never reads as progress.
+// Whether a performance marker has improved enough to be celebrated. A baseline remembers
+// a *day*, not a value: both ends of the comparison are resolved from the same history
+// under the same settings, so a re-import, a recompute or a changed formula moves them
+// together and never reads as progress.
 
 /// One marker's value on a date, with what it takes to say whether two are comparable.
 nonisolated struct MarkerReading: Equatable, Sendable {

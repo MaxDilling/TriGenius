@@ -34,7 +34,10 @@ final class MarkerMilestoneStore {
     }
     var hasPlayed: Bool { state.playedAt != nil }
 
-    func markPlayed() {
+    /// `shown` has had its moment. One that a sync added to while it played comes again
+    /// with the new improvement in the lead.
+    func markPlayed(_ shown: [MarkerMilestone]) {
+        guard state.milestones == shown else { return }
         state.playedAt = Date()
         save()
     }

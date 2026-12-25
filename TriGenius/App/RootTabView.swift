@@ -101,6 +101,23 @@ struct RootTabView: View {
             }
         }
         #endif
+        .overlay {
+            if !router.celebration.isEmpty {
+                let milestones = MarkerMilestoneStore.shared
+                MilestoneCelebration(
+                    milestones: router.celebration,
+                    onPlayed: { milestones.markPlayed(router.celebration) },
+                    onClose: { router.celebration = [] },
+                    onOpen: {
+                        router.celebration = []
+                        router.openedMilestone = $0
+                        milestones.remove($0)
+                    }
+                )
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.35), value: router.celebration.isEmpty)
         .environment(router)
         // The one place the window's size is knowable; sheets read it back
         // through `\.windowSize` to size themselves against it.

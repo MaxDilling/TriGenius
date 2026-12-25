@@ -19,6 +19,10 @@ The season plan (`ATPView`) is also pushed from the dashboard's plan line and th
 
 `CoachRouter` leads into the chat two ways: `ask(_:)` sends the question on arrival, for a button whose tap is the question ("Ask coach about calves" in `TissueGroupDetail`); `openChat(prefill:)` leaves it in the input field, for everything else — a notification, the dashboard insight, the Tissue Load card's suggestions. An asked question is only prefilled too while a reply is running or while the coach can't answer (`AppSettings.canCoachAnswer`: consent, key, model), so nothing leaves the device behind the athlete's back.
 
+## Milestone celebration (`Features/Dashboard/MilestoneCelebration.swift`)
+
+Improvements that wait in `MarkerMilestoneStore` play once, over the whole app: `DashboardView.canCelebrate` says when nothing but the dashboard is in front of the athlete, `CoachRouter.celebration` hands them to `RootTabView`, whose overlay covers the tab bar. The celebration counts as played once the ring has closed; left before that, it plays again. Afterwards the dashboard keeps `MarkerMilestoneCard` for the day. `Fireworks.swift` draws the show in one `Canvas`: a fixed number of sparks, each a function of time alone, stroked per colour and blurred once for the glow; the view leaves the screen with the last spark. Reduce Motion shows the end state without fireworks.
+
 ## Dashboard edit mode (`Features/Dashboard/DashboardEditing.swift`)
 
 A pinned card is moved by press-and-drag at any time. "Edit Dashboard" — in every card's long-press menu and as a button at the end — starts the edit mode: a minus on every card, sections movable too (press and hold their card, for Pinned its heading), links and menus off, the milestone card hidden, "+" for `DashboardLayoutView`. It ends with Done (Esc), on leaving the screen or in the background. Every drop is saved at once to `pinnedCards` / `dashboardLayout`; `Array.move(_:before:isShown:)` keeps the entries that aren't on screen (hidden, no data) in place.
