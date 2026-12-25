@@ -29,14 +29,17 @@ import Foundation
 
 nonisolated enum StrengthProgression {
 
-    /// An exercise's sets in one recorded session, and that session's RPE.
+    /// An exercise's sets in one recorded session, and that session's day and RPE.
     nonisolated struct Session: Sendable {
+        var date: Date
         var sets: [StrengthSets.SetRow]
         var rpe: Int?
     }
 
     static let holdingRPE = 9
     static let sessionsConsidered = 2
+    /// How far back a session still counts.
+    static let historyDays = 180
 
     /// The weight changes the equipment allows, smallest first; empty when it carries none.
     static func weightSteps(_ equipment: Exercise.Equipment) -> [Double] {
@@ -79,10 +82,11 @@ nonisolated enum StrengthProgression {
     }
 
     /// The keys (`SetRow.garminKey`) of every auto-load exercise, circuits included.
-    static func autoKeys(_ steps: [[String: Any]]) -> Set<String> {
+    /// With `frozen` also those whose auto weight is already set.
+    static func autoKeys(_ steps: [[String: Any]], frozen: Bool = false) -> Set<String> {
         steps.reduce(into: []) { keys, step in
-            if let children = step["repeat_steps"] as? [[String: Any]] { keys.formUnion(autoKeys(children)) }
-            if isAuto(step), let key = key(step) { keys.insert(key) }
+            if let children = step["repeat_steps"] as? [[String: Any]] { keys.formUnion(autoKeys(children, frozen: frozen)) }
+            if isAuto(step) || (frozen && step["load"] as? String == "set"), let key = key(step) { keys.insert(key) }
         }
     }
 

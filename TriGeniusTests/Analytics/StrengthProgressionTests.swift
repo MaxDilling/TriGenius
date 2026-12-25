@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import TriGenius
 
@@ -18,7 +19,7 @@ private func prescribed(_ id: String, reps: [Int], kg: [Double?], auto: Bool = t
 
 private func lifted(_ reps: [Int?], at kg: Double, rated effort: StrengthSets.Effort? = nil,
                     rpe: Int? = nil) -> StrengthProgression.Session {
-    .init(sets: reps.map { StrengthSets.SetRow(reps: $0, weightKg: kg, effort: effort) }, rpe: rpe)
+    .init(date: .now, sets: reps.map { StrengthSets.SetRow(reps: $0, weightKg: kg, effort: effort) }, rpe: rpe)
 }
 
 /// The planned weights after progressing, given the sessions latest first.
@@ -108,7 +109,7 @@ private let legPress = prescribed("leg_press", reps: [10, 10, 10], kg: [140, 140
 @Test func aPyramidMovesAsAWhole() {
     // 60 kg × 10 → 63.0 for 8 reps, 10 kg under the top: 73.0; 70 kg × 8 → 73.7
     // for 6. The lower one → 75 on the 5 kg step.
-    let session = StrengthProgression.Session(sets: [.init(reps: 10, weightKg: 60), .init(reps: 8, weightKg: 70)])
+    let session = StrengthProgression.Session(date: .now, sets: [.init(reps: 10, weightKg: 60), .init(reps: 8, weightKg: 70)])
     #expect(weights(pyramid, session) == [65, 75])
 }
 
@@ -117,12 +118,12 @@ private let legPress = prescribed("leg_press", reps: [10, 10, 10], kg: [140, 140
 }
 
 @Test func warmUpSetsDoNotCount() {
-    let session = StrengthProgression.Session(sets: lifted([10, 10], at: 30).sets + lifted([8, 8, 8], at: 60).sets)
+    let session = StrengthProgression.Session(date: .now, sets: lifted([10, 10], at: 30).sets + lifted([8, 8, 8], at: 60).sets)
     #expect(weights(squat8, session) == [60, 60, 60])
 }
 
 @Test func oneHeavierExtraSetIsNotTheNewWeight() {
-    let session = StrengthProgression.Session(sets: lifted([8, 8, 8], at: 60).sets + lifted([1], at: 80).sets)
+    let session = StrengthProgression.Session(date: .now, sets: lifted([8, 8, 8], at: 60).sets + lifted([1], at: 80).sets)
     #expect(weights(squat8, session) == [60, 60, 60])
 }
 
@@ -140,4 +141,11 @@ private let legPress = prescribed("leg_press", reps: [10, 10, 10], kg: [140, 140
     let circuit: [String: Any] = ["type": "repeat", "repeat_count": 2,
                                   "repeat_steps": [prescribed("goblet_squat", reps: [10], kg: [20])]]
     #expect(weights(circuit, lifted([12, 12], at: 20)) == [22, 22])
+}
+
+@Test("An exercise whose auto weight is already set counts only where asked for")
+func autoKeysFrozen() {
+    let step = PlanResolution.frozen([prescribed("back_squat", reps: [5], kg: [80])])
+    #expect(StrengthProgression.autoKeys(step).isEmpty)
+    #expect(StrengthProgression.autoKeys(step, frozen: true).count == 1)
 }

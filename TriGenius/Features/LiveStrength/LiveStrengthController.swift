@@ -25,7 +25,7 @@ final class LiveStrengthController {
     var isPresented = false
 
     @ObservationIgnored private var deadline: Task<Void, Never>?
-    @ObservationIgnored private var lifted: [String: [StrengthSets.SetRow]] = [:]
+    @ObservationIgnored private var lifted: [String: StrengthProgression.Session?] = [:]
     #if os(iOS)
     @ObservationIgnored private var recorder: LiveWorkoutRecorder?
     #endif
@@ -93,12 +93,12 @@ final class LiveStrengthController {
     }
 
     /// What was lifted on this set's exercise last time, read once per session.
-    func lastLifted(_ set: StrengthSets.SetRow) -> [StrengthSets.SetRow] {
-        guard let key = set.garminKey else { return [] }
+    func lastLifted(_ set: StrengthSets.SetRow) -> StrengthProgression.Session? {
+        guard let key = set.garminKey else { return nil }
         if let cached = lifted[key] { return cached }
-        let sets = TrainingDataStore.shared.lastLiftedSets(key: key)
-        lifted[key] = sets
-        return sets
+        let last = TrainingDataStore.shared.lastSession(key: key)
+        lifted[key] = .some(last)
+        return last
     }
 
     private func changed() {

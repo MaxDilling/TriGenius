@@ -43,24 +43,30 @@ extension Exercise {
 }
 
 extension TrainingDataStore {
-    private static let historyDays = 180
     private static let recentDays = 90
     private static let recentCount = 8
 
-    func strengthHistory(now: Date = .now) -> StrengthHistory {
-        let span = Perf.begin("strengthHistory"); defer { Perf.end(span) }
-        func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: now) ?? now }
-        let (from, to, recentFrom) = (day(-Self.historyDays), day(14), day(-Self.recentDays))
+    /// The strength records, planned and completed, from
+    /// `StrengthProgression.historyDays` before `now` up to `to`, latest first.
+    func strengthRecords(to: Date, now: Date = .now) -> [WorkoutRecord] {
+        let from = Calendar.current.date(byAdding: .day, value: -StrengthProgression.historyDays, to: now) ?? now
         // The two terms of `SportFamily.strength`; a run's details are too costly to load for nothing.
-        let records = (try? container.mainContext.fetch(FetchDescriptor<WorkoutRecord>(
+        let records = try? container.mainContext.fetch(FetchDescriptor<WorkoutRecord>(
             predicate: #Predicate {
                 $0.date >= from && $0.date <= to
                     && ($0.sport.localizedStandardContains("strength") || $0.sport.localizedStandardContains("gym"))
             },
-            sortBy: [SortDescriptor(\.date, order: .reverse)]))) ?? []
+            sortBy: [SortDescriptor(\.date, order: .reverse)]))
+        return (records ?? []).filter { $0.family == .strength }
+    }
+
+    func strengthHistory(now: Date = .now) -> StrengthHistory {
+        let span = Perf.begin("strengthHistory"); defer { Perf.end(span) }
+        func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: now) ?? now }
+        let recentFrom = day(-Self.recentDays)
 
         var history = StrengthHistory()
-        for record in records where record.family == .strength {
+        for record in strengthRecords(to: day(14), now: now) {
             guard let data = WorkoutPayloadBuilder.templateData(from: record) else { continue }
             let rows = StrengthSets.plannedSets(data["steps"] as? [[String: Any]] ?? []).filter { $0.exerciseId != nil || $0.exerciseName != nil }
             var names: [String] = []

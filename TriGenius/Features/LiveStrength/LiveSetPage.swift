@@ -77,9 +77,8 @@ struct LiveSetPage: View {
             stepperRow("Load", value: LiveFormat.load(set.weightKg), canDecrease: set.weightKg ?? 0 > 0 || set.allowsAssistance) { delta in
                 edit { $0.setLoad(($0.weightKg ?? 0) + delta * Self.weightStep) }
             }
-            let last = live.lastLifted(set)
-            if !last.isEmpty {
-                Text("Last session: \(ExerciseSetsCard.volume(last))")
+            if let last = live.lastLifted(set) {
+                Text("Last \(last.date.formatted(.dateTime.day().month())): \(ExerciseSetsCard.volume(last.sets))")
                     .font(.subheadline).foregroundStyle(.secondary)
                     .padding(.top, Theme.Spacing.s)
             }

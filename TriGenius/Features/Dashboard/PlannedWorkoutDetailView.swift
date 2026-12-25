@@ -36,6 +36,17 @@ struct PlannedWorkoutDetailView: View {
     private var exerciseBlocks: [StrengthSets.Block] {
         StrengthSets.blocks(planned: WorkoutPayloadBuilder.parseSteps(workout.stepsJSON) ?? [])
     }
+    /// When each exercise on auto weight was last done: after a long break the
+    /// weight may be too heavy.
+    private var autoWeightCaptions: [String: String] {
+        let keys = StrengthProgression.autoKeys(WorkoutPayloadBuilder.parseSteps(workout.stepsJSON) ?? [], frozen: true)
+        guard !keys.isEmpty else { return [:] }
+        let sessions = TrainingDataStore.shared.recentSessions(keys: keys, count: 1)
+        return Dictionary(uniqueKeysWithValues: keys.map { key in
+            let last = sessions[key]?.first.map { "last done \($0.date.formatted(.dateTime.day().month()))" }
+            return (key, "Auto weight · \(last ?? "not done in the last \(StrengthProgression.historyDays) days")")
+        })
+    }
     /// Planned distance, shown only for distance disciplines (run / swim). Prefixed
     /// with "~" unless the distance is exact (summed from distance-prescribed steps).
     private var distanceText: String? {
@@ -57,7 +68,7 @@ struct PlannedWorkoutDetailView: View {
                 if let structure, !structure.steps.isEmpty {
                     PlannedStructureCard(structure: structure, accent: family.color)
                 } else if !exerciseBlocks.isEmpty {
-                    ExerciseSetsCard(blocks: exerciseBlocks) { editor = .edit(workout) }
+                    ExerciseSetsCard(blocks: exerciseBlocks, captions: autoWeightCaptions) { editor = .edit(workout) }
                 }
                 if workout.hasAutomaticValues {
                     Label("Automatic weights and targets are estimates until \(PlanResolution.freezeDate(for: workout.date).formatted(date: .abbreviated, time: .omitted)), when they are set from your latest sessions and thresholds and sent to \(AppSettings.storedWriteTarget().displayName).",

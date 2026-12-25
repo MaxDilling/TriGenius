@@ -12,12 +12,15 @@ import SwiftUI
 
 struct ExerciseSetsCard: View {
     let blocks: [StrengthSets.Block]
+    /// Said under an exercise's name, by `SetRow.garminKey`.
+    let captions: [String: String]
     let onEdit: () -> Void
 
     private var wide = WideLayout()
 
-    init(blocks: [StrengthSets.Block], onEdit: @escaping () -> Void) {
+    init(blocks: [StrengthSets.Block], captions: [String: String] = [:], onEdit: @escaping () -> Void) {
         self.blocks = blocks
+        self.captions = captions
         self.onEdit = onEdit
     }
 
@@ -25,7 +28,7 @@ struct ExerciseSetsCard: View {
         enum Kind {
             case circuit(rounds: Int, restSeconds: Double?)
             case rest(StrengthSets.Rest)
-            case title(String)
+            case title(String, caption: String?)
             case set(number: Int, line: StrengthSets.Line)
         }
         let id: Int
@@ -50,7 +53,7 @@ struct ExerciseSetsCard: View {
                 case .exercise(let lines):
                     for (index, line) in lines.enumerated() {
                         if index == 0 || lines[index - 1].title != line.title {
-                            add(.title(line.title), indented: circuit, divider: !circuit)
+                            add(.title(line.title, caption: (line.set ?? line.plan)?.garminKey.flatMap { captions[$0] }), indented: circuit, divider: !circuit)
                         }
                         counts[line.title, default: 0] += 1
                         add(.set(number: counts[line.title] ?? 1, line: line), indented: circuit)
@@ -97,8 +100,11 @@ struct ExerciseSetsCard: View {
                     case .rest(let rest):
                         fullWidth(Label(Self.restLabel(rest), systemImage: "pause.circle")
                             .font(.subheadline).foregroundStyle(.secondary), row)
-                    case .title(let title):
-                        fullWidth(Text(title).font(.subheadline.weight(.semibold)), row)
+                    case .title(let title, let caption):
+                        fullWidth(VStack(alignment: .leading, spacing: 2) {
+                            Text(title).font(.subheadline.weight(.semibold))
+                            if let caption { Text(caption).font(.caption).foregroundStyle(.secondary) }
+                        }, row)
                     case .set(let number, let line):
                         GridRow {
                             Text("\(number)")

@@ -432,37 +432,27 @@ extension TrainingDataStore {
     /// The weight the athlete last prescribed for this exercise, from the most
     /// recent planned strength session that used it. The athlete's own last
     /// working weight is the only honest starting point — there is no max test.
-    func lastPlannedWeightKg(exerciseId: String, before: Date = .now) -> Double? {
-        var descriptor = FetchDescriptor<WorkoutRecord>(
-            predicate: #Predicate { $0.isPlanned && $0.date < before },
-            sortBy: [SortDescriptor(\.date, order: .reverse)]
-        )
-        descriptor.fetchLimit = 60
-        for plan in (try? context.fetch(descriptor)) ?? [] {
-            guard SportFamily(sportKey: plan.sport) == .strength,
-                  let steps = WorkoutPayloadBuilder.parseSteps(plan.stepsJSON) else { continue }
+    func lastPlannedWeightKg(exerciseId: String) -> Double? {
+        for plan in strengthRecords(to: .now) where plan.isPlanned {
+            guard let steps = WorkoutPayloadBuilder.parseSteps(plan.stepsJSON) else { continue }
             if let kg = Self.plannedWeight(in: steps, exerciseId: exerciseId) { return kg }
         }
         return nil
     }
 
-    /// Each exercise's sets in its latest `count` completed sessions, latest
-    /// first — what was lifted, matched on the key plan and record share
-    /// (`SetRow.garminKey`) — with each session's RPE. A key never recorded is absent.
-    func recentSessions(keys: Set<String>, count: Int, before: Date = .now) -> [String: [StrengthProgression.Session]] {
-        var descriptor = FetchDescriptor<WorkoutRecord>(
-            predicate: #Predicate { $0.isCompleted && $0.date < before },
-            sortBy: [SortDescriptor(\.date, order: .reverse)]
-        )
-        descriptor.fetchLimit = 60
+    /// Each exercise's sets in its latest `count` completed sessions of the last
+    /// `StrengthProgression.historyDays`, latest first — what was lifted, matched
+    /// on the key plan and record share (`SetRow.garminKey`) — with each session's
+    /// date and RPE. A key not recorded in that time is absent.
+    func recentSessions(keys: Set<String>, count: Int) -> [String: [StrengthProgression.Session]] {
         var out: [String: [StrengthProgression.Session]] = [:]
-        for record in (try? context.fetch(descriptor)) ?? [] where SportFamily(sportKey: record.sport) == .strength {
+        for record in strengthRecords(to: .now) where record.isCompleted {
             let details = record.detailsJSON.jsonObject
             let entries = (details?["strength"] as? [String: Any])?["exercises"] as? [[String: Any]]
             let rows = StrengthSets.rows(performed: entries ?? [])
             for key in keys where out[key, default: []].count < count {
                 let sets = rows.filter { $0.garminKey == key }
-                if !sets.isEmpty { out[key, default: []].append(.init(sets: sets, rpe: Coerce.int(details?["rpe"]))) }
+                if !sets.isEmpty { out[key, default: []].append(.init(date: record.date, sets: sets, rpe: Coerce.int(details?["rpe"]))) }
             }
             if keys.allSatisfy({ out[$0, default: []].count == count }) { break }
         }
@@ -478,19 +468,15 @@ extension TrainingDataStore {
         return StrengthProgression.progressing(steps) { recent[$0] ?? [] }
     }
 
-    /// The sets of the latest session that has this exercise; empty when it was never recorded.
-    func lastLiftedSets(key: String) -> [StrengthSets.SetRow] {
-        recentSessions(keys: [key], count: 1)[key]?.first?.sets ?? []
+    /// The latest session that has this exercise.
+    func lastSession(key: String) -> StrengthProgression.Session? {
+        recentSessions(keys: [key], count: 1)[key]?.first
     }
 
     /// Where a new prescription of `exercise` starts: the heaviest set the athlete
     /// last lifted on it, else the weight they last planned. Nil = bodyweight.
     func startingWeightKg(for exercise: Exercise) -> Double? {
-        lastLiftedSets(for: exercise).compactMap(\.weightKg).max() ?? lastPlannedWeightKg(exerciseId: exercise.id)
-    }
-
-    func lastLiftedSets(for exercise: Exercise) -> [StrengthSets.SetRow] {
-        lastLiftedSets(key: StrengthSets.SetRow(exerciseId: exercise.id, exerciseName: exercise.name).garminKey ?? exercise.name)
+        lastSession(key: exercise.historyKey)?.sets.compactMap(\.weightKg).max() ?? lastPlannedWeightKg(exerciseId: exercise.id)
     }
 
     /// Depth-first through circuits: the first set of the named exercise that
