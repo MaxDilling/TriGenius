@@ -123,17 +123,22 @@ final class ReingestTests {
         #expect(store.activity(id: "garmin:2")?.trainingLoad == TrainingLoad(strengthPoints: 3))
     }
 
-    /// One number for the session, its legs in proportion to their own scores.
-    @Test func anEnteredTSSOnMultisportReachesTheLegs() async throws {
+    /// Bike and run leg with 20 km and a score of their own; the parent has no intensity.
+    private func brick() -> IngestedActivity {
         func leg(_ sport: String, z2: Int) -> WorkoutSegment {
             WorkoutSegment(offsetSeconds: 0, details: ["sport": sport, "duration_minutes": 60, "distance_km": 10,
                                                        "hr_zones_seconds": ["z2": z2]])
         }
-        let brick = IngestedActivity(
+        return IngestedActivity(
             id: "garmin:1", source: "garmin", date: day, sport: "multi_sport", name: "Brick",
             durationMinutes: 120, distanceKm: 20, detailsJSON: "{}", powerCurveJSON: "", paceCurveJSON: "", streamsData: Data(),
             segmentsJSON: WorkoutSegments.encode([leg("cycling", z2: 3600), leg("running", z2: 1200)]),
             zoneSamples: [:], legZoneSamples: [:], ingestVersion: 1)
+    }
+
+    /// One number for the session, its legs in proportion to their own scores.
+    @Test func anEnteredTSSOnMultisportReachesTheLegs() async throws {
+        let brick = brick()
         store.ingest([brick])
         let row = try #require(store.activity(id: "garmin:1"))
         let computed = row.sportContributions.map(\.tss)
@@ -149,6 +154,22 @@ final class ReingestTests {
         store.overrideTSS(activityId: "garmin:1", tss: nil)
         #expect(row.sportContributions.map(\.tss) == computed)
         #expect(row.tss == total)
+    }
+
+    /// One distance has no share per discipline: the legs, their sum and the score stay as recorded,
+    /// also for a session edited before the edit was refused.
+    @Test func aMultisportSessionTakesNoDistance() throws {
+        store.ingest([brick()])
+        let row = try #require(store.activity(id: "garmin:1"))
+        let tss = try #require(row.tss)
+        store.overrideDistance(activityId: "garmin:1", distanceKm: 25)
+        #expect((row.distanceKm, row.tss) == (20, tss))
+
+        row.overridesJSON = #"{"manual_distance_m": 25000}"#
+        store.renameActivity(id: "garmin:1", name: "Race")
+        #expect((row.name, row.distanceKm, row.tss) == ("Race", 20, tss))
+        store.ingest([brick()])
+        #expect((row.name, row.distanceKm, row.tss) == ("Race", 20, tss))
     }
 
     @Test func correctedStrengthSetsOutliveARefetch() throws {

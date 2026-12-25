@@ -165,9 +165,12 @@ extension TrainingDataStore {
         guard r.overridesJSON != "{}",
               let ov = r.overridesJSON.jsonObject, !ov.isEmpty,
               var details = r.detailsJSON.jsonObject else { return }
-        for (k, v) in ov where k != Self.manualTSSKey { details[k] = v }
+        // A multisport session's distance and TSS are its legs' sums; its parent scores nothing.
+        let distance = r.segmentsJSON.isEmpty ? ov[Self.manualDistanceKey] : nil
+        for (k, v) in ov where k != Self.manualTSSKey && k != Self.manualDistanceKey { details[k] = v }
         if let name = ov["manual_name"] as? String { r.name = name }
-        if ov["manual_distance_m"] != nil {
+        if let distance {
+            details[Self.manualDistanceKey] = distance
             let (km, tss, basis) = TSSScoring.score(&details, snapshot: history.snapshot(
                 asOf: r.date, resolving: PerformanceHistory.scoringKeys(sport: r.sport, multisport: false)),
                                                     zoneSamples: ZoneHistogram.decode(r.zoneHistogramData) ?? [:])
@@ -179,6 +182,7 @@ extension TrainingDataStore {
     }
 
     private static let manualTSSKey = "manual_tss"
+    private static let manualDistanceKey = "manual_distance_m"
 
     /// Put the athlete's own TSS over the computed one. Every path that scores a row has
     /// to end here, or a re-sync or recompute erases it.
@@ -349,10 +353,11 @@ extension TrainingDataStore {
     }
 
     /// Manually override one completed activity's distance (km). The edit lives in
-    /// the override layer (survives any resync) and recomputes distance + TSS.
+    /// the override layer (survives any resync) and recomputes distance + TSS. A multisport
+    /// session takes none: one total has no share per discipline.
     func overrideDistance(activityId: String, distanceKm: Double) {
-        guard let r = activity(id: activityId) else { return }
-        setOverrides(["manual_distance_m": distanceKm * 1000], on: r)
+        guard let r = activity(id: activityId), r.segmentsJSON.isEmpty else { return }
+        setOverrides([Self.manualDistanceKey: distanceKm * 1000], on: r)
     }
 
     /// Re-run TSS + effective-distance scoring on the stored details against the

@@ -100,7 +100,7 @@ struct WorkoutActions: ViewModifier {
                             templateSave = TrainingDataStore.shared.saveTemplate(seed.workoutData)
                         }
                     }
-                    if record.family != .strength {
+                    if record.family != .strength, record.segmentsJSON.isEmpty {
                         Button {
                             distanceInput = String(format: "%.2f", record.distanceKm)
                             showDistanceEdit = true
