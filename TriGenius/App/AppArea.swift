@@ -1,0 +1,83 @@
+import Foundation
+
+/// A destination of the app. The first eight can be a tab; the rest are reached
+/// through the More page only.
+enum AppArea: String, CaseIterable, Identifiable {
+    case dashboard, coach, calendar, activities
+    case seasonPlan = "season_plan"
+    case statistics
+    case tissueLoad = "tissue_load"
+    case settings
+    case library, routes, performance
+    case strengthProfile = "strength_profile"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .dashboard: "Dashboard"
+        case .coach: "Coach"
+        case .calendar: "Calendar"
+        case .activities: "Activities"
+        case .seasonPlan: "Season Plan"
+        case .statistics: "Statistics"
+        case .tissueLoad: "Tissue Load"
+        case .settings: "Settings"
+        case .library: "Workout Library"
+        case .routes: "Route Heatmap"
+        case .performance: "Performance"
+        case .strengthProfile: "Strength Profile"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .dashboard: "chart.xyaxis.line"
+        case .coach: "bubble.left.and.bubble.right.fill"
+        case .calendar: "calendar"
+        case .activities: "figure.run"
+        case .seasonPlan: "flag.checkered"
+        case .statistics: "chart.bar.xaxis"
+        case .tissueLoad: "figure.strengthtraining.traditional"
+        case .settings: "gearshape"
+        case .library: "books.vertical"
+        case .routes: "map"
+        case .performance: "gauge.with.dots.needle.67percent"
+        case .strengthProfile: "dumbbell"
+        }
+    }
+
+    static let tabs: [AppArea] = [.dashboard, .coach, .calendar, .activities,
+                                  .seasonPlan, .statistics, .tissueLoad, .settings]
+
+    // MARK: Phone tab bar
+
+    /// Always in the tab bar: notifications and every "Ask coach" lead to the Coach, and
+    /// neither screen has a way back if pushed.
+    static let fixedTabs: [AppArea] = [.dashboard, .coach]
+    static let defaultTabBar: [AppArea] = [.dashboard, .coach, .calendar, .activities]
+    /// Five is the most a phone shows, and More takes the last place.
+    static let maxTabBarCount = 4
+
+    /// A stored tab bar made valid: known tabs, each once, the fixed ones among them.
+    static func tabBar(stored: String) -> [AppArea] {
+        var bar: [AppArea] = []
+        for area in stored.split(separator: ",").compactMap({ AppArea(rawValue: String($0)) })
+        where tabs.contains(area) && !bar.contains(area) {
+            bar.append(area)
+        }
+        bar = fixedTabs.filter { !bar.contains($0) } + bar
+        while bar.count > maxTabBarCount, let extra = bar.lastIndex(where: { !fixedTabs.contains($0) }) {
+            bar.remove(at: extra)
+        }
+        return bar
+    }
+
+    // MARK: More page
+
+    static let moreGroups: [(title: String, areas: [AppArea])] = [
+        ("Training", [.calendar, .activities, .seasonPlan, .library]),
+        ("Analysis", [.statistics, .tissueLoad, .routes]),
+        ("Athlete & App", [.performance, .strengthProfile, .settings]),
+    ]
+}

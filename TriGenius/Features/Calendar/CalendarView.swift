@@ -51,6 +51,7 @@ struct CalendarView: View {
     @State private var detail: CalendarDetailItem?
 
     #if os(iOS)
+    @Environment(\.isPresented) private var isPresented
     @Environment(\.horizontalSizeClass) private var hSize
     private var visibleCount: Int { hSize == .regular ? 7 : 3 }
     private var useColumns: Bool { hSize == .regular }
@@ -74,7 +75,9 @@ struct CalendarView: View {
         }
         .background(Color.appBackground)
         #if os(iOS)
-        .toolbar(.hidden, for: .navigationBar)
+        // Pushed from More it needs the bar's way back.
+        .toolbar(isPresented ? .visible : .hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
         #endif
         .navigationDestination(item: $detail) { item in
             switch item {

@@ -127,7 +127,7 @@ final class AppSettings: ObservableObject {
     @Published var dashboardLayout: [DashboardLayoutItem] {
         didSet {
             UserDefaults.standard.set(Self.encode(dashboardLayout), forKey: Self.dashboardSectionsKey)
-            AthleteSettingsSync.layoutDidChange()
+            AthleteSettingsSync.layoutDidChange(Self.dashboardSectionsKey)
         }
     }
     static let dashboardSectionsKey = "dashboard_sections"
@@ -135,10 +135,18 @@ final class AppSettings: ObservableObject {
     @Published var pinnedCards: [StatCard] {
         didSet {
             UserDefaults.standard.set(pinnedCards.map(\.id).joined(separator: ","), forKey: Self.dashboardPinnedKey)
-            AthleteSettingsSync.layoutDidChange()
+            AthleteSettingsSync.layoutDidChange(Self.dashboardPinnedKey)
         }
     }
     static let dashboardPinnedKey = "dashboard_pinned"
+    /// The phone's tab bar left to right, before More — a CSV of `AppArea` ids.
+    @Published var tabBar: [AppArea] {
+        didSet {
+            UserDefaults.standard.set(tabBar.map(\.rawValue).joined(separator: ","), forKey: Self.tabBarKey)
+            AthleteSettingsSync.layoutDidChange(Self.tabBarKey)
+        }
+    }
+    static let tabBarKey = "tab_bar"
     /// How much of an over-delivered discipline's surplus TSS credits the other
     /// weekly rings (0 = strict per-discipline, 1 = fully fungible). Read by
     /// `BackgroundCoordinator` (outside SwiftUI) via `storedCreditFactor()`.
@@ -309,6 +317,7 @@ final class AppSettings: ObservableObject {
         proactiveNotifications = UserDefaults.standard.bool(forKey: Self.proactiveNotificationsKey)
         dashboardLayout = Self.loadDashboardLayout()
         pinnedCards = Self.loadPinnedCards()
+        tabBar = Self.loadTabBar()
         crossTrainingCreditFactor = Self.loadCreditFactor()
     }
 
@@ -326,10 +335,11 @@ final class AppSettings: ObservableObject {
         ltPaceFractionOfMAS = UserDefaults.standard.double(forKey: Self.ltPaceFractionOfMASKey)
     }
 
-    /// Re-read the dashboard layout another device changed (`AthleteSettingsSync`).
-    func reloadDashboardLayout() {
+    /// Re-read the layouts another device changed (`AthleteSettingsSync`).
+    func reloadLayout() {
         dashboardLayout = Self.loadDashboardLayout()
         pinnedCards = Self.loadPinnedCards()
+        tabBar = Self.loadTabBar()
     }
 
     func togglePin(_ card: StatCard) {
@@ -378,6 +388,10 @@ final class AppSettings: ObservableObject {
     private static func loadPinnedCards() -> [StatCard] {
         guard let csv = UserDefaults.standard.string(forKey: dashboardPinnedKey) else { return StatCard.defaultPinned }
         return csv.split(separator: ",").compactMap { StatCard(stored: String($0)) }
+    }
+
+    private static func loadTabBar() -> [AppArea] {
+        UserDefaults.standard.string(forKey: tabBarKey).map(AppArea.tabBar(stored:)) ?? AppArea.defaultTabBar
     }
 
     // MARK: - Read-source / write-target persistence

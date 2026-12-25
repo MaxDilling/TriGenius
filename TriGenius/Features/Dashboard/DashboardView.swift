@@ -201,7 +201,7 @@ struct DashboardView: View {
             MarkerMilestoneCard(
                 milestones: milestones.milestones,
                 hasPlayed: milestones.hasPlayed,
-                isOnScreen: isOnScreen && scenePhase == .active && router.selectedTab == .dashboard
+                isOnScreen: isOnScreen && scenePhase == .active && router.selectedTab == .area(.dashboard)
                     && router.feedbackWorkoutID == nil && !showsLayout
                     && !LiveStrengthController.shared.isPresented,
                 onPlayed: { milestones.markPlayed() },

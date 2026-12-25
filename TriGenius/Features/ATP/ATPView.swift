@@ -73,6 +73,9 @@ struct ATPView: View {
         }
         .onAppear { if !loaded { load(); loaded = true } }
         .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in
+            // As a tab this screen outlives many edits by the coach; saving an event from
+            // a stale copy would undo them.
+            events = TrainingDataStore.shared.atpEvents()
             plan = ATPEngine.current()
         }
     }

@@ -12,6 +12,7 @@ struct ActivitiesView: View {
     @State private var query = ""
     @State private var filter = ActivityFilter.all
     @Environment(CoachRouter.self) private var router
+    @Environment(\.isPresented) private var isPresented
 
     var body: some View {
         @Bindable var router = router
@@ -42,7 +43,9 @@ struct ActivitiesView: View {
         .overlay { if loaded && weeks.isEmpty { emptyState } }
         .safeAreaBar(edge: .top) {
             VStack(spacing: Theme.Spacing.s) {
-                ScreenHeader("Activities") { sportMenu }
+                if !isPresented {
+                    ScreenHeader("Activities") { sportMenu.headerPill() }
+                }
                 #if os(iOS)
                 searchField
                 #endif
@@ -53,7 +56,13 @@ struct ActivitiesView: View {
         .background(Color.appBackground)
         // `searchable` needs the navigation bar, hidden on iOS — hence `searchField`.
         #if os(iOS)
-        .toolbar(.hidden, for: .navigationBar)
+        // Pushed from More, the navigation bar brings the way back and is the header.
+        .toolbar(isPresented ? .visible : .hidden, for: .navigationBar)
+        .toolbar {
+            if isPresented { ToolbarItem(placement: .primaryAction) { sportMenu } }
+        }
+        .navigationTitle("Activities")
+        .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)
         #else
         .searchable(text: $query, prompt: Self.searchPrompt)
@@ -105,7 +114,6 @@ struct ActivitiesView: View {
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .headerPill()
     }
 
     /// The week's dates, then its totals — under a sport filter only that sport's,

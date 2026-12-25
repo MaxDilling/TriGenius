@@ -12,8 +12,8 @@ import Foundation
 // key per setting, so two devices changing different switches both keep their change;
 // the same switch is last-writer-wins, which for a boolean is the only merge there is.
 //
-// The dashboard layout rides the same mirror, so the athlete arranges it once. No
-// threshold reads it, so it takes its own path past the re-resolve.
+// The dashboard layout and the tab bar ride the same mirror, so the athlete arranges them once. No
+// threshold reads them, so they take their own path past the re-resolve.
 
 enum AthleteSettingsSync {
     private static let cloud = NSUbiquitousKeyValueStore.default
@@ -26,10 +26,12 @@ enum AthleteSettingsSync {
                                 AppSettings.estimateLTPaceFromRunsKey,
                                 AppSettings.estimateRunningVO2maxFromRunsKey]
     private static let numbers = [AppSettings.ltPaceFractionOfMASKey]
-    private static let layout = [AppSettings.dashboardSectionsKey, AppSettings.dashboardPinnedKey]
+    private static let layout = [AppSettings.dashboardSectionsKey, AppSettings.dashboardPinnedKey,
+                                 AppSettings.tabBarKey]
 
-    static func layoutDidChange() {
-        for key in layout { cloud.set(UserDefaults.standard.string(forKey: key), forKey: key) }
+    /// Only the changed key: a layout this device never set would erase the cloud's.
+    static func layoutDidChange(_ key: String) {
+        cloud.set(UserDefaults.standard.string(forKey: key), forKey: key)
     }
 
     /// One athlete setting changed on this device: mirror it, and re-resolve.
@@ -70,7 +72,7 @@ enum AthleteSettingsSync {
             UserDefaults.standard.set(value, forKey: key)
             layoutChanged = true
         }
-        if layoutChanged { settings.reloadDashboardLayout() }
+        if layoutChanged { settings.reloadLayout() }
 
         var changed = false
         for key in flags where cloud.object(forKey: key) != nil {

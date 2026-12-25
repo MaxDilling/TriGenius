@@ -16,6 +16,8 @@ struct SettingsView: View {
     @State private var garminConnected = true
     @State private var calendarAccess = CalendarService.shared.accessState
     @State private var showClearDataConfirm = false
+    @State private var showsTabBarEditor = false
+    @Environment(\.hasMoreTab) private var hasMoreTab
     @State private var dataExport: ExportFile?
     #if DEBUG
     @State private var showClearDBConfirm = false
@@ -67,6 +69,19 @@ struct SettingsView: View {
             Section("App") {
                 row("Dashboard layout", icon: "rectangle.grid.1x2") {
                     DashboardLayoutView(settings: settings)
+                }
+                if hasMoreTab {
+                    Button { showsTabBarEditor = true } label: {
+                        HStack {
+                            Label { Text("Tab bar") } icon: {
+                                Image(systemName: "dock.rectangle").foregroundStyle(Color.accentColor)
+                            }
+                            Spacer()
+                            Chevron()
+                        }
+                        .contentShape(.rect)
+                    }
+                    .tint(.primary)
                 }
             }
 
@@ -227,6 +242,7 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
+        .sheet(isPresented: $showsTabBarEditor) { TabBarEditorView(settings: settings) }
         .task {
             calendarAccess = CalendarService.shared.accessState
             garminConnected = await GarminAuth.shared.isAuthenticated
