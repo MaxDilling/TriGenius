@@ -237,6 +237,8 @@ final class ATPEvent {
         notes = e.notes
         startMinute = e.startMinute
         effort = e.effort
+        // JSON key order is arbitrary: equal legs would be saved, and exported, as a change.
+        guard input.legs != e.legs else { return }
         legsJSON = (try? JSONEncoder().encode(e.legs)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
     }
 
@@ -268,13 +270,25 @@ final class ATPWeekOverride {
 // MARK: - Value DTOs (cross the actor boundary into the pure engine)
 
 /// Sendable mirror of `ATPConfig` fed to the pure ATP engine.
-struct ATPParams: Sendable {
-    let startDate: Date
-    let startingCTL: Double?
-    let methodology: ATPMethodology
-    let recoveryCycle: Int
-    let maxRampRate: Double
-    let weeklyAverageTSS: Double
+struct ATPParams: Sendable, Equatable {
+    var startDate: Date
+    var startingCTL: Double?
+    var methodology: ATPMethodology
+    var recoveryCycle: Int
+    var maxRampRate: Double
+    var weeklyAverageTSS: Double
+
+    /// `stored` with only what this edited copy changed since `opened`.
+    func changes(since opened: Self, onto stored: Self) -> Self {
+        var r = stored
+        if startDate != opened.startDate { r.startDate = startDate }
+        if startingCTL != opened.startingCTL { r.startingCTL = startingCTL }
+        if methodology != opened.methodology { r.methodology = methodology }
+        if recoveryCycle != opened.recoveryCycle { r.recoveryCycle = recoveryCycle }
+        if maxRampRate != opened.maxRampRate { r.maxRampRate = maxRampRate }
+        if weeklyAverageTSS != opened.weeklyAverageTSS { r.weeklyAverageTSS = weeklyAverageTSS }
+        return r
+    }
 }
 
 /// Sendable mirror of `ATPEvent`, and the event editor's draft.
@@ -289,6 +303,21 @@ struct ATPEventInput: Sendable, Identifiable, Hashable {
     var startMinute: Int? = nil
     var effort: RaceEffort = .race
     var legs: [RaceLeg] = []
+
+    /// `stored` with only what this edited copy changed since `opened`. Type and legs
+    /// travel together: the type decides which legs there are.
+    func changes(since opened: Self, onto stored: Self) -> Self {
+        var r = stored
+        if name != opened.name { r.name = name }
+        if date != opened.date { r.date = date }
+        if eventType != opened.eventType || legs != opened.legs { r.eventType = eventType; r.legs = legs }
+        if priority != opened.priority { r.priority = priority }
+        if targetCTL != opened.targetCTL { r.targetCTL = targetCTL }
+        if notes != opened.notes { r.notes = notes }
+        if startMinute != opened.startMinute { r.startMinute = startMinute }
+        if effort != opened.effort { r.effort = effort }
+        return r
+    }
 }
 
 /// Sendable mirror of `ATPWeekOverride`.

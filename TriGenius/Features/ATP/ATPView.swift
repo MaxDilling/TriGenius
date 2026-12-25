@@ -17,6 +17,8 @@ struct ATPView: View {
     @State private var startingCTL = 50.0
     @State private var weeklyAverageTSS = 500.0
     @State private var maxRampRate = 7.0
+    /// The setup as last read from the store: what the draft's changes are told from.
+    @State private var openedParams: ATPParams?
     @State private var events: [ATPEventInput] = []
 
     @State private var plan: ATPPlan?
@@ -56,27 +58,26 @@ struct ATPView: View {
         .toolbar {
             // A word, not a glyph: a pencil or gear leaves open whether it edits the
             // plan, an event or the app.
-            ToolbarItem(placement: .primaryAction) { Button("Setup") { showingSetup = true } }
+            ToolbarItem(placement: .primaryAction) { Button("Setup") { load(); showingSetup = true } }
         }
         .sheet(isPresented: $showingSetup) { setupSheet }
         .sheet(item: $editingEvent) { draft in
             let isExisting = events.contains { $0.id == draft.id }
             ATPEventEditSheet(
                 draft: draft, showTargetCTL: methodology == .targetCTL,
-                onSave: { saved in
-                    if let i = events.firstIndex(where: { $0.id == saved.id }) { events[i] = saved }
-                    else { events.append(saved) }
-                    events.sort { $0.date < $1.date }
-                    persistEvent(saved)
-                },
+                onSave: { persistEvent($0, opened: draft) },
                 onDelete: isExisting ? { deleteEvent(draft.id) } : nil)
         }
         .onAppear { if !loaded { load(); loaded = true } }
         .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in
-            // As a tab this screen outlives many edits by the coach; saving an event from
-            // a stale copy would undo them.
-            events = TrainingDataStore.shared.atpEvents()
-            plan = ATPEngine.current()
+            // As a tab this screen outlives many edits by the coach. An open setup keeps
+            // its draft.
+            if showingSetup {
+                events = TrainingDataStore.shared.atpEvents()
+                plan = ATPEngine.current()
+            } else {
+                load()
+            }
         }
     }
 
@@ -290,26 +291,37 @@ struct ATPView: View {
             weeklyAverageTSS = p.weeklyAverageTSS
             if let c = p.startingCTL { autoCTL = false; startingCTL = c } else { autoCTL = true }
         }
+        openedParams = draftParams
         events = store.atpEvents()
         plan = ATPEngine.current()
+    }
+
+    private var draftParams: ATPParams {
+        ATPParams(startDate: startDate, startingCTL: autoCTL ? nil : startingCTL,
+                  methodology: methodology, recoveryCycle: recoveryCycle,
+                  maxRampRate: maxRampRate, weeklyAverageTSS: weeklyAverageTSS)
     }
 
     /// Save the methodology + volume config only — events persist on edit (see
     /// `persistEvent`/`deleteEvent`). The engine re-periodizes around the existing
     /// events and pins.
     private func save() {
-        TrainingDataStore.shared.saveATPParams(ATPParams(
-            startDate: startDate, startingCTL: autoCTL ? nil : startingCTL,
-            methodology: methodology, recoveryCycle: recoveryCycle,
-            maxRampRate: maxRampRate, weeklyAverageTSS: weeklyAverageTSS))
+        let store = TrainingDataStore.shared
+        var params = draftParams
+        if let openedParams, let stored = store.atpParams() {
+            params = params.changes(since: openedParams, onto: stored)
+        }
+        store.saveATPParams(params)
         plan = ATPEngine.current()
         showingSetup = false           // back to the chart, now showing the saved plan
     }
 
     /// Upsert one event to the store and re-periodize — each event edit takes effect
     /// immediately, no Save step (the config keeps its own Save in the gear sheet).
-    private func persistEvent(_ e: ATPEventInput) {
-        TrainingDataStore.shared.upsertATPEvent(e)
+    private func persistEvent(_ edited: ATPEventInput, opened: ATPEventInput) {
+        let store = TrainingDataStore.shared
+        store.upsertATPEvent(store.atpEvent(id: edited.id).map { edited.changes(since: opened, onto: $0) } ?? edited)
+        events = store.atpEvents()
         plan = ATPEngine.current()
     }
 

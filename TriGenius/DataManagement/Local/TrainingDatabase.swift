@@ -12,6 +12,9 @@ extension Notification.Name {
     /// without triggering a full network re-sync. Emission is coalesced, so a
     /// burst of mutations (one sync) yields a single notification.
     static let trainingDataDidChange = Notification.Name("trigenius.trainingDataDidChange")
+    /// Posted by the store, before the matching `trainingDataDidChange`, when its rows
+    /// changed under the app: another device's changes arrived or duplicates were merged.
+    static let trainingDataDidImport = Notification.Name("trigenius.trainingDataDidImport")
 }
 
 // MARK: - Local Time-Series Database
@@ -60,7 +63,19 @@ final class TrainingDataStore {
         return url
     }
 
-    private init() {
+    private convenience init() {
+        self.init(container: Self.openContainer())
+        observeRemoteChanges()
+    }
+
+    /// A store over `container` that doesn't watch for CloudKit imports.
+    init(container: ModelContainer) {
+        self.container = container
+        container.mainContext.author = Self.author
+        readThrough = newestTransaction()
+    }
+
+    private static func openContainer() -> ModelContainer {
         do {
             // The on-disk store mirrors into the private CloudKit database, so the
             // athlete's history/plan/coach-memory follow them across devices. SwiftData
@@ -70,16 +85,13 @@ final class TrainingDataStore {
                 schema: TrainingDataStore.schema,
                 cloudKitDatabase: .private("iCloud.net.Narica.TriGenius")
             )
-            container = try ModelContainer(for: TrainingDataStore.schema, configurations: config)
+            return try ModelContainer(for: TrainingDataStore.schema, configurations: config)
         } catch {
             // An in-memory fallback keeps the app usable even if the on-disk
             // store can't be opened (e.g. an incompatible migration). No CloudKit here.
             let config = ModelConfiguration(isStoredInMemoryOnly: true)
-            container = try! ModelContainer(for: TrainingDataStore.schema, configurations: config)
+            return try! ModelContainer(for: TrainingDataStore.schema, configurations: config)
         }
-        container.mainContext.author = Self.author
-        readThrough = newestTransaction()
-        observeRemoteChanges()
     }
 
     /// A CloudKit merge lands in the store asynchronously; SwiftData posts
@@ -108,7 +120,7 @@ final class TrainingDataStore {
 
     /// Marks this app's own transactions in the store's history; an import carries
     /// CloudKit's author.
-    private static let author = "app"
+    static let author = "app"
     /// The last transaction `settleRemoteChanges` has dealt with; nil when unknown.
     private var readThrough: DefaultHistoryToken?
     private var hasDeduplicated = false
@@ -120,17 +132,20 @@ final class TrainingDataStore {
     /// writes have notified already, and dedup only when they can have left a duplicate
     /// (`mayDuplicate`). The first burst of a launch always dedups, for an import the
     /// previous run did not live to finish. Unreadable history counts as an import.
-    private func settleRemoteChanges() {
+    func settleRemoteChanges() {
         let new = readThrough.flatMap { token in
             try? context.fetchHistory(HistoryDescriptor<DefaultHistoryTransaction>(predicate: #Predicate { $0.token > token }))
         }
         if let new { readThrough = new.last?.token ?? readThrough } else { readThrough = newestTransaction() }
         let imported = new?.contains { $0.author != Self.author } ?? true
         if imported || !hasDeduplicated || new?.contains(where: Self.mayDuplicate) == true {
-            deduplicate()
+            let merged = deduplicate()
             hasDeduplicated = true
+            if imported || merged {
+                NotificationCenter.default.post(name: .trainingDataDidImport, object: self)
+                markChanged()
+            }
         }
-        if imported { markChanged() }
     }
 
     private func newestTransaction() -> DefaultHistoryToken? {
@@ -236,37 +251,32 @@ final class TrainingDataStore {
     // fires after every CloudKit merge.
 
     /// Collapse duplicate rows across every model down to one per natural key.
-    /// Idempotent; saves only when a duplicate was actually removed. Change
-    /// notification is the caller's concern (an import always posts one; local ingest
-    /// paths post via their own save).
-    func deduplicate() {
+    /// Idempotent; saves, and returns true, only when a duplicate was actually removed.
+    /// Change notification is the caller's concern.
+    @discardableResult
+    func deduplicate() -> Bool {
         let perf = Perf.begin("deduplicate"); defer { Perf.end(perf) }
         dedupeWorkouts()
         dedupe(PerformanceMetricRecord.self) { $0.id }
         dedupe(ATPConfig.self) { $0.id }
         dedupe(ATPEvent.self) { $0.id }
         dedupe(ATPWeekOverride.self) { DateFormatter.ymd.string(from: $0.weekStart) }
-        dedupe(ProfileRecord.self) { $0.id }
-        // An empty list means "never asked", so a row with an answer wins.
-        dedupe(WeeklyStructureRecord.self, preferring: { !$0.sports.isEmpty }) { $0.id }
-        dedupe(PreferencesRecord.self) { $0.id }
-        dedupe(SportProgressRecord.self) { $0.sport }
+        mergeCoachMemoryRows()
         dedupe(FeedbackRecord.self) { $0.id }
         dedupe(WorkoutTemplate.self) { $0.id }
-        guard context.hasChanges else { return }
+        guard context.hasChanges else { return false }
         try? context.save()
-        markChanged()
+        return true
     }
 
-    /// Delete all but the first row per natural `key` for a model type, a row that
-    /// satisfies `preferring` first. The kept row is arbitrary among equals — fine for the value-equivalent keys (a metric/day,
-    /// an ATP input); workouts get their own ref-merging pass below. Does not save.
-    func dedupe<T: PersistentModel>(_ type: T.Type, preferring: (T) -> Bool = { _ in false }, key: (T) -> String) {
+    /// Delete all but the first row per natural `key` for a model type. The kept row is
+    /// arbitrary — fine for the value-equivalent keys (a metric/day, an ATP input); the
+    /// coach memory and workouts have merging passes of their own. Does not save.
+    func dedupe<T: PersistentModel>(_ type: T.Type, key: (T) -> String) {
         let rows = (try? context.fetch(FetchDescriptor<T>())) ?? []
         guard rows.count > 1 else { return }
-        let all = rows.filter(preferring) + rows.filter { !preferring($0) }
         var seen = Set<String>()
-        for row in all where !seen.insert(key(row)).inserted { context.delete(row) }
+        for row in rows where !seen.insert(key(row)).inserted { context.delete(row) }
     }
 
     /// Collapse duplicate workout rows by identity, not just row id: a CloudKit

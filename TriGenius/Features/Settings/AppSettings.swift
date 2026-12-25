@@ -163,7 +163,7 @@ final class AppSettings: ObservableObject {
     @Published var estimateFTPFromCP: Bool {
         didSet {
             UserDefaults.standard.set(estimateFTPFromCP, forKey: Self.estimateFTPFromCPKey)
-            AthleteSettingsSync.didChange()
+            AthleteSettingsSync.didChange(Self.estimateFTPFromCPKey)
         }
     }
     static let estimateFTPFromCPKey = "estimate_ftp_from_cp"
@@ -174,7 +174,7 @@ final class AppSettings: ObservableObject {
     @Published var estimateCPFromRides: Bool {
         didSet {
             UserDefaults.standard.set(estimateCPFromRides, forKey: Self.estimateCPFromRidesKey)
-            AthleteSettingsSync.didChange()
+            AthleteSettingsSync.didChange(Self.estimateCPFromRidesKey)
         }
     }
     static let estimateCPFromRidesKey = "estimate_cp_from_rides"
@@ -185,7 +185,7 @@ final class AppSettings: ObservableObject {
     @Published var estimateVO2maxFromRides: Bool {
         didSet {
             UserDefaults.standard.set(estimateVO2maxFromRides, forKey: Self.estimateVO2maxFromRidesKey)
-            AthleteSettingsSync.didChange()
+            AthleteSettingsSync.didChange(Self.estimateVO2maxFromRidesKey)
         }
     }
     static let estimateVO2maxFromRidesKey = "estimate_vo2max_from_rides"
@@ -198,7 +198,7 @@ final class AppSettings: ObservableObject {
     @Published var estimateLTHRFromHRMax: Bool {
         didSet {
             UserDefaults.standard.set(estimateLTHRFromHRMax, forKey: Self.estimateLTHRFromHRMaxKey)
-            AthleteSettingsSync.didChange()
+            AthleteSettingsSync.didChange(Self.estimateLTHRFromHRMaxKey)
         }
     }
     static let estimateLTHRFromHRMaxKey = "estimate_lthr_from_hrmax"
@@ -212,7 +212,7 @@ final class AppSettings: ObservableObject {
         didSet {
             UserDefaults.standard.set(estimateCyclingLTHRFromRides,
                                       forKey: Self.estimateCyclingLTHRFromRidesKey)
-            AthleteSettingsSync.didChange()
+            AthleteSettingsSync.didChange(Self.estimateCyclingLTHRFromRidesKey)
         }
     }
     static let estimateCyclingLTHRFromRidesKey = "estimate_cycling_lthr_from_rides"
@@ -224,7 +224,7 @@ final class AppSettings: ObservableObject {
     @Published var estimateLTPaceFromRuns: Bool {
         didSet {
             UserDefaults.standard.set(estimateLTPaceFromRuns, forKey: Self.estimateLTPaceFromRunsKey)
-            AthleteSettingsSync.didChange()
+            AthleteSettingsSync.didChange(Self.estimateLTPaceFromRunsKey)
         }
     }
     static let estimateLTPaceFromRunsKey = "estimate_lt_pace_from_runs"
@@ -238,7 +238,7 @@ final class AppSettings: ObservableObject {
         didSet {
             UserDefaults.standard.set(estimateRunningVO2maxFromRuns,
                                       forKey: Self.estimateRunningVO2maxFromRunsKey)
-            AthleteSettingsSync.didChange()
+            AthleteSettingsSync.didChange(Self.estimateRunningVO2maxFromRunsKey)
         }
     }
     static let estimateRunningVO2maxFromRunsKey = "estimate_running_vo2max_from_runs"
@@ -251,7 +251,7 @@ final class AppSettings: ObservableObject {
     @Published var ltPaceFractionOfMAS: Double {
         didSet {
             UserDefaults.standard.set(ltPaceFractionOfMAS, forKey: Self.ltPaceFractionOfMASKey)
-            AthleteSettingsSync.didChange()
+            AthleteSettingsSync.didChange(Self.ltPaceFractionOfMASKey)
         }
     }
     static let ltPaceFractionOfMASKey = "lt_pace_fraction_of_mas"
@@ -321,25 +321,29 @@ final class AppSettings: ObservableObject {
         crossTrainingCreditFactor = Self.loadCreditFactor()
     }
 
-    /// Re-read the settings another device changed (`AthleteSettingsSync`). The
-    /// setters below write straight back to the same defaults, which is idempotent —
-    /// the values are already the ones being read.
+    /// Re-read the settings another device changed (`AthleteSettingsSync`). Only what
+    /// differs is assigned: a setter uploads its value, and one this device never set
+    /// must not reach the cloud.
     func reloadAthleteSettings() {
-        estimateFTPFromCP = UserDefaults.standard.bool(forKey: Self.estimateFTPFromCPKey)
-        estimateCPFromRides = UserDefaults.standard.bool(forKey: Self.estimateCPFromRidesKey)
-        estimateVO2maxFromRides = UserDefaults.standard.bool(forKey: Self.estimateVO2maxFromRidesKey)
-        estimateLTHRFromHRMax = UserDefaults.standard.bool(forKey: Self.estimateLTHRFromHRMaxKey)
-        estimateCyclingLTHRFromRides = UserDefaults.standard.bool(forKey: Self.estimateCyclingLTHRFromRidesKey)
-        estimateLTPaceFromRuns = UserDefaults.standard.bool(forKey: Self.estimateLTPaceFromRunsKey)
-        estimateRunningVO2maxFromRuns = UserDefaults.standard.bool(forKey: Self.estimateRunningVO2maxFromRunsKey)
-        ltPaceFractionOfMAS = UserDefaults.standard.double(forKey: Self.ltPaceFractionOfMASKey)
+        assign(\.estimateFTPFromCP, UserDefaults.standard.bool(forKey: Self.estimateFTPFromCPKey))
+        assign(\.estimateCPFromRides, UserDefaults.standard.bool(forKey: Self.estimateCPFromRidesKey))
+        assign(\.estimateVO2maxFromRides, UserDefaults.standard.bool(forKey: Self.estimateVO2maxFromRidesKey))
+        assign(\.estimateLTHRFromHRMax, UserDefaults.standard.bool(forKey: Self.estimateLTHRFromHRMaxKey))
+        assign(\.estimateCyclingLTHRFromRides, UserDefaults.standard.bool(forKey: Self.estimateCyclingLTHRFromRidesKey))
+        assign(\.estimateLTPaceFromRuns, UserDefaults.standard.bool(forKey: Self.estimateLTPaceFromRunsKey))
+        assign(\.estimateRunningVO2maxFromRuns, UserDefaults.standard.bool(forKey: Self.estimateRunningVO2maxFromRunsKey))
+        assign(\.ltPaceFractionOfMAS, UserDefaults.standard.double(forKey: Self.ltPaceFractionOfMASKey))
     }
 
     /// Re-read the layouts another device changed (`AthleteSettingsSync`).
     func reloadLayout() {
-        dashboardLayout = Self.loadDashboardLayout()
-        pinnedCards = Self.loadPinnedCards()
-        tabBar = Self.loadTabBar()
+        assign(\.dashboardLayout, Self.loadDashboardLayout())
+        assign(\.pinnedCards, Self.loadPinnedCards())
+        assign(\.tabBar, Self.loadTabBar())
+    }
+
+    private func assign<T: Equatable>(_ key: ReferenceWritableKeyPath<AppSettings, T>, _ value: T) {
+        if self[keyPath: key] != value { self[keyPath: key] = value }
     }
 
     func togglePin(_ card: StatCard) {

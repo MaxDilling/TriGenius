@@ -31,12 +31,26 @@ final class CoachMemory: ObservableObject {
     @Published private(set) var sportProgress: SportProgressMap
     @Published private(set) var feedbackHistory: [FeedbackEntry]
 
+    private let store: TrainingDataStore
+    private var importObserver: AnyCancellable?
+
     // MARK: - Init
 
-    /// Assembled from the SwiftData coach-memory rows. `CoachMemory` is the sole
-    /// writer of those rows, so the in-memory copy is authoritative.
-    init() {
-        let store = TrainingDataStore.shared
+    /// Assembled from the SwiftData coach-memory rows. The rows are authoritative: another
+    /// device's changes land there while this app runs, so every mutator below edits the
+    /// stored section, never the published copy, and an import refreshes the copies.
+    init(store: TrainingDataStore = .shared) {
+        self.store = store
+        userProfile = store.coachProfile()
+        weeklyStructure = store.coachWeeklyStructure()
+        preferences = store.coachPreferences()
+        sportProgress = store.coachSportProgress()
+        feedbackHistory = store.coachFeedback()
+        importObserver = NotificationCenter.default.publisher(for: .trainingDataDidImport, object: store)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.reload() } }
+    }
+
+    private func reload() {
         userProfile = store.coachProfile()
         weeklyStructure = store.coachWeeklyStructure()
         preferences = store.coachPreferences()
@@ -49,7 +63,7 @@ final class CoachMemory: ObservableObject {
     /// Write the whole in-memory state back to the store as a full replace — used by
     /// `importJSON`'s restore. The per-section mutators below persist incrementally.
     private func persistAll() {
-        TrainingDataStore.shared.replaceCoachMemory(
+        store.replaceCoachMemory(
             profile: userProfile,
             weeklyStructure: weeklyStructure, preferences: preferences,
             sportProgress: sportProgress, feedback: feedbackHistory)
@@ -89,7 +103,7 @@ final class CoachMemory: ObservableObject {
     // MARK: - Debug helpers
 
     /// Path of the SwiftData store now backing coach memory (debug display).
-    var storageFilePath: String { TrainingDataStore.shared.storeFilePath }
+    var storageFilePath: String { store.storeFilePath }
 
     /// The current in-memory state serialized as pretty-printed JSON.
     /// Falls back to the on-disk file if serialization fails.
@@ -111,32 +125,38 @@ final class CoachMemory: ObservableObject {
     // MARK: - Mutation helpers
 
     func updateProfile(_ update: (inout UserProfile) -> Void) {
-        update(&userProfile)
-        TrainingDataStore.shared.saveCoachProfile(userProfile)
+        var profile = store.coachProfile()
+        update(&profile)
+        userProfile = profile
+        store.saveCoachProfile(profile)
     }
 
     func updateWeeklyStructure(_ update: (inout WeeklyStructure) -> Void) {
-        update(&weeklyStructure)
-        TrainingDataStore.shared.saveCoachWeeklyStructure(weeklyStructure)
+        var structure = store.coachWeeklyStructure()
+        update(&structure)
+        weeklyStructure = structure
+        store.saveCoachWeeklyStructure(structure)
     }
 
     func updatePreferences(_ update: (inout AthletePreferences) -> Void) {
-        update(&preferences)
-        TrainingDataStore.shared.saveCoachPreferences(preferences)
+        var stored = store.coachPreferences()
+        update(&stored)
+        preferences = stored
+        store.saveCoachPreferences(stored)
     }
 
     func updateSportProgress(sport: String, _ update: (inout SportProgress) -> Void) {
-        var sp = sportProgress.progress(for: sport)
+        var sports = store.coachSportProgress()
+        var sp = sports.progress(for: sport)
         update(&sp)
-        sportProgress.setProgress(sp, for: sport)
-        TrainingDataStore.shared.saveCoachSportProgress(sp, for: sport)
+        sports.setProgress(sp, for: sport)
+        sportProgress = sports
+        store.saveCoachSportProgress(sp, for: sport)
     }
 
     func addFeedback(_ text: String, category: String = "general") {
-        let entry = FeedbackEntry(date: Date(), category: category, feedback: text)
-        feedbackHistory.append(entry)
-        if feedbackHistory.count > 50 { feedbackHistory.removeFirst() }
-        TrainingDataStore.shared.appendCoachFeedback(entry, cap: 50)
+        store.appendCoachFeedback(FeedbackEntry(date: Date(), category: category, feedback: text), cap: 50)
+        feedbackHistory = store.coachFeedback()
     }
 
     // MARK: - Context summary for LLM
@@ -296,7 +316,29 @@ final class CoachMemory: ObservableObject {
 
 // MARK: - Sub-models
 
-struct UserProfile {
+/// One section of the coach memory, as the dict its `coach_memory.json` entry is.
+protocol CoachMemorySection {
+    init()
+    init(from d: [String: Any])
+    func toDict() -> [String: Any]
+}
+
+extension CoachMemorySection {
+    /// The entries the athlete has filled in: those that differ from a new section's.
+    var filled: [String: Any] {
+        let blank = Self().toDict() as NSDictionary
+        var filled: [String: Any] = [:]
+        for (key, value) in toDict() where !(value as AnyObject).isEqual(blank[key]) { filled[key] = value }
+        return filled
+    }
+
+    /// This section with what it leaves empty taken from `other`.
+    func filling(from other: Self) -> Self {
+        Self(from: toDict().merging(other.filled) { _, new in new }.merging(filled) { _, own in own })
+    }
+}
+
+struct UserProfile: CoachMemorySection {
     var name: String?
     var goals: [String] = []
     /// The "why" behind the goals — changes coaching trade-offs, not just tone.
@@ -350,7 +392,7 @@ struct UserProfile {
     }
 }
 
-struct WeeklyStructure {
+struct WeeklyStructure: CoachMemorySection {
     var maxHours: Int?
     var preferredRestDay: String?
     var longRunDay: String?
@@ -450,7 +492,7 @@ struct WeeklyStructure {
     }
 }
 
-struct AthletePreferences {
+struct AthletePreferences: CoachMemorySection {
     /// Free-text training likes/dislikes ("Run: likes strides"). Honored by
     /// default when building workouts — guidance, not binding limitations. The
     /// one uniform preference list: former structured fields (morning workouts,
@@ -514,7 +556,7 @@ struct SportProgressMap {
     }
 }
 
-struct SportProgress {
+struct SportProgress: CoachMemorySection {
     var currentLevel: String?
     var abilities: [String] = []
     var limitations: [Limitation] = []
@@ -571,7 +613,7 @@ extension StrengthProfile {
     }
 }
 
-nonisolated struct Limitation: Codable {
+nonisolated struct Limitation: Codable, Equatable {
     let item: String
     let reason: String?
 
@@ -590,7 +632,7 @@ nonisolated struct Limitation: Codable {
     var refId: String { MemoryRef.id(item + "|" + (reason ?? "")) }
 }
 
-nonisolated struct InjuryImpact: Codable {
+nonisolated struct InjuryImpact: Codable, Equatable {
     let injury: String
     let impact: String
 

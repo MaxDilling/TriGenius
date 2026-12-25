@@ -39,12 +39,10 @@ enum AthleteSettingsSync {
     /// The re-resolve is the half that is easy to forget. These settings are read-time
     /// inputs to `PerformanceHistory`, not stored values, so flipping one changes every
     /// threshold the app shows without writing a row — and every surface refreshes on
-    /// `trainingDataDidChange`, which a defaults write does not post. Called from every
-    /// setter rather than per key: a handful of writes is cheaper than a call site per
-    /// key that can each forget one.
-    @MainActor static func didChange() {
-        for key in flags { cloud.set(UserDefaults.standard.bool(forKey: key), forKey: key) }
-        for key in numbers { cloud.set(UserDefaults.standard.double(forKey: key), forKey: key) }
+    /// `trainingDataDidChange`, which a defaults write does not post. Only `key` is
+    /// uploaded: the others may be older here than in the cloud.
+    @MainActor static func didChange(_ key: String) {
+        cloud.set(UserDefaults.standard.object(forKey: key), forKey: key)
         // The cards re-resolve; the stored TL was scored against the old thresholds and
         // only a rescore rewrites it. Mark it so the gap is visible instead of silent.
         UserDefaults.standard.set(true, forKey: TrainingDataStore.historyNeedsRescoreKey)
@@ -88,8 +86,8 @@ enum AthleteSettingsSync {
             changed = true
         }
         guard changed else { return }
-        // The setters this fires re-enter `didChange()`, which invalidates and notifies;
-        // the values are already the ones being read, so the mirror write is a no-op.
+        // The setters of the changed values re-enter `didChange(_:)`, which invalidates and
+        // notifies; the cloud already holds what they write.
         settings.reloadAthleteSettings()
     }
 }
