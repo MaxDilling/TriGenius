@@ -83,7 +83,8 @@ final class DashboardViewModel {
 
         let store = TrainingDataStore.shared
         loadedRevision = store.revision
-        let records = store.activities() // newest first
+        // The weekly buckets' window, which today's agenda lies in; newest first.
+        let records = store.activities(since: TrainingVolume.recentWeekStarts().first)
         stats.weeklyStructure = context.weeklyStructure
         stats.cards = context.pinnedCards
         stats.load()
@@ -217,7 +218,7 @@ final class DashboardViewModel {
     static func debugInsightPrompt(context: DashboardContext) -> String {
         let store = TrainingDataStore.shared
         let pmc = PMCEngine.current()
-        let weeklyBuckets = TrainingVolume.weeklyBuckets(records: store.activities())
+        let weeklyBuckets = TrainingVolume.weeklyBuckets(records: store.activities(since: TrainingVolume.recentWeekStarts().first))
         let atpPlan = ATPEngine.current(pmc: pmc)
         let week = WeeklyTargets.thisWeek(weeklyStructure: context.weeklyStructure, atpPlan: atpPlan,
                                           creditFactor: AppSettings.storedCreditFactor(), store: store)

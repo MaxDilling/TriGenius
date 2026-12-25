@@ -569,10 +569,11 @@ extension TrainingDataStore {
 
     /// Daily total TSS over `[from, to]`, ascending — input for the PMC engine.
     func dailyTSS(from: Date, to: Date) -> [DailyTSS] {
-        let descriptor = FetchDescriptor<WorkoutRecord>(
+        var descriptor = FetchDescriptor<WorkoutRecord>(
             predicate: #Predicate { $0.isCompleted && $0.date >= from && $0.date <= to },
             sortBy: [SortDescriptor(\.date, order: .forward)]
         )
+        descriptor.propertiesToFetch = [\.date, \.tss]
         let records = (try? context.fetch(descriptor)) ?? []
         let cal = Calendar.current
         var totals: [Date: Double] = [:]

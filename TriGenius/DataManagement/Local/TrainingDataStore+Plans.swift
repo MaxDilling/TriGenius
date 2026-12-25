@@ -308,7 +308,7 @@ extension TrainingDataStore {
             p.setExternalRef(target: target, externalId: nil)
             changed = true
         }
-        if changed { try? context.save(); markChanged() }
+        if changed { try? context.save(); markChanged(thresholdInputs: false) }
     }
 
     /// External ids already referenced for `target` by locally-authored plans — used
@@ -339,7 +339,7 @@ extension TrainingDataStore {
             FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })))?.first else { return }
         r.setExternalRef(target: target, externalId: externalId)
         try? context.save()
-        markChanged()
+        markChanged(thresholdInputs: false)
     }
 
     /// Reschedule a planned workout to a new day. Returns the updated record.
@@ -353,7 +353,7 @@ extension TrainingDataStore {
         record.plannedDate = day
         if !record.isCompleted { record.date = day }
         try? context.save()
-        markChanged()
+        markChanged(thresholdInputs: false)
         return record
     }
 
@@ -377,7 +377,7 @@ extension TrainingDataStore {
         if let notes { record.notes = notes }
         if let stepsJSON { record.stepsJSON = stepsJSON }
         try? context.save()
-        markChanged()
+        markChanged(thresholdInputs: record.isCompleted)
         return record
     }
 
@@ -405,7 +405,7 @@ extension TrainingDataStore {
         }
         guard changed > 0 else { return 0 }
         try? context.save()
-        markChanged()
+        markChanged(thresholdInputs: false)
         return changed
     }
 
@@ -420,7 +420,7 @@ extension TrainingDataStore {
         record.plannedStartMinute = minute
         if !record.isCompleted { record.startMinute = minute }
         try? context.save()
-        markChanged()
+        markChanged(thresholdInputs: false)
         return record
     }
 
@@ -441,7 +441,7 @@ extension TrainingDataStore {
             context.delete(record)
         }
         try? context.save()
-        markChanged()
+        markChanged(thresholdInputs: false)
     }
 
     /// Delete one workout row outright by id (debug action). Used by the detail

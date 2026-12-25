@@ -41,7 +41,7 @@ extension TrainingDataStore {
         record.maxRampRate = p.maxRampRate
         record.weeklyAverageTSS = p.weeklyAverageTSS
         try? context.save()
-        markChanged()
+        markChanged(thresholdInputs: false)
     }
 
     // MARK: Events
@@ -154,7 +154,7 @@ extension TrainingDataStore {
             context.insert(ATPWeekOverride(weekStart: monday, pinnedTSS: pinnedTSS, note: note))
         }
         try? context.save()
-        markChanged()
+        markChanged(thresholdInputs: false)
     }
 
     /// Remove a week's pin. No-op if none.
@@ -164,6 +164,6 @@ extension TrainingDataStore {
             FetchDescriptor<ATPWeekOverride>(predicate: #Predicate { $0.weekStart == monday })))?.first else { return }
         context.delete(record)
         try? context.save()
-        markChanged()
+        markChanged(thresholdInputs: false)
     }
 }

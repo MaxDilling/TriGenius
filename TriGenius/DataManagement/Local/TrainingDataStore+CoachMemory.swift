@@ -75,7 +75,7 @@ extension TrainingDataStore {
             let new = ProfileRecord(); context.insert(new); return new
         }()
         Self.apply(p, to: r)
-        try? context.save(); markChanged()
+        try? context.save(); markChanged(thresholdInputs: false)
     }
 
     func saveCoachWeeklyStructure(_ w: WeeklyStructure) {
@@ -83,7 +83,7 @@ extension TrainingDataStore {
             let new = WeeklyStructureRecord(); context.insert(new); return new
         }()
         Self.apply(w, to: r)
-        try? context.save(); markChanged()
+        try? context.save(); markChanged(thresholdInputs: false)
     }
 
     func saveCoachPreferences(_ p: AthletePreferences) {
@@ -91,7 +91,7 @@ extension TrainingDataStore {
             let new = PreferencesRecord(); context.insert(new); return new
         }()
         Self.apply(p, to: r)
-        try? context.save(); markChanged()
+        try? context.save(); markChanged(thresholdInputs: false)
     }
 
     func saveCoachSportProgress(_ p: SportProgress, for sport: String) {
@@ -101,7 +101,7 @@ extension TrainingDataStore {
             let new = SportProgressRecord(sport: key); context.insert(new); return new
         }()
         Self.apply(p, to: r)
-        try? context.save(); markChanged()
+        try? context.save(); markChanged(thresholdInputs: false)
     }
 
     /// Append one feedback entry and trim to the newest `cap` rows.
@@ -110,7 +110,7 @@ extension TrainingDataStore {
         let rows = (try? context.fetch(FetchDescriptor<FeedbackRecord>(
             sortBy: [SortDescriptor(\.date, order: .reverse)]))) ?? []
         if rows.count > cap { for r in rows[cap...] { context.delete(r) } }
-        try? context.save(); markChanged()
+        try? context.save(); markChanged(thresholdInputs: false)
     }
 
     /// Full restore from an imported coach_memory.json — wipe every coach-memory
@@ -137,7 +137,7 @@ extension TrainingDataStore {
         for e in feedback {
             context.insert(FeedbackRecord(date: e.date, category: e.category, feedback: e.feedback))
         }
-        try? context.save(); markChanged()
+        try? context.save(); markChanged(thresholdInputs: false)
     }
 
     // MARK: Struct ↔ record mapping

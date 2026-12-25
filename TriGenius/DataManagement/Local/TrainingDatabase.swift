@@ -77,6 +77,8 @@ final class TrainingDataStore {
             let config = ModelConfiguration(isStoredInMemoryOnly: true)
             container = try! ModelContainer(for: TrainingDataStore.schema, configurations: config)
         }
+        container.mainContext.author = Self.author
+        readThrough = newestTransaction()
         observeRemoteChanges()
     }
 
@@ -84,11 +86,8 @@ final class TrainingDataStore {
     /// `.NSPersistentStoreRemoteChange` when it does — but also for this process's
     /// *own* writes (mirroring/export activity), so launch + sync produce long
     /// notification bursts. Debounced to quiescence: one pass per burst, 1.5 s after
-    /// the last notification, instead of one per runloop tick. The pass dedups, then
-    /// *always* notifies: an import can update or delete rows without leaving a
-    /// duplicate behind, and the UI must recompute from the merged store — otherwise
-    /// a long-running app displays pre-import numbers indefinitely (the listeners are
-    /// pure reads, so the one coalesced reload per burst can't feed back).
+    /// the last notification, instead of one per runloop tick. What the pass
+    /// does then depends on whose writes they were (`settleRemoteChanges`).
     private var dedupDebounce: Task<Void, Never>?
     private func observeRemoteChanges() {
         NotificationCenter.default.addObserver(
@@ -101,9 +100,60 @@ final class TrainingDataStore {
                 self.dedupDebounce = Task { @MainActor in
                     try? await Task.sleep(for: .seconds(1.5))
                     guard !Task.isCancelled else { return }
-                    self.deduplicate()
-                    self.markChanged()
+                    self.settleRemoteChanges()
                 }
+            }
+        }
+    }
+
+    /// Marks this app's own transactions in the store's history; an import carries
+    /// CloudKit's author.
+    private static let author = "app"
+    /// The last transaction `settleRemoteChanges` has dealt with; nil when unknown.
+    private var readThrough: DefaultHistoryToken?
+    private var hasDeduplicated = false
+
+    /// Dedup and notify after a burst of store writes.
+    ///
+    /// An import *always* does both: it can update or delete rows without leaving a
+    /// duplicate behind, and the UI must recompute from the merged store. The app's own
+    /// writes have notified already, and dedup only when they can have left a duplicate
+    /// (`mayDuplicate`). The first burst of a launch always dedups, for an import the
+    /// previous run did not live to finish. Unreadable history counts as an import.
+    private func settleRemoteChanges() {
+        let new = readThrough.flatMap { token in
+            try? context.fetchHistory(HistoryDescriptor<DefaultHistoryTransaction>(predicate: #Predicate { $0.token > token }))
+        }
+        if let new { readThrough = new.last?.token ?? readThrough } else { readThrough = newestTransaction() }
+        let imported = new?.contains { $0.author != Self.author } ?? true
+        if imported || !hasDeduplicated || new?.contains(where: Self.mayDuplicate) == true {
+            deduplicate()
+            hasDeduplicated = true
+        }
+        if imported { markChanged() }
+    }
+
+    private func newestTransaction() -> DefaultHistoryToken? {
+        var newest = HistoryDescriptor<DefaultHistoryTransaction>(
+            predicate: nil, sortBy: [SortDescriptor(\.transactionIdentifier, order: .reverse)])
+        newest.fetchLimit = 1
+        return try? context.fetchHistory(newest).first?.token
+    }
+
+    /// Whether a transaction can have created a duplicate: it inserted a row or changed
+    /// what `dedupeWorkouts` identifies a workout by. No write changes another model's key.
+    /// A local plan's Garmin id is such a change — the calendar sync may have mirrored the
+    /// pushed workout before its id was recorded here.
+    static func mayDuplicate(_ transaction: DefaultHistoryTransaction) -> Bool {
+        let identity: Set<PartialKeyPath<WorkoutRecord>> = [
+            \.id, \.source, \.externalRefsJSON, \.isPlanned, \.isCompleted,
+        ]
+        return transaction.changes.contains { change in
+            switch change {
+            case .insert: true
+            case .update(let update as DefaultHistoryUpdate<WorkoutRecord>):
+                !identity.isDisjoint(with: update.updatedAttributes)
+            default: false
             }
         }
     }
@@ -125,8 +175,10 @@ final class TrainingDataStore {
     /// happened since it was built.
     var resolved: Resolved?
     var inputsStale = true
-    func markChanged() {
-        inputsStale = true
+    /// `thresholdInputs: false` is for a write that touches neither a metric nor a
+    /// completed workout, so nothing `performanceHistory()` reads.
+    func markChanged(thresholdInputs: Bool = true) {
+        if thresholdInputs { inputsStale = true }
         postChange()
     }
 
@@ -180,13 +232,13 @@ final class TrainingDataStore {
     // already prevents duplicates; these passes are the safety net for the duplicates
     // a CloudKit merge of two offline devices can produce. Idempotent — a no-op on a
     // store with none. The per-type passes don't save; the caller's `context.save()`
-    // covers them. `deduplicate()` is the standalone entry `observeRemoteChanges()`
+    // covers them. `deduplicate()` is the standalone entry `settleRemoteChanges()`
     // fires after every CloudKit merge.
 
     /// Collapse duplicate rows across every model down to one per natural key.
     /// Idempotent; saves only when a duplicate was actually removed. Change
-    /// notification is the caller's concern (the remote-change burst always posts
-    /// one; local ingest paths post via their own save).
+    /// notification is the caller's concern (an import always posts one; local ingest
+    /// paths post via their own save).
     func deduplicate() {
         let perf = Perf.begin("deduplicate"); defer { Perf.end(perf) }
         dedupeWorkouts()
