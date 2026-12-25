@@ -262,3 +262,16 @@ private func done(_ s: inout StrengthSession, at time: TimeInterval, reps: Int? 
     s.swap(unit: 0, replacing: s.current!, with: nil, name: "Box squat", weightKg: 60)
     #expect(s.current?.exerciseId == nil && s.current?.title == "Box squat")
 }
+
+@Test func anyLoggedSetCanBeCorrectedAndKeepsItsRestAndRating() {
+    var s = session([exercise("back_squat", reps: [5, 5], weight: 60)])
+    done(&s, at: 30)
+    s.rateLast(.hard)
+    s.skipRest(at: at(75))
+    done(&s, at: 100)
+    s.editLogged(at: 0, reps: 4, seconds: nil, weightKg: 62.5)
+    #expect(s.performed.map(\.reps) == [4, 5])
+    #expect(s.performed.map(\.weightKg) == [62.5, 60])
+    #expect(s.performed[0].restSeconds == 45)
+    #expect(s.performed[0].effort == .hard)
+}

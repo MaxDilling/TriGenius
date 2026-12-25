@@ -279,12 +279,12 @@ nonisolated struct StrengthSession: Codable, Hashable, Sendable {
         edited = set
     }
 
-    /// Correct the last logged set.
-    mutating func editLast(reps: Int?, seconds: Double?, weightKg: Double?) {
-        guard !log.isEmpty else { return }
-        log[log.count - 1].set.reps = reps
-        log[log.count - 1].set.seconds = seconds
-        log[log.count - 1].set.weightKg = weightKg
+    /// Correct what was logged at `index` of the log; its rest and rating stay.
+    mutating func editLogged(at index: Int, reps: Int?, seconds: Double?, weightKg: Double?) {
+        guard log.indices.contains(index) else { return }
+        log[index].set.reps = reps
+        log[index].set.seconds = seconds
+        log[index].set.weightKg = weightKg
     }
 
     /// Rate the last logged set; nil clears the rating.

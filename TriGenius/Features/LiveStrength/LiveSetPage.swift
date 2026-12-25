@@ -30,7 +30,7 @@ struct LiveSetPage: View {
             }
         }
         .sheet(isPresented: $editingLast) {
-            if let last = session.log.last?.set { LiveEditSetSheet(set: last) }
+            if let last = session.log.indices.last { LiveEditSetsSheet(session: session, indices: [last]) }
         }
         .sheet(isPresented: $addingExercise) { LiveAddExerciseSheet(next: true) }
     }
@@ -321,26 +321,27 @@ struct LiveSetPage: View {
     }
 }
 
-// MARK: - Edit the last logged set
+// MARK: - Edit logged sets
 
-struct LiveEditSetSheet: View {
-    @State var set: StrengthSets.SetRow
+/// Corrects sets already logged: the last one, or all of a unit's.
+struct LiveEditSetsSheet: View {
+    /// Log index and set; the log only grows, so the index stays valid while open.
+    @State private var sets: [(index: Int, set: StrengthSets.SetRow)]
     @Environment(\.dismiss) private var dismiss
+
+    init(session: StrengthSession, indices: [Int]) {
+        _sets = State(initialValue: indices.map { ($0, session.log[$0].set) })
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                if set.reps != nil || set.seconds == nil {
-                    Stepper("Reps: \(set.reps ?? 0)", value: Binding(get: { set.reps ?? 0 }, set: { set.reps = $0 }), in: 0...100)
-                } else {
-                    Stepper("Time: \(ExerciseSetsCard.time(set.seconds))",
-                            value: Binding(get: { set.seconds ?? 0 }, set: { set.seconds = $0 }), in: 0...600, step: 5)
+                ForEach($sets, id: \.index) { $entry in
+                    Section(entry.set.title) { fields($entry.set) }
                 }
-                Stepper("Load: \(LiveFormat.load(set.weightKg))",
-                        value: Binding(get: { set.weightKg ?? 0 }, set: { set.setLoad($0) }),
-                        in: (set.allowsAssistance ? -200 : 0)...500, step: 2.5)
             }
-            .navigationTitle("Edit set")
+            .formStyle(.grouped)
+            .navigationTitle(sets.count == 1 ? "Edit set" : "Edit sets")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -349,14 +350,30 @@ struct LiveEditSetSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         LiveStrengthController.shared.update { s, _ in
-                            s.editLast(reps: set.reps, seconds: set.seconds, weightKg: set.weightKg)
+                            for (index, set) in sets {
+                                s.editLogged(at: index, reps: set.reps, seconds: set.seconds, weightKg: set.weightKg)
+                            }
                         }
                         dismiss()
                     }
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents(sets.count == 1 ? [.medium] : [.medium, .large])
+    }
+
+    @ViewBuilder
+    private func fields(_ set: Binding<StrengthSets.SetRow>) -> some View {
+        let row = set.wrappedValue
+        if row.reps != nil || row.seconds == nil {
+            Stepper("Reps: \(row.reps ?? 0)", value: Binding(get: { row.reps ?? 0 }, set: { set.wrappedValue.reps = $0 }), in: 0...100)
+        } else {
+            Stepper("Time: \(ExerciseSetsCard.time(row.seconds))",
+                    value: Binding(get: { row.seconds ?? 0 }, set: { set.wrappedValue.seconds = $0 }), in: 0...600, step: 5)
+        }
+        Stepper("Load: \(LiveFormat.load(row.weightKg))",
+                value: Binding(get: { row.weightKg ?? 0 }, set: { set.wrappedValue.setLoad($0) }),
+                in: (row.allowsAssistance ? -200 : 0)...500, step: 2.5)
     }
 }
 

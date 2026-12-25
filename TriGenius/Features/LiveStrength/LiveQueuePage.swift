@@ -3,7 +3,8 @@ import TipKit
 
 // MARK: - Live queue page
 //
-// The second page of a live session: the units already done, the unit being
+// The second page of a live session: the units already done (their logged sets
+// can be corrected), the unit being
 // worked on (swap it, push it to the end when its station is taken, or delete it
 // before its first set),
 // everything still to do (drag to reorder, pull one forward, swap or delete it),
@@ -16,8 +17,11 @@ struct LiveQueuePage: View {
     private let live = LiveStrengthController.shared
     private let laterTip = LaterTip()
     @State private var swapping: LiveSwapTarget?
+    @State private var editing: EditedUnit?
     @State private var adding = false
     @State private var confirmEnd = false
+
+    private struct EditedUnit: Identifiable { let id: Int }
 
     var body: some View {
         VStack(spacing: Theme.Spacing.m) {
@@ -45,6 +49,9 @@ struct LiveQueuePage: View {
             .controlSize(.large)
         }
         .sheet(item: $swapping) { LiveSwapSheet(target: $0) }
+        .sheet(item: $editing) { unit in
+            LiveEditSetsSheet(session: session, indices: session.log.indices.filter { session.log[$0].unit == unit.id })
+        }
         .sheet(isPresented: $adding) { LiveAddExerciseSheet(next: false) }
         .alert(endTitle, isPresented: $confirmEnd) {
             if session.doneSets == 0 {
@@ -83,6 +90,9 @@ struct LiveQueuePage: View {
                     live.update { s, _ in s.moveCurrentToEnd() }
                 }
             }
+            if unit.done > 0 {
+                iconButton("Edit logged sets", systemImage: "pencil") { editing = EditedUnit(id: unit.id) }
+            }
             if session.canRemoveCurrent {
                 iconButton("Delete", systemImage: "trash") { live.update { s, now in s.remove(unit: unit.id, at: now) } }
             }
@@ -113,6 +123,7 @@ struct LiveQueuePage: View {
                         }
                         .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
+                        iconButton("Edit logged sets", systemImage: "pencil") { editing = EditedUnit(id: unit.id) }
                     }
                 }
             }
@@ -122,7 +133,7 @@ struct LiveQueuePage: View {
 
     private var upcomingCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("Up next · hold to reorder or delete")
+            Text("Up next · hold to reorder")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
             VStack(spacing: 0) {
                 ForEach(Array(session.upcoming.enumerated()), id: \.element.id) { offset, unit in
@@ -155,6 +166,7 @@ struct LiveQueuePage: View {
             if let set = unit.current {
                 iconButton("Swap", systemImage: "arrow.left.arrow.right") { swapping = LiveSwapTarget(unit: unit.id, set: set) }
             }
+            iconButton("Delete", systemImage: "trash") { live.update { s, now in s.remove(unit: unit.id, at: now) } }
         }
         .contentShape(Rectangle())
     }
