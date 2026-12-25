@@ -218,9 +218,11 @@ struct PerformanceHistoryTests {
         #expect(cycling(ftp: false, cp: false).moves(PerformanceHistory.estimatedKeys).isEmpty)
     }
 
-    /// Both run markers read one MAS, so a run moves them by the same share of it.
+    /// Both run markers read one MAS, so a run moves them by the same share of it — here the
+    /// athlete's own, since the derived one ages HRmax to the moment the history is built.
     @Test func runsMoveBothRunMarkersByTheSameUpdate() throws {
-        let moves = runHistory(pacedRuns, lthr: [entry(ago(300), 184)])
+        let fraction = 0.87
+        let moves = runHistory(pacedRuns, lthr: [entry(ago(300), 184)], fraction: fraction)
             .moves(["lactate_threshold_speed", "vo2max_running"])
         let pace = try #require(moves["lactate_threshold_speed"]), vo2 = try #require(moves["vo2max_running"])
         #expect(pace.map(\.activityID) == vo2.map(\.activityID))
@@ -423,7 +425,7 @@ struct PerformanceHistoryTests {
     }
 
     private func runHistory(_ evidence: [PerformanceHistory.ActivityEvidence],
-                            lthr: [PerformanceHistory.Entry]) -> PerformanceHistory {
+                            lthr: [PerformanceHistory.Entry], fraction: Double? = nil) -> PerformanceHistory {
         PerformanceHistory(
             byKey: ["max_hr": [entry(ago(400), 206)],
                     "resting_hr": [entry(ago(400), 48)],
@@ -431,6 +433,7 @@ struct PerformanceHistoryTests {
             estimateFTPFromCP: false,
             estimateLTPaceFromRuns: true,
             estimateRunningVO2maxFromRuns: true,
+            ltPaceFractionOverride: fraction,
             evidence: evidence)
     }
 
