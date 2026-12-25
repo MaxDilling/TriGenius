@@ -142,17 +142,20 @@ enum WeeklyTargets {
     /// heuristic. Strength carries no base goal — it is not part of the TSS budget, and
     /// a weekly strength volume nothing derives would be a made-up number; scheduling
     /// sessions is what gives the week its strength target.
-    private static func baseTargets(weeklyStructure: WeeklyStructure, atpWeekTSS: Double?) -> [SportFamily: WeeklyTarget] {
+    /// A race's legs belong to their own sports, so only the training around it is divided.
+    private static func baseTargets(weeklyStructure: WeeklyStructure, atpWeek: ATPWeekPlan?) -> [SportFamily: WeeklyTarget] {
         var out: [SportFamily: WeeklyTarget] = [.other: WeeklyTarget(durationMinutes: 0, tss: 0)]
         let ratio = weeklyStructure.effectiveRatio
-        if let total = atpWeekTSS, total > 0 {
-            let dist = ATPSportSplit.split(weeklyTSS: total, ratio: ratio,
+        if let week = atpWeek, week.plannedTSS > 0 {
+            let dist = ATPSportSplit.split(weeklyTSS: max(0, week.plannedTSS - (week.race?.tss ?? 0)), ratio: ratio,
                                            floors: weeklyStructure.sportFloors.filter { ratio[$0.key] != nil })
             for family in SportFamily.triathlon {
                 let tss = dist[family] ?? 0
                 let minutes = (tss / tssPerHour(family) * 60).rounded()
-                out[family] = WeeklyTarget(durationMinutes: minutes, tss: tss.rounded(),
-                                           distanceKm: estimatedDistanceKm(family: family, minutes: minutes).rounded())
+                let legs = ratio[family] == nil ? [] : week.race?.legs.filter { $0.sport == family } ?? []
+                let km = estimatedDistanceKm(family: family, minutes: minutes) + legs.reduce(0) { $0 + $1.distanceMeters / 1000 }
+                out[family] = WeeklyTarget(durationMinutes: legs.reduce(minutes) { $0 + $1.minutes }.rounded(),
+                                           tss: legs.reduce(tss) { $0 + $1.tss }.rounded(), distanceKm: km.rounded())
             }
         } else {
             for family in SportFamily.triathlon {
@@ -190,8 +193,8 @@ enum WeeklyTargets {
         }
 
         let weekStart = TrainingVolume.weekStart(of: referenceDate)
-        let atpWeekTSS = atpPlan?.weeks.first { $0.weekStart == weekStart }?.plannedTSS
-        let base = baseTargets(weeklyStructure: weeklyStructure, atpWeekTSS: atpWeekTSS)
+        let atpWeek = atpPlan?.weeks.first { $0.weekStart == weekStart }
+        let base = baseTargets(weeklyStructure: weeklyStructure, atpWeek: atpWeek)
 
         var out: [SportFamily: WeeklyTarget] = [:]
         for family in SportFamily.allCases {

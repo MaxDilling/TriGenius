@@ -19,7 +19,7 @@ final class ATPToolHandler: CoachToolHandler {
         return [
             ToolDefinition(
                 name: "get_atp",
-                description: "Read the Annual Training Plan (ATP) as JSON: methodology, events (with ids), pinned weeks, the current period + this week's TSS target, and the next A race's projected fitness (CTL) — enough to discuss or adjust the season plan. Every CTL and TSS in the plan is endurance only: strength training is not in it. Pass `detail: true` only when you need the full week-by-week upcoming schedule.",
+                description: "Read the Annual Training Plan (ATP) as JSON: methodology, events (with ids), pinned weeks, the current period + this week's TSS target, and the next A race's projected fitness (CTL) and form (TSB) on race morning — enough to discuss or adjust the season plan. Every CTL and TSS in the plan is endurance only: strength training is not in it. Pass `detail: true` only when you need the full week-by-week upcoming schedule.",
                 parameters: [
                     "type": "object",
                     "properties": [
@@ -323,7 +323,10 @@ final class ATPToolHandler: CoachToolHandler {
                 let wks = max(0, cal.dateComponents([.weekOfYear], from: today, to: a.date).weekOfYear ?? 0)
                 var d: [String: Any] = ["event_id": a.id, "name": a.name, "date": iso(a.date), "weeks_out": wks]
                 if let t = a.targetCTL { d["target_ctl"] = Int(t) }
-                if let proj = plan.plannedCTL(on: a.date) { d["projected_ctl"] = Int(proj) }
+                if let morning = plan.raceMorning(a) {
+                    d["projected_ctl"] = Int(morning.ctl.rounded())
+                    d["projected_form"] = Int(morning.tsb.rounded())
+                }
                 root["next_a_race"] = d
             }
             let warn = plan.rampWarnings(asOf: today).count
@@ -383,7 +386,9 @@ final class ATPToolHandler: CoachToolHandler {
                 : "\(days / 7) wks out"
             var s = "Next A race: \(a.name) on \(iso(a.date)) (\(countdown))"
             if let t = a.targetCTL { s += ", target CTL \(Int(t))" }
-            if let proj = plan.plannedCTL(on: a.date) { s += ", projected CTL \(Int(proj))" }
+            if let morning = plan.raceMorning(a) {
+                s += ", projected on race morning: CTL \(Int(morning.ctl.rounded())), form (TSB) \(Int(morning.tsb.rounded()))"
+            }
             lines.append(s + ".")
         }
 

@@ -13,6 +13,27 @@ import Foundation
 // improve a marathon forecast.
 // CTL is daily (never on the weekly row); the table samples the curve at week-end.
 
+/// The races of an A event's week with their expected load (`RaceLoad`).
+struct ATPRaceWeek: Sendable {
+    /// Days from Monday, 0…6 → that day's race legs.
+    let legsByDay: [Int: [RaceLegLoad]]
+
+    var legs: [RaceLegLoad] { legsByDay.values.flatMap { $0 } }
+    var tss: Double { legs.reduce(0) { $0 + $1.tss } }
+    /// The days left for training: before the week's last race, without one of their own.
+    var trainingDays: [Int] { (0..<(legsByDay.keys.max() ?? 0)).filter { legsByDay[$0] == nil } }
+
+    /// `total` over the week's days: the races on theirs, the rest before them.
+    func daily(_ total: Double) -> [Double] {
+        let raceTSS = min(total, tss)
+        let days = trainingDays.isEmpty ? (0..<7).filter { legsByDay[$0] == nil } : trainingDays
+        return (0..<7).map { day in
+            if let legs = legsByDay[day] { return tss > 0 ? legs.reduce(0) { $0 + $1.tss } * raceTSS / tss : 0 }
+            return days.contains(day) ? (total - raceTSS) / Double(days.count) : 0
+        }
+    }
+}
+
 /// One week of the finished plan. No CTL fields — those live in `ATPPlan`'s curves.
 struct ATPWeekPlan: Sendable, Identifiable {
     let weekStart: Date
@@ -27,6 +48,7 @@ struct ATPWeekPlan: Sendable, Identifiable {
     let pinned: Bool
     let weeksToNextEvent: Int?
     let nextEventID: String?
+    var race: ATPRaceWeek? = nil
 }
 
 /// The full derived ATP the UI renders: the weekly grid plus the three daily CTL
@@ -42,6 +64,13 @@ struct ATPPlan: Sendable {
     /// The athlete's max CTL ramp per week — also the band either side of the plan
     /// within which actual fitness counts as on plan.
     let maxRampRate: Double
+
+    /// The plan at the start of `event`'s day, before the race itself counts; nil when the
+    /// plan starts later.
+    func raceMorning(_ event: ATPEventInput) -> PMCPoint? {
+        let day = Calendar.current.startOfDay(for: event.date)
+        return planCurve.last { $0.date < day }
+    }
 
     /// The plan curve's fitness on `date`'s day; nil before the plan starts.
     func plannedCTL(on date: Date) -> Double? {
@@ -99,10 +128,39 @@ enum ATPEngine {
     }
 
     /// End-of-week CTL per week from weekly TSS (TSS spread evenly across 7 days):
-    /// `C_w = C_{w-1}·β + (T_w / 7)(1 − β)`.
-    private static func forwardWeeklyCTL(tss: [Double], c0: Double, beta: Double) -> [Double] {
+    /// `C_w = C_{w-1}·β + (T_w / 7)(1 − β)`; a race week day by day.
+    private static func forwardWeeklyCTL(tss: [Double], races: [ATPRaceWeek?], c0: Double, beta: Double) -> [Double] {
         var c = c0
-        return tss.map { t in c = c * beta + (t / 7) * (1 - beta); return c }
+        return zip(tss, races).map { t, race in
+            c = race.map { ctl(after: $0.daily(t)[...], from: c, beta: beta) } ?? c * beta + (t / 7) * (1 - beta)
+            return c
+        }
+    }
+
+    /// CTL after single days of load.
+    private static func ctl(after days: ArraySlice<Double>, from c0: Double, beta: Double) -> Double {
+        let decay = pow(beta, 1.0 / 7)
+        return days.reduce(c0) { $0 * decay + $1 * (1 - decay) }
+    }
+
+    /// The A-race weeks whose expected load is known, by week start. A race week without one
+    /// (an event with no legs) keeps the flat `periodLoad` share.
+    static func raceWeeks(shells: [ATPWeekShell], events: [ATPEventInput], thresholds: PerformanceSnapshot) -> [Date: ATPRaceWeek] {
+        let raceStarts = Set(shells.filter { $0.period == .race }.map(\.weekStart))
+        var legs: [Date: [Int: [RaceLegLoad]]] = [:]
+        for event in events {
+            let start = TrainingVolume.weekStart(of: event.date)
+            guard raceStarts.contains(start),
+                  let day = Calendar.current.dateComponents([.day], from: start, to: event.date).day else { continue }
+            let load = RaceLoad.legs(event.legs, effort: event.effort, thresholds: thresholds)
+            if load.contains(where: { $0.tss > 0 }) { legs[start, default: [:]][day, default: []] += load }
+        }
+        return legs.mapValues(ATPRaceWeek.init)
+    }
+
+    /// The race week's training weight: the light share, for the days before the race only.
+    private static func trainingShape(_ shape: Double, race: ATPRaceWeek?) -> Double {
+        race.map { shape * Double($0.trainingDays.count) / 7 } ?? shape
     }
 
     private static func pinMap(_ overrides: [ATPWeekOverrideInput]) -> [Date: Double] {
@@ -115,18 +173,23 @@ enum ATPEngine {
     /// Distribute the season budget by shape weight; pins are fixed and the free
     /// weeks absorb the slack (pin one week low → the neighbours rise to hold the
     /// average). Clamped to the easiest/hardest bounds.
-    static func weeklyTSS(shells: [ATPWeekShell], params: ATPParams, overrides: [ATPWeekOverrideInput]) -> [ATPWeekPlan] {
+    /// A race's expected load is fixed like a pin, outside the bounds.
+    static func weeklyTSS(shells: [ATPWeekShell], params: ATPParams, overrides: [ATPWeekOverrideInput],
+                          races: [Date: ATPRaceWeek] = [:]) -> [ATPWeekPlan] {
         let pins = pinMap(overrides)
         let avg = params.weeklyAverageTSS
         let easiest = avg * ATPConstants.easiestFraction
         let hardest = avg * ATPConstants.hardestFraction
         let n = shells.count
-        let shape = loadShape(shells)
+        let shape = zip(loadShape(shells), shells).map { trainingShape($0, race: races[$1.weekStart]) }
 
         var pinnedSum = 0.0
         var weightSum = 0.0
         for (i, s) in shells.enumerated() {
-            if let p = pins[s.weekStart] { pinnedSum += p } else { weightSum += shape[i] }
+            if let p = pins[s.weekStart] { pinnedSum += p } else {
+                weightSum += shape[i]
+                pinnedSum += races[s.weekStart]?.tss ?? 0
+            }
         }
         let freeBudget = max(0, avg * Double(n) - pinnedSum)
 
@@ -134,14 +197,16 @@ enum ATPEngine {
         for (i, s) in shells.enumerated() {
             if let p = pins[s.weekStart] {
                 tss[i] = p
-            } else if weightSum > 0 {
+            } else {
+                let raceTSS = races[s.weekStart]?.tss ?? 0
+                guard weightSum > 0 else { tss[i] = raceTSS.rounded(); continue }
                 let raw = freeBudget * shape[i] / weightSum
                 // Race/transition are deliberately light — don't lift them to the easiest floor.
                 let floor = (s.period == .race || s.period == .transition) ? 0 : easiest
-                tss[i] = min(hardest, max(floor, raw)).rounded()
+                tss[i] = (raceTSS + min(hardest, max(floor, raw))).rounded()
             }
         }
-        return assemble(shells: shells, tss: tss, pins: pins, params: params)
+        return assemble(shells: shells, tss: tss, pins: pins, races: races, params: params)
     }
 
     // MARK: Target-CTL mode
@@ -158,7 +223,10 @@ enum ATPEngine {
     /// plan; the pointwise max keeps the invariant that adding an event only ever *raises*
     /// load (a lower event before a higher one never forces detraining — you train through).
     /// The ramp is a reported consequence; a week over `maxRampRate` is flagged in assemble.
-    static func targetCTL(shells: [ATPWeekShell], params: ATPParams, events: [ATPEventInput], overrides: [ATPWeekOverrideInput]) -> [ATPWeekPlan] {
+    /// In a race week the target is the fitness on race morning: the race's own load, fixed
+    /// like a pin, doesn't count towards it.
+    static func targetCTL(shells: [ATPWeekShell], params: ATPParams, events: [ATPEventInput], overrides: [ATPWeekOverrideInput],
+                          races: [Date: ATPRaceWeek] = [:]) -> [ATPWeekPlan] {
         let pins = pinMap(overrides)
         let beta = weeklyDecay
         let n = shells.count
@@ -168,48 +236,63 @@ enum ATPEngine {
         // Split each week into level-scaled (α·L) and fixed (β, = a pin) parts. A pinned
         // week is constant; everything else scales with the plan level.
         var alpha = shape, konst = [Double](repeating: 0, count: n)
-        for (i, s) in shells.enumerated() where pins[s.weekStart] != nil {
-            alpha[i] = 0; konst[i] = pins[s.weekStart]!
+        for (i, s) in shells.enumerated() {
+            if let pin = pins[s.weekStart] {
+                alpha[i] = 0; konst[i] = pin
+            } else if let race = races[s.weekStart] {
+                alpha[i] = trainingShape(shape[i], race: race); konst[i] = race.tss
+            }
         }
+        let raceWeeks = shells.map { races[$0.weekStart] }
 
-        /// Weekly CTL at `aw` for a given plan level (β + α·L spread over the days).
-        func ctlAt(_ aw: Int, level: Double) -> Double {
-            var c = c0
-            for i in 0...aw { c = c * beta + ((konst[i] + alpha[i] * level) / 7) * (1 - beta) }
-            return c
+        /// CTL at the end of week `aw` for a given plan level (β + α·L spread over the days),
+        /// or in a race week on the morning of its day `day`.
+        func ctlAt(_ aw: Int, day: Int, level: Double) -> Double {
+            let load = (0...aw).map { konst[$0] + alpha[$0] * level }
+            guard let race = raceWeeks[aw] else {
+                return forwardWeeklyCTL(tss: load, races: Array(raceWeeks[0...aw]), c0: c0, beta: beta)[aw]
+            }
+            let before = forwardWeeklyCTL(tss: Array(load[..<aw]), races: Array(raceWeeks[..<aw]), c0: c0, beta: beta).last ?? c0
+            return ctl(after: race.daily(load[aw])[..<day], from: before, beta: beta)
         }
 
         /// One event's weekly TSS: solve the level so CTL hits `target` at its week.
-        func eventTSS(anchorWeek aw: Int, target: Double) -> [Double] {
-            let base = ctlAt(aw, level: 0)                    // fixed weeks (pins) only
-            let span = ctlAt(aw, level: 1) - base             // marginal CTL per unit level (linear)
+        func eventTSS(anchorWeek aw: Int, day: Int, target: Double) -> [Double] {
+            let base = ctlAt(aw, day: day, level: 0)          // fixed weeks (pins) and races only
+            let span = ctlAt(aw, day: day, level: 1) - base             // marginal CTL per unit level (linear)
             let level = span > 1e-9 ? max(0, (target - base) / span) : 0
             return (0..<n).map { konst[$0] + alpha[$0] * level }
         }
 
-        let anchors: [(aw: Int, target: Double)] = events.compactMap { ev in
+        let anchors: [(aw: Int, day: Int, target: Double)] = events.compactMap { ev in
             guard let t = ev.targetCTL,
                   let wi = shells.firstIndex(where: { $0.weekStart == TrainingVolume.weekStart(of: ev.date) })
             else { return nil }
-            return (wi, t)
+            return (wi, Calendar.current.dateComponents([.day], from: shells[wi].weekStart, to: ev.date).day ?? 0, t)
         }
 
         // No target set: hold current fitness flat (c0·7 = steady-state TSS). Else pointwise max.
-        var tss = anchors.isEmpty ? (0..<n).map { alpha[$0] == 0 ? konst[$0] : c0 * 7 } : [Double](repeating: 0, count: n)
-        for (aw, target) in anchors {
-            let e = eventTSS(anchorWeek: aw, target: target)
+        var tss = anchors.isEmpty ? (0..<n).map { i in
+            if let race = raceWeeks[i], pins[shells[i].weekStart] == nil {
+                return race.tss + c0 * 7 * alpha[i]
+            }
+            return alpha[i] == 0 ? konst[i] : c0 * 7
+        } : [Double](repeating: 0, count: n)
+        for (aw, day, target) in anchors {
+            let e = eventTSS(anchorWeek: aw, day: day, target: target)
             for i in 0..<n where e[i] > tss[i] { tss[i] = e[i] }     // pointwise max → targets only raise load
         }
 
         // Pins are hard overrides; everything else rounds.
         for i in 0..<n { tss[i] = (pins[shells[i].weekStart] ?? tss[i]).rounded() }
-        return assemble(shells: shells, tss: tss, pins: pins, params: params)
+        return assemble(shells: shells, tss: tss, pins: pins, races: races, params: params)
     }
 
     // MARK: Assembly + daily spread
 
-    private static func assemble(shells: [ATPWeekShell], tss: [Double], pins: [Date: Double], params: ATPParams) -> [ATPWeekPlan] {
-        let ctl = forwardWeeklyCTL(tss: tss, c0: params.startingCTL ?? 0, beta: weeklyDecay)
+    private static func assemble(shells: [ATPWeekShell], tss: [Double], pins: [Date: Double],
+                                 races: [Date: ATPRaceWeek], params: ATPParams) -> [ATPWeekPlan] {
+        let ctl = forwardWeeklyCTL(tss: tss, races: shells.map { races[$0.weekStart] }, c0: params.startingCTL ?? 0, beta: weeklyDecay)
         var prev = params.startingCTL ?? 0
         var out: [ATPWeekPlan] = []
         for (i, s) in shells.enumerated() {
@@ -218,15 +301,17 @@ enum ATPEngine {
             out.append(ATPWeekPlan(
                 weekStart: s.weekStart, period: s.period, periodWeekIndex: s.periodWeekIndex,
                 isRecovery: s.isRecovery, isTaper: s.isTaper, plannedTSS: tss[i], rampRate: ramp,
-                rampExceeded: params.maxRampRate > 0 && ramp > params.maxRampRate,
+                // The jump of a race week is the race itself, not training to hold back on.
+                rampExceeded: params.maxRampRate > 0 && ramp > params.maxRampRate && races[s.weekStart] == nil,
                 pinned: pins[s.weekStart] != nil,
-                weeksToNextEvent: s.weeksToNextEvent, nextEventID: s.nextEventID))
+                weeksToNextEvent: s.weeksToNextEvent, nextEventID: s.nextEventID,
+                race: races[s.weekStart]))
         }
         return out
     }
 
-    /// Spread each week's planned TSS evenly across its 7 days — the input to the
-    /// plan-CTL curve. Reconciled with reality the way `WeeklyTargets` does: where a
+    /// Spread each week's planned TSS evenly across its 7 days, a race week's by its race
+    /// days — the input to the plan-CTL curve. Reconciled with reality the way `WeeklyTargets` does: where a
     /// week already has real scheduled/completed TSS beyond the ATP budget, the
     /// larger total wins (`max`), so the near-term forecast and the far-term plan
     /// agree instead of double-counting.
@@ -236,8 +321,9 @@ enum ATPEngine {
         for w in weeks {
             let days = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: w.weekStart) }
             let weekSched = days.reduce(0.0) { $0 + (scheduled[cal.startOfDay(for: $1)] ?? 0) }
-            let share = max(w.plannedTSS, weekSched) / 7
-            for d in days { out[cal.startOfDay(for: d)] = share }
+            let total = max(w.plannedTSS, weekSched)
+            let loads = w.race?.daily(total) ?? [Double](repeating: total / 7, count: 7)
+            for (d, load) in zip(days, loads) { out[cal.startOfDay(for: d)] = load }
         }
         return out
     }
@@ -250,6 +336,7 @@ enum ATPEngine {
         params: ATPParams,
         events: [ATPEventInput],
         overrides: [ATPWeekOverrideInput],
+        thresholds: PerformanceSnapshot = PerformanceSnapshot(),
         history: [PMCPoint],
         scheduled: [Date: Double] = [:],
         completedTSSByWeek: [Date: Double] = [:],
@@ -271,10 +358,11 @@ enum ATPEngine {
             resolved = params
         }
 
+        let races = raceWeeks(shells: shells, events: events, thresholds: thresholds)
         let weeks: [ATPWeekPlan]
         switch resolved.methodology {
-        case .weeklyTSS: weeks = weeklyTSS(shells: shells, params: resolved, overrides: overrides)
-        case .targetCTL: weeks = targetCTL(shells: shells, params: resolved, events: events, overrides: overrides)
+        case .weeklyTSS: weeks = weeklyTSS(shells: shells, params: resolved, overrides: overrides, races: races)
+        case .targetCTL: weeks = targetCTL(shells: shells, params: resolved, events: events, overrides: overrides, races: races)
         }
 
         let cal = Calendar.current
@@ -317,6 +405,7 @@ enum ATPEngine {
             completed[TrainingVolume.weekStart(of: d.date), default: 0] += d.load.tss
         }
         return build(params: params, events: store.atpEvents(), overrides: store.atpOverrides(),
+                     thresholds: store.latestSnapshot(),
                      history: pmc.endurancePoints, completedTSSByWeek: completed, today: today)
     }
 

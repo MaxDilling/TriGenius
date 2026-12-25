@@ -71,7 +71,8 @@ enum ATPConstants {
     static let loadProgression = 1.05
 
     /// Coefficient for the naturally-light periods (peak/race/transition) — base/build
-    /// load comes from `loadProgression`, not from here.
+    /// load comes from `loadProgression`, not from here. The race week's share is its training
+    /// before the race; the race's expected load comes on top (`ATPEngine.raceWeeks`).
     static let periodLoad: [ATPPeriod: Double] = [.peak: 0.80, .race: 0.40, .transition: 0.20]
     /// Recovery week load relative to its block level (a real down-week every cycle).
     static let recoveryLoadFactor = 0.60

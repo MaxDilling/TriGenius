@@ -226,8 +226,8 @@ struct ATPView: View {
     private func season(_ plan: ATPPlan) -> some View {
         let today = Calendar.current.startOfDay(for: Date())
         if let race = plan.events.filter({ $0.priority == .a && $0.date >= today }).min(by: { $0.date < $1.date }),
-           let raceCTL = plan.plannedCTL(on: race.date) {
-            readout(race, raceCTL: raceCTL, today: today, plan: plan)
+           let morning = plan.raceMorning(race) {
+            readout(race, morning: morning, today: today, plan: plan)
         }
         ATPSeasonChart(
             plan: plan,
@@ -241,13 +241,13 @@ struct ATPView: View {
 
     /// Health-style readout: the fitness the plan builds for the next A race, and how
     /// today's actual fitness stands against the plan's.
-    private func readout(_ race: ATPEventInput, raceCTL: Double, today: Date, plan: ATPPlan) -> some View {
+    private func readout(_ race: ATPEventInput, morning: PMCPoint, today: Date, plan: ATPPlan) -> some View {
         let weeks = Calendar.current.dateComponents([.weekOfYear], from: today, to: race.date).weekOfYear ?? 0
         let gap = plan.fitnessGap(on: today)
         return VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Circle().fill(Theme.Palette.fitness).frame(width: 9, height: 9)
-                Text("\(Int(raceCTL.rounded()))").font(.largeTitle.bold()).monospacedDigit()
+                Text("\(Int(morning.ctl.rounded()))").font(.largeTitle.bold()).monospacedDigit()
                 Text("CTL").font(.subheadline).foregroundStyle(.secondary)
                 if let gap { gapLabel(gap, band: plan.maxRampRate) }
             }
@@ -255,7 +255,18 @@ struct ATPView: View {
                   race.date.formatted(.dateTime.day().month(.abbreviated).year()),
                   weeks > 0 ? "in \(weeks) wk" : "this week"].joined(separator: " · "))
                 .font(.subheadline).foregroundStyle(.secondary)
+            Text(raceMorningLine(race, form: morning.tsb))
+                .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
         }
+    }
+
+    /// The form the taper leaves on race morning and what the race itself is expected to cost.
+    private func raceMorningLine(_ race: ATPEventInput, form: Double) -> String {
+        let legs = RaceLoad.legs(race.legs, effort: race.effort, thresholds: TrainingDataStore.shared.latestSnapshot())
+        let tss = legs.reduce(0) { $0 + $1.tss }
+        let line = "Race morning form \(form.rounded().formatted(.number.sign(strategy: .always(includingZero: false)).precision(.fractionLength(0))))"
+        guard tss > 0 else { return line }
+        return line + " · race \(legs.contains(where: \.isEstimated) ? "~" : "")\(Int(tss.rounded())) TSS"
     }
 
     /// Within one week of max ramp either side counts as on plan. Off it in either
