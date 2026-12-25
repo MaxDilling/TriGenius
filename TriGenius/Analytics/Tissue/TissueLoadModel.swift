@@ -21,7 +21,7 @@ import Foundation
 //    state the same way.
 // 4. Conflicts. A planned session conflicts when it would push a group it loads
 //    above that group's highest post-session state of the last 30 days + 10 % —
-//    the single-session spike rule. Withheld until 4 weeks of history exist.
+//    the single-session spike rule. Withheld until 4 weeks of dosed history exist.
 // 5. Chronic. Each of the last 6 full weeks' muscle dose against the athlete's own
 //    6-week average for the group.
 //
@@ -57,6 +57,10 @@ nonisolated struct TissueSession: Sendable {
 
     static func endurance(_ sport: SportFamily, tl: Double) -> [TissueGroup: TissueDose] {
         (TissueConstants.enduranceWeights[sport] ?? [:]).mapValues { $0 * tl }
+    }
+
+    static func hike(tl: Double) -> [TissueGroup: TissueDose] {
+        TissueConstants.hikingWeights.mapValues { $0 * tl }
     }
 
     /// How a strength session works a group — the muscle map's two colours.
@@ -120,6 +124,7 @@ nonisolated enum TissueLoadModel {
         var drivers: [TissueDriver]
         /// Nil until six full weeks of history exist.
         var chronic: [TissueGroup: [ChronicWeek]]?
+        /// The completed sessions that carry a dose.
         var sessionCount: Int
     }
 
@@ -203,7 +208,9 @@ nonisolated enum TissueLoadModel {
             plannedSessions[heaviest].isKey = true
         }
 
-        let earliest = completed.map { offset($0.date) }.min() ?? 0
+        // Only a session with a dose is history: against unscored imports every load is a spike.
+        let dosed = completed.filter { weight($0) > 0 }
+        let earliest = dosed.map { offset($0.date) }.min() ?? 0
         var conflicts: [TissueConflict] = []
         if earliest <= -TissueConstants.minimumHistoryDays {
             // Planned sessions stack on top of what was already done that day.
@@ -247,7 +254,7 @@ nonisolated enum TissueLoadModel {
                       nextKeySession: plannedSessions.first(where: \.isKey),
                       drivers: drivers,
                       chronic: chronic(completed, earliest: earliest, today: start, calendar: calendar),
-                      sessionCount: completed.count)
+                      sessionCount: dosed.count)
     }
 
     /// The last six full weeks' muscle dose per group against the group's own

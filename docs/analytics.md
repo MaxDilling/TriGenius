@@ -116,7 +116,10 @@ sport weights for Shins and the arm groups are general-knowledge placeholders.
 
 1. **Dose.** An endurance session doses each group with its TL × a per-sport weight,
    muscle and tendon apart (`TissueConstants.enduranceWeights` — running loads the lower
-   leg's tendons hardest, swimming the shoulders and arms). Multisport rows dose per leg
+   leg's tendons hardest, swimming the shoulders and arms). A hike doses quads, calves and
+   glutes by `hikingWeights`: provisional, at most a quarter of running, so that 15 h over a
+   weekend (TL 392) leave the legs Moderate to Loaded on Monday and clear on Tuesday,
+   neither Fresh nor blocked for days. Multisport rows dose per leg
    (`sportContributions`). A strength session doses in **hard sets**: 1 per set on a primary
    group, ½ on a secondary, times `tlPerHardSet` to share a scale with TL, plus tendon dose
    on a primary group with a modelled tendon when the library marks the exercise
@@ -134,7 +137,8 @@ sport weights for Shins and the arm groups are general-knowledge placeholders.
    conflicts when it would push a group it loads (≥ 25 % of its largest group dose) above
    that group's highest post-session state of the last 30 days × 1.1 — tendon first —
    whether or not the group was clear that morning. Earlier sessions the same day stack.
-   No conflicts until 4 weeks of history exist. The lead line reads "Tue run: Achilles
+   No conflicts until 4 weeks of history exist — history being sessions that carry a dose,
+   here, for the chronic weeks and for `minimumSessionsForAdvice`. The lead line reads "Tue run: Achilles
    load spike."
 5. **Key session** = the window's heaviest planned session (total dose) — the ring on the
    card's day header and the taper rows. Plans carry no key flag.

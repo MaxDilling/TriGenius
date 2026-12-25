@@ -45,6 +45,12 @@ private func calves(_ output: TissueLoadModel.Output) -> TissueForecast? {
     #expect(dose[.shoulders] == nil)
 }
 
+@Test func aHikeDosesTheLegsAQuarterOfARunAtMost() {
+    let dose = TissueSession.hike(tl: 200)
+    #expect(dose == [.quads: TissueDose(muscle: 50, tendon: 20), .calves: TissueDose(muscle: 40, tendon: 20),
+                     .glutes: TissueDose(muscle: 40)])
+}
+
 @Test func aStrengthSetDosesPrimaryFullSecondaryHalfAndTendonWhereLoaded() {
     // Back squat (Garmin: quads + glutes, hamstrings secondary), loads a tendon; 3 sets × 8.
     let dose = TissueSession.strength(Array(repeating: StrengthSets.SetRow(exerciseId: "back_squat", reps: 5), count: 3))
@@ -137,6 +143,16 @@ private func calves(_ output: TissueLoadModel.Output) -> TissueForecast? {
 
 @Test func noSpikeWarningBeforeFourWeeksOfHistory() {
     #expect(model(dailyRuns(through: -1, from: -20) + [run(1, tl: 150, planned: true)]).conflicts.isEmpty)
+}
+
+@Test func sessionsWithoutADoseAreNoHistory() {
+    // Two months of unscored runs, then the first scored one two days ago: without the
+    // gate a TL 150 run stands against a peak of 50.
+    let unscored = (-60 ... -3).map { run($0, tl: 0) }
+    let output = model(unscored + [run(-2, tl: 50), run(1, tl: 150, planned: true)])
+    #expect(output.conflicts.isEmpty)
+    #expect(output.chronic == nil)
+    #expect(output.sessionCount == 1)
 }
 
 // MARK: Plan

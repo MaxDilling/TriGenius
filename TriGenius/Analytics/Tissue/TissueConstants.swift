@@ -26,6 +26,13 @@ nonisolated enum TissueConstants {
                 .biceps: .init(muscle: 0.3), .lowBack: .init(muscle: 0.3)],
     ]
 
+    /// Hiking, a quarter of running at most: a long day's TL comes from the hours, not
+    /// from hard steps. The quads lead — they brake the way down.
+    static let hikingWeights: [TissueGroup: TissueDose] = [
+        .quads: .init(muscle: 0.25, tendon: 0.1), .calves: .init(muscle: 0.2, tendon: 0.1),
+        .glutes: .init(muscle: 0.2),
+    ]
+
     /// One hard set on a primary group, in TL points — the bridge between the two
     /// load axes.
     static let tlPerHardSet = 8.0

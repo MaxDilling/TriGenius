@@ -22,9 +22,7 @@ extension TissueCardModel.Input {
                 let entries = (record.details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]] ?? []
                 dose = TissueSession.strength(StrengthSets.rows(performed: entries))
             } else {
-                dose = record.sportContributions.reduce(into: [:]) { sum, leg in
-                    sum.merge(TissueSession.endurance(leg.family, tl: leg.tss), uniquingKeysWith: +)
-                }
+                dose = endurance(record.sport, legs: record.sportContributions.map { ($0.family, $0.tss) })
             }
             return TissueSession(id: record.id, date: record.date, sport: record.family, title: record.name,
                                  durationMinutes: Int(record.durationMinutes.rounded()), isPlanned: false, dose: dose)
@@ -34,15 +32,24 @@ extension TissueCardModel.Input {
                           durationMinutes: Int(plan.plannedDurationMinutes.rounded()), isPlanned: true,
                           dose: plan.family == .strength
                               ? TissueSession.strength(StrengthSets.plannedSets(WorkoutPayloadBuilder.parseSteps(plan.stepsJSON) ?? []))
-                              : plan.plannedContributions.reduce(into: [:]) { sum, leg in
-                                  sum.merge(TissueSession.endurance(leg.family, tl: leg.tss), uniquingKeysWith: +)
-                              })
+                              : endurance(plan.sport, legs: plan.plannedContributions.map { ($0.family, $0.tss) }))
         }
 
         let period = atpPlan?.weeks.first { week in
             week.weekStart <= start && start < (calendar.date(byAdding: .day, value: 7, to: week.weekStart) ?? week.weekStart)
         }?.period
         return model(completed + planned, period: period, today: start, calendar: calendar)
+    }
+
+    /// The dose of a session's legs. A hike has no `SportFamily` of its own, so the
+    /// stored sport key tells it.
+    private static func endurance(_ sport: String, legs: [(family: SportFamily, tss: Double)]) -> [TissueGroup: TissueDose] {
+        if SportFamily.matches(storedSport: sport, filter: "hiking") {
+            return TissueSession.hike(tl: legs.reduce(0) { $0 + $1.tss })
+        }
+        return legs.reduce(into: [:]) { sum, leg in
+            sum.merge(TissueSession.endurance(leg.family, tl: leg.tss), uniquingKeysWith: +)
+        }
     }
 
     /// The model's output as the card, grid and detail consume it.
