@@ -308,6 +308,7 @@ struct SettingsView: View {
         RouteCache.clear()
         DashboardInsight.clearCache()
         WeeklyTargetSnapshotWriter.delete()
+        MarkerMilestoneStore.shared.deleteAll()
         IgnoredWorkouts.clearAll()
         await GarminAuth.shared.logout()
         settings.garminEmail = ""

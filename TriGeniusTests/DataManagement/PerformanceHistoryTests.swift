@@ -233,6 +233,28 @@ struct PerformanceHistoryTests {
         #expect(firstFaster.after > (try #require(firstFaster.before)))
     }
 
+    /// Only the rides after the date, each as in the full list: rides fall on day 40, 36 … 12.
+    @Test func movesSinceADateAreTheTailOfAllMoves() {
+        let history = cycling(vo2: true)
+        for key in ["cycling_ftp", "vo2max_cycling"] {
+            #expect(history.moves([key], since: ago(17))[key] == history.moves([key])[key]?.filter { $0.date > ago(17) })
+        }
+    }
+
+    /// What a milestone compares: the estimate with the inputs it stands on, or the reading
+    /// and whose it is.
+    @Test func aMarkerReadingKnowsItsBasis() throws {
+        let estimate = try #require(cycling().markerReading("cycling_ftp", asOf: now))
+        #expect(estimate.basis == .estimate(maxHR: 190) && estimate.massKg == 70 && !estimate.isSettled)
+        #expect(estimate.value == cycling().snapshot(asOf: now).cyclingFTP.map(Double.init))
+
+        let manual = [entry(ago(10), 1.0), entry(ago(5), 1.1, rank: PerformanceHistory.manualRank)]
+        let css = cycling(extra: ["swim_css_speed": manual])
+        #expect(css.markerReading("swim_css_speed", asOf: ago(7)) == .init(value: 1.0, basis: .synced(rank: 2)))
+        #expect(css.markerReading("swim_css_speed", asOf: now) == .init(value: 1.1, basis: .manual))
+        #expect(css.markerReading("swim_css_speed", asOf: ago(20)) == nil)
+    }
+
     // MARK: LTHR from HRmax + sustained efforts
 
     /// Only running efforts speak to a running LTHR, so every fixture carries the family.

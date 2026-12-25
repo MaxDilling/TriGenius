@@ -5,8 +5,9 @@ import Combine
 //
 // The athlete's home screen. A `ScreenHeader` greeting the athlete by name, with
 // Settings as its one control and the plan line (current ATP period + countdown to
-// the next A event → Plan page) under it, then the `DashboardSection` blocks in the
-// athlete's configured order/visibility (`AppSettings.dashboardLayout`):
+// the next A event → Plan page) under it, a `MarkerMilestoneCard` when a performance
+// marker has improved, then the `DashboardSection` blocks in the athlete's configured
+// order/visibility (`AppSettings.dashboardLayout`):
 //   • Up Next: the next four workouts — today's completed, then upcoming
 //     planned — one row per workout → its detail screen.
 //   • Pinned: the athlete's pick of `StatCard`s (`AppSettings.pinnedCards`), each
@@ -39,6 +40,11 @@ struct DashboardView: View {
     /// The group a tapped Tissue Load row opens.
     @State private var selectedGroup: TissueGroup?
     @State private var showsLayout = false
+    /// The improvement whose marker page is open.
+    @State private var openedMilestone: MarkerMilestone?
+    @State private var isOnScreen = false
+    @Environment(\.scenePhase) private var scenePhase
+    private let milestones = MarkerMilestoneStore.shared
 
     private var wide = WideLayout()
 
@@ -62,6 +68,7 @@ struct DashboardView: View {
                         Text(error).font(.caption).foregroundStyle(Theme.Palette.danger)
                     }
                     header
+                    milestoneCard
                     ForEach(settings.dashboardLayout.filter(\.isVisible)) { item in
                         sectionView(item.section)
                     }
@@ -70,8 +77,16 @@ struct DashboardView: View {
                 }
             }
             .padding(Theme.Spacing.l)
+            .animation(.snappy, value: milestones.milestones)
         }
         .background(Color.appBackground)
+        .onAppear { isOnScreen = true }
+        .onDisappear { isOnScreen = false }
+        .navigationDestination(item: $openedMilestone) { milestone in
+            if let metric = PerformanceMetric.metric(for: milestone.key) {
+                MetricDetailDestination(metric: metric, date: milestone.since)
+            }
+        }
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .navigationBar)
@@ -177,6 +192,26 @@ struct DashboardView: View {
     private var greeting: String {
         if let name = athleteName, !name.isEmpty { return "Hi \(name)" }
         return "Hi there"
+    }
+
+    // MARK: Milestones
+
+    @ViewBuilder private var milestoneCard: some View {
+        if !milestones.milestones.isEmpty {
+            MarkerMilestoneCard(
+                milestones: milestones.milestones,
+                hasPlayed: milestones.hasPlayed,
+                isOnScreen: isOnScreen && scenePhase == .active && router.selectedTab == .dashboard
+                    && router.feedbackWorkoutID == nil && !showsLayout
+                    && !LiveStrengthController.shared.isPresented,
+                onPlayed: { milestones.markPlayed() },
+                onOpen: { milestone in
+                    openedMilestone = milestone
+                    milestones.remove(milestone)
+                }
+            )
+            .transition(.opacity.combined(with: .scale(0.96)))
+        }
     }
 
     // MARK: Pinned

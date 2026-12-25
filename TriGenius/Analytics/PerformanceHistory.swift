@@ -714,10 +714,25 @@ nonisolated struct PerformanceHistory: Sendable {
         }
     }
 
+    /// One marker on `date` as `MarkerMilestone` compares it.
+    func markerReading(_ key: String, asOf date: Date) -> MarkerReading? {
+        if Self.estimatedKeys.contains(key) {
+            let snap = snapshot(asOf: date, resolving: [key])
+            if let point = Self.point(key, snap, date), point.isEstimated {
+                return MarkerReading(value: point.value, basis: .estimate(maxHR: snap.maxHR),
+                                     isSettled: point.confidence == .anchored,
+                                     massKg: Self.cpPosteriorKeys.contains(key) ? snap.weightKg : nil)
+            }
+        }
+        return entry(key, asOf: date).map {
+            MarkerReading(value: $0.value, basis: $0.rank == Self.manualRank ? .manual : .synced(rank: $0.rank))
+        }
+    }
+
     // MARK: What each workout did
 
     /// Every workout that moved one of `keys`, ascending by date — or only `activityID`'s
-    /// moves. Each is read off the estimator itself: the filter's update for VO2max and LT
+    /// moves, or those after `since`. Each is read off the estimator itself: the filter's update for VO2max and LT
     /// pace, the posterior with and without the ride for CP, W′ and FTP, the pool with and
     /// without the effort for LTHR. Two workouts of one day count one after the other.
     ///
@@ -726,13 +741,13 @@ nonisolated struct PerformanceHistory: Sendable {
     ///
     /// CP, W′ and FTP cost two posteriors per ride — ask for them together
     /// (`seriesFamily`) and off the main actor.
-    func moves(_ keys: [String], of activityID: String? = nil) -> [String: [MarkerMove]] {
+    func moves(_ keys: [String], of activityID: String? = nil, since start: Date = .distantPast) -> [String: [MarkerMove]] {
         var out: [String: [MarkerMove]] = [:]
         /// `since` and `evidence` are the newest evidence without and with the workout,
         /// which a hand-entered value is weighed against.
         func add(_ key: String, _ id: String, _ date: Date, before: Double?, since: Date?,
                  after: Double?, evidence: Date?) {
-            guard let after, activityID == nil || id == activityID,
+            guard let after, activityID == nil || id == activityID, date > start,
                   !manualStands(key, asOf: date, over: evidence) else { return }
             let before = manualStands(key, asOf: date, over: since) ? nil : before
             guard before != after else { return }
@@ -772,14 +787,14 @@ nonisolated struct PerformanceHistory: Sendable {
                     after: after?.bpm, evidence: after?.evidenceDate)
             }
         }
-        addCriticalPowerMoves(keys, of: activityID, add)
+        addCriticalPowerMoves(keys, of: activityID, since: start, add)
         return out
     }
 
     /// CP, W′ and FTP: a ride enters the posterior twice, through the VO2max filter (the
     /// aerobic prior) and through its W′ floors, and is taken out of both.
     private func addCriticalPowerMoves(
-        _ keys: [String], of activityID: String?,
+        _ keys: [String], of activityID: String?, since start: Date,
         _ add: (String, String, Date, Double?, Date?, Double?, Date?) -> Void
     ) {
         let wantsCP = estimateCPFromRides && keys.contains("critical_power")
@@ -795,7 +810,7 @@ nonisolated struct PerformanceHistory: Sendable {
             let observation = index[o.id]
             guard floors > proven || observation != nil else { continue }
             defer { previous = o.date }
-            guard activityID == nil || o.id == activityID else { continue }
+            guard activityID == nil || o.id == activityID, o.date > start else { continue }
 
             func posterior(_ level: (log: Double, sd: Double)?, floors: Int) -> CriticalPowerEstimate.Estimate? {
                 CriticalPowerEstimate.estimate(asOf: o.date, rides: Array(cycling.floors.prefix(floors))) {

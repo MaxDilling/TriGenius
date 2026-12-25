@@ -67,6 +67,13 @@ final class DataSyncCoordinator {
         UserDefaults.standard.set(date.timeIntervalSince1970, forKey: lastSyncKey(source))
     }
 
+    /// A first sync brings in training of the past weeks along with the rest, and what it
+    /// does to a marker is no milestone. Called once the source is known to answer, or one
+    /// that never syncs would keep the baselines from ever standing.
+    private func prepareBackfill(_ source: DataSource) {
+        if lastSync(for: source) == nil { MarkerMilestoneStore.shared.forgetBaselines() }
+    }
+
     /// Forget the last-sync watermark for every source so the next sync reaches back
     /// its full history. Pairs with wiping the local database.
     func resetSyncState() {
@@ -113,6 +120,7 @@ final class DataSyncCoordinator {
         case .appleHealth:
             do {
                 try await HealthKitService.shared.requestAuthorization()
+                prepareBackfill(source)
                 let since = days.map { Calendar.current.date(byAdding: .day, value: -$0, to: Calendar.current.startOfDay(for: Date()))! }
                 // On a full backfill, fetch generously so the reconcile below has
                 // the complete keep-set and doesn't drop legitimate older records.
@@ -186,6 +194,7 @@ final class DataSyncCoordinator {
     @discardableResult
     func syncGarmin(from: Date) async -> Int? {
         guard await GarminAuth.shared.isAuthenticated else { return nil }
+        prepareBackfill(.garmin)
         let today = Date()
         let outdated = store.oldestOutdatedActivity(source: "garmin", version: GarminService.ingestVersion)
         let start = min(Calendar.current.startOfDay(for: from), outdated ?? .distantFuture)

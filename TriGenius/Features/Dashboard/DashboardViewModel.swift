@@ -93,6 +93,7 @@ final class DashboardViewModel {
         isLoading = false
 
         refreshInsight(context: context)
+        MarkerMilestoneStore.shared.check()
         await stats.loadMetrics()
     }
 
