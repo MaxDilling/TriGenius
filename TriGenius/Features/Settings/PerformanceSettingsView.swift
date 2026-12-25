@@ -77,8 +77,8 @@ struct PerformanceSettingsView: View {
 
 // MARK: - Value source
 
-/// Where a marker's current value comes from — the distinction the "~" alone cannot
-/// carry, since a marker shows a value whether or not its calculation is running.
+/// Where a marker's current value comes from. The "~" does not say: it only marks an
+/// uncertain estimate, and a marker shows a value whether or not its calculation is running.
 enum MetricSource {
     case calculated(EstimateConfidence?), entered, synced
 

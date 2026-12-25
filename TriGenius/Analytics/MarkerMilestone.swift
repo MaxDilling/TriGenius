@@ -33,7 +33,6 @@ nonisolated struct MarkerMilestone: Codable, Hashable, Identifiable, Sendable {
     let key: String
     let from: Double
     let to: Double
-    let isEstimate: Bool
     /// The day `from` stood on.
     let since: Date
     /// The name of the workout that raised the marker most since then; nil for a synced

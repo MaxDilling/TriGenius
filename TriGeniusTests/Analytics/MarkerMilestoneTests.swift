@@ -55,7 +55,7 @@ struct MarkerMilestoneTests {
     /// 4:50 to 4:40 is two steps, 250 to 255 W one.
     @Test func stepsCompareAcrossMarkers() {
         func steps(_ key: String, _ from: Double, _ to: Double) -> Double {
-            MarkerMilestone(key: key, from: from, to: to, isEstimate: true, since: now).steps
+            MarkerMilestone(key: key, from: from, to: to, since: now).steps
         }
         #expect(abs(steps("lactate_threshold_speed", 1000.0 / 290, 1000.0 / 280) - 2) < 1e-9)
         #expect(steps("cycling_ftp", 250, 255) == 1)

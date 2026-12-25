@@ -46,7 +46,7 @@ struct PerformanceMetric: Identifiable {
     /// metric tools express deltas of a speed-stored series in pace seconds.
     var paceDistanceM: Double? = nil
     /// What a derived value for this marker was derived *from*, shown wherever a point
-    /// is flagged estimated — the "~" says a number isn't measured, not where it came
+    /// is flagged estimated — the "~" says a number is uncertain, not where it came
     /// from. Nil for markers that only ever hold readings.
     var estimateNote: String? = nil
     /// What the marker is and how to read it, under its detail chart.
@@ -176,10 +176,10 @@ struct PerformanceMetric: Identifiable {
         return abs(move.after - before) >= storedMinSpan(around: move.after) / 10
     }
 
-    /// One point as the athlete reads it: an estimate is prefixed "~" so a derived
-    /// number is never mistaken for a measured one.
+    /// One point as the athlete reads it: "~" marks an estimate resting on few or old
+    /// efforts, or on none. A well-backed one reads as a plain number.
     func display(_ point: MetricPoint) -> String {
-        (point.isEstimated ? "~" : "") + format(point.value)
+        (point.isEstimated && point.isProvisional ? "~" : "") + format(point.value)
     }
 
     /// Catalog lookup by stored key — validates a chat card token's `key`.

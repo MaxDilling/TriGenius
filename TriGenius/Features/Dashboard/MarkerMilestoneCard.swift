@@ -191,7 +191,7 @@ private struct MilestoneValues: View {
         .fixedSize()
     }
 
-    private func text(_ value: Double) -> String { (milestone.isEstimate ? "~" : "") + metric.format(value) }
+    private func text(_ value: Double) -> String { metric.format(value) }
 }
 
 private extension MarkerMilestone {

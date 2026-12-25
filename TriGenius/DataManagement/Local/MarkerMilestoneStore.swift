@@ -119,14 +119,12 @@ final class MarkerMilestoneStore {
             case .improved(let from, let to):
                 let since = baseline?.date ?? now
                 var finding = Finding(key: key, basis: reading.basis)
-                var isEstimate = false
                 if case .estimate = reading.basis {
                     guard let cause = MarkerMilestone.cause(history.moves([key], since: since)[key] ?? [])
                     else { return nil }
                     finding.causeID = cause.activityID
-                    isEstimate = true
                 }
-                finding.milestone = MarkerMilestone(key: key, from: from, to: to, isEstimate: isEstimate, since: since)
+                finding.milestone = MarkerMilestone(key: key, from: from, to: to, since: since)
                 return finding
             }
         }

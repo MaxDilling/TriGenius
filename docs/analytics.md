@@ -19,7 +19,8 @@ kernel and weighted quantile `LTHREstimate` reduces with, and `EstimateConfidenc
 are grouped because they form one chain — VO₂max feeds CP/W′, CP feeds FTP, LTHR feeds
 the LT-pace fraction — and because they are the
 only part of `Analytics/` that *replaces* a value the athlete's watch reported, which is
-what makes each of them carry an `EstimateConfidence` rather than a bare number. All
+what makes each of them carry an `EstimateConfidence` rather than a bare number. The UI
+prefixes "~" unless that is `.anchored`; the marker's page names the basis either way. All
 resolve on read in `PerformanceHistory.snapshot(asOf:)` behind their opt-ins; none
 is ever written into the metric series.
 
