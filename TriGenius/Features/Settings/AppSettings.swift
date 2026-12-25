@@ -431,6 +431,16 @@ final class AppSettings: ObservableObject {
         UserDefaults.standard.string(forKey: "openrouter_model") ?? availableOpenRouterModels[0].model
     }
 
+    /// Whether the active backend is consented to and set up, so a question may be sent
+    /// for the athlete.
+    var canCoachAnswer: Bool {
+        switch selectedBackend {
+        case .openRouter: cloudAIConsent && !openRouterAPIKey.isEmpty
+        case .appleIntelligence: AppleModelAvailability.isAvailable(cloud: useAppleCloudCompute)
+        case .lmStudio: !lmStudioBaseURL.isEmpty && !lmStudioModel.isEmpty
+        }
+    }
+
     func makeBackend() -> LLMBackend {
         makeBackend(openRouterModel: openRouterModel, reasoningEffort: Self.openRouterReasoningEffort(for: openRouterModel))
     }

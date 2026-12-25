@@ -272,12 +272,12 @@ struct DashboardView: View {
             }
             .navigationDestination(isPresented: $showsTissueGrid) {
                 if let input = viewModel.tissueInput {
-                    TissueLoadScreen(input: input, onAskCoach: { router.openChat(prefill: $0) })
+                    TissueLoadScreen(input: input, onAskCoach: { router.ask($0) })
                 }
             }
             .navigationDestination(item: $selectedGroup) { group in
                 if let input = viewModel.tissueInput, let detail = TissueGroupDetailModel.make(group: group, input: input) {
-                    TissueGroupDetail(model: detail, onAskCoach: { router.openChat(prefill: $0) })
+                    TissueGroupDetail(model: detail, onAskCoach: { router.ask($0) })
                 }
             }
         }

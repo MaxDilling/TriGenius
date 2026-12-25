@@ -6,6 +6,8 @@ Detail doc for `App/`, `Features/Settings/`, `Features/WorkoutEditor/`, `AppInte
 
 Builds `CoachBrain` once; `applyBackend` re-applies backend + `setSources` + `reconcileWriteTarget` on any settings change. Launch does `syncAll(readSources)` then `reconcileWriteTarget`. The dashboard reloads on `trainingDataDidChange` only when `TrainingDataStore.revision` moved past what its last load read, so a write that lands just before a load does not cause a second one. Tab UI in `RootTabView`; the season plan (`ATPView`) is no tab — it is pushed from the dashboard's plan line and the Fitness plan / Weekly Target cards.
 
+`CoachRouter` leads into the chat two ways: `ask(_:)` sends the question on arrival, for a button whose tap is the question ("Ask coach about calves" in `TissueGroupDetail`); `openChat(prefill:)` leaves it in the input field, for everything else — a notification, the dashboard insight, the Tissue Load card's suggestions. An asked question is only prefilled too while a reply is running or while the coach can't answer (`AppSettings.canCoachAnswer`: consent, key, model), so nothing leaves the device behind the athlete's back.
+
 ## Live strength workout (`Features/LiveStrength/`)
 
 A planned strength session worked through in the app, set by set — started from "Start workout" on `PlannedWorkoutDetailView` (only a plan with exercises; one session at a time, the button resumes a running one). `RootTabView` presents it over every tab: a full-screen cover that collapses into a `tabViewBottomAccessory` mini bar on iOS/iPadOS; on the Mac a sheet that collapses into the same mini bar, floating on glass in the window's bottom-right corner.

@@ -37,7 +37,7 @@ nonisolated struct TissueGroupDetailModel: Sendable {
     let explanation: String
     let rows: [Row]
 
-    /// The question handed to the chat, built from the numbers on screen so the coach
+    /// The question the button asks the coach, built from the numbers on screen so the coach
     /// starts from what the athlete is looking at.
     var coachPrompt: String {
         let name = group.label.lowercased()
@@ -45,7 +45,7 @@ nonisolated struct TissueGroupDetailModel: Sendable {
             return "My \(name) are clear. What should I train today?"
         }
         let tissue = today.governing == .tendon ? (tendonLabel ?? "tendon") : "muscle"
-        return "My \(name) are loaded — \(tissue) clears \(clearLabel). What should I train today?"
+        return "My \(name) are loaded — \(tissue) clears \(clearLabel). What loaded them, and what can I train today?"
     }
 
     static func make(group: TissueGroup, input: TissueCardModel.Input,

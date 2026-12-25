@@ -179,6 +179,12 @@ final class ChatViewModel {
         showGreeting = false
     }
 
+    /// Send a question that was asked outside the chat; a draft in the input field stays.
+    func ask(_ question: String) {
+        guard !isResponding else { return prefill(question) }
+        send(question)
+    }
+
     func sendMessage() {
         let text = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isResponding else { return }
@@ -376,9 +382,11 @@ final class ChatViewModel {
 
 struct CoachChatView: View {
     @Environment(CoachRouter.self) private var router
+    @EnvironmentObject private var settings: AppSettings
     @State private var viewModel: ChatViewModel
     @FocusState private var inputFocused: Bool
     @State private var showReport = false
+    @State private var followsReply = true
     /// The reply whose 👎 is being given its reasons.
     @State private var ratingDown: ChatMessage?
 
@@ -386,15 +394,20 @@ struct CoachChatView: View {
         _viewModel = State(initialValue: ChatViewModel(brain: brain))
     }
 
-    /// Consume a prompt routed in from a tapped message: drop it into the input
-    /// (unsent) and clear it so later tab switches don't replay it. Intentionally
+    /// Consume a prompt routed in from elsewhere, clearing it so later tab switches don't
+    /// replay it. It is sent only if the athlete asked it with that tap and the coach is
+    /// set up to answer; otherwise it waits in the input field. Intentionally
     /// does NOT raise the keyboard — forcing focus as the programmatic tab switch
     /// settles inside the NavigationStack can hang the UI on-device. The athlete
     /// taps the field to edit; the prompt is already there, waiting to be sent.
     private func consumePendingPrompt() {
         guard let prompt = router.pendingPrompt else { return }
-        viewModel.prefill(prompt)
         router.pendingPrompt = nil
+        if prompt.sends, settings.canCoachAnswer {
+            viewModel.ask(prompt.text)
+        } else {
+            viewModel.prefill(prompt.text)
+        }
     }
 
     /// A tap on a thumb: the active one withdraws the vote, 👎 asks for reasons first.
@@ -481,6 +494,20 @@ struct CoachChatView: View {
                     if viewModel.isThinking {
                         withAnimation { proxy.scrollTo("thinking", anchor: .bottom) }
                     } else if let last = viewModel.messages.last {
+                        withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                    }
+                }
+                // Follow a reply as it streams in, until the athlete takes the scroll over.
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting { followsReply = false }
+                }
+                .onChange(of: viewModel.messages.last?.text) {
+                    if followsReply, let id = viewModel.streamingMessageID { proxy.scrollTo(id, anchor: .bottom) }
+                }
+                .onChange(of: viewModel.isResponding) { _, isResponding in
+                    if isResponding {
+                        followsReply = true
+                    } else if followsReply, let last = viewModel.messages.last {
                         withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
                     }
                 }
