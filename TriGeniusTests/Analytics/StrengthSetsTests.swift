@@ -118,6 +118,18 @@ private func compare(_ planned: [[String: Any]], _ performed: [[String: Any]]) -
     #expect(StrengthSets.plannedSets(steps).map { $0.reps } == [8, 8])
 }
 
+@Test func aRepeatedSessionKeepsItsNotes() {
+    var squat = plannedExercise("back_squat", reps: [8, 8]), twist = plannedExercise("russian_twist", reps: [20])
+    squat["note"] = "belt"
+    twist["note"] = "feet up"
+    let circuit: [String: Any] = ["type": "repeat", "repeat_count": 2, "repeat_steps": [plannedExercise("push_up", reps: [12]), twist]]
+    let plan = [squat, circuit]
+    // A lunge nobody planned has none.
+    let done = StrengthSets.plannedSets(plan) + [StrengthSets.SetRow(exerciseId: "walking_lunge", reps: 10)]
+    let steps = StrengthSets.plannedSteps(performed: StrengthSets.rows(performed: StrengthSets.entries(done)), plan: plan)
+    #expect(StrengthSets.plannedSets(steps).map(\.note) == ["belt", "belt", nil, "feet up", nil, "feet up", nil])
+}
+
 /// Two members, two rounds with 90 s between them.
 private func plannedCircuit(rounds: Int = 2) -> [String: Any] {
     ["type": "repeat", "repeat_count": rounds, "rest_between_rounds_seconds": 90,

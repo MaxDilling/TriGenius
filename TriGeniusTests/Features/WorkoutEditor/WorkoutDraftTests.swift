@@ -76,6 +76,20 @@ private func work(_ step: StepDraft?) -> [String] { (step?.sets ?? []).map { "\(
     #expect(SetField.Kind.weight.parse("-") == nil)
 }
 
+@Test func aNoteSurvivesTheEditorAndLeavesWithItsExercise() throws {
+    var step = StepDraft(dict: ["type": "exercise", "exercise_id": "back_squat", "note": "belt ", "sets": [["reps": 5]]])
+    #expect(step.dict(swim: false)["note"] as? String == "belt")
+    #expect(exercise("back_squat", [(5, 80)]).dict(swim: false)["note"] == nil)
+
+    var past = try history("bench_press", [(8, 50)])
+    let press = try #require(ExerciseLibrary.find(id: "bench_press"))
+    step.choose(.library(press), history: past)
+    #expect(step.note.isEmpty)
+    past.last[press.historyKey] = .init(date: .now, sets: [.init(exerciseId: "bench_press", reps: 8, note: "narrow grip")])
+    step.choose(.library(press), history: past)
+    #expect(step.note == "narrow grip")
+}
+
 // MARK: Supersets
 
 @Test func aSupersetHasOneSetARoundAndGivesThemBack() {

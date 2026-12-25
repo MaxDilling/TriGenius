@@ -328,6 +328,7 @@ nonisolated struct StrengthSession: Codable, Hashable, Sendable {
             units[index].sets[i].exerciseId = exerciseId
             units[index].sets[i].exerciseName = name
             units[index].sets[i].exerciseCategory = nil
+            units[index].sets[i].note = nil
             units[index].sets[i].weightKg = weightKg
             if let reps { units[index].sets[i].reps = reps }
             if let seconds { units[index].sets[i].seconds = seconds }

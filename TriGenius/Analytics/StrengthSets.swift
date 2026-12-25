@@ -50,6 +50,8 @@ nonisolated enum StrengthSets {
         /// Rest after this set; nil where none follows.
         var rest: Rest?
         var effort: Effort?
+        /// The athlete's note on a planned exercise ("seat 4"), never a recorded set's.
+        var note: String?
 
         /// Whether the weight may be negative (`Exercise.allowsAssistance`).
         var allowsAssistance: Bool {
@@ -156,7 +158,8 @@ nonisolated enum StrengthSets {
                                  reps: Coerce.int(set["reps"]),
                                  seconds: Coerce.double(set["duration_seconds"]),
                                  weightKg: Coerce.double(set["weight_kg"]),
-                                 rest: index < sets.count - 1 ? rest(ofSet: set) : nil))
+                                 rest: index < sets.count - 1 ? rest(ofSet: set) : nil,
+                                 note: step["note"] as? String))
             })
         default:
             return nil
@@ -215,8 +218,8 @@ nonisolated enum StrengthSets {
 
     /// A recorded session as plan steps: one exercise step per run of sets of
     /// one exercise, each set as recorded. What `plan` prescribed for a set wins
-    /// where the record can't stand for it: every rest (one may have been
-    /// skipped) and, on an auto-load exercise, the reps its weight is judged by.
+    /// where the record can't stand for it: the exercise's note, every rest (one
+    /// may have been skipped) and, on an auto-load exercise, the reps its weight is judged by.
     /// Unplanned, a rest is the recorded one rounded to 15 s — none when that
     /// leaves 0, a skipped rest — and the pause after an exercise its default
     /// (until lap).
@@ -273,6 +276,7 @@ nonisolated enum StrengthSets {
                     if let category = row.exerciseCategory { step["exercise_category"] = category }
                 }
                 if isAuto { step["load"] = "auto" }
+                if let note = target?.note { step["note"] = note }
                 out.append(step)
             }
             out[out.count - 1]["sets"] = (out[out.count - 1]["sets"] as? [[String: Any]] ?? []) + [set]

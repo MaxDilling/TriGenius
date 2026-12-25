@@ -41,7 +41,10 @@ struct LiveSetPage: View {
         VStack(spacing: Theme.Spacing.m) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                    Text(set.title).font(.largeTitle.bold())
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                        Text(set.title).font(.largeTitle.bold())
+                        if let note = set.note { ExerciseNote(note).font(.title3.weight(.semibold)) }
+                    }
                     if let animation = set.exerciseId.flatMap(ExerciseLibrary.find(id:)).flatMap(ExerciseAnimation.init(exercise:)) {
                         animation
                             .frame(height: 220)
@@ -314,6 +317,7 @@ struct LiveSetPage: View {
             VStack(spacing: 2) {
                 Text("Up next · Set \(position.number) of \(position.of)").font(.subheadline).foregroundStyle(.secondary)
                 Text("\(next.title) · \(LiveFormat.set(next))").font(.headline).monospacedDigit().lineLimit(1)
+                if let note = next.note { ExerciseNote(note).font(.subheadline).lineLimit(2) }
             }
             .padding(.horizontal)
         }

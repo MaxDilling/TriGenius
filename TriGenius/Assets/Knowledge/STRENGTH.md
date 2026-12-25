@@ -91,6 +91,9 @@ on each loaded exercise instead of working out future weights: the app sets the
 weight 4 days before each session from the athlete's last two sessions — the
 reps done against the target and how hard each set felt.
 
+An exercise step may carry a `note`: the athlete's own words about how they do
+it ("seat 4", "narrow grip"). Copy it unchanged whenever you rewrite the steps.
+
 ## 4. Exercise selection
 
 Call `get_exercises` for the ids. Filter by `equipment` to match where the

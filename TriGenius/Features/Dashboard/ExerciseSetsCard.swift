@@ -28,7 +28,7 @@ struct ExerciseSetsCard: View {
         enum Kind {
             case circuit(rounds: Int, restSeconds: Double?)
             case rest(StrengthSets.Rest)
-            case title(String, caption: String?)
+            case title(String, note: String?, caption: String?)
             case set(number: Int, line: StrengthSets.Line)
         }
         let id: Int
@@ -53,7 +53,9 @@ struct ExerciseSetsCard: View {
                 case .exercise(let lines):
                     for (index, line) in lines.enumerated() {
                         if index == 0 || lines[index - 1].title != line.title {
-                            add(.title(line.title, caption: (line.set ?? line.plan)?.garminKey.flatMap { captions[$0] }), indented: circuit, divider: !circuit)
+                            add(.title(line.title, note: line.set?.note ?? line.plan?.note,
+                                       caption: (line.set ?? line.plan)?.garminKey.flatMap { captions[$0] }),
+                                indented: circuit, divider: !circuit)
                         }
                         counts[line.title, default: 0] += 1
                         add(.set(number: counts[line.title] ?? 1, line: line), indented: circuit)
@@ -100,9 +102,10 @@ struct ExerciseSetsCard: View {
                     case .rest(let rest):
                         fullWidth(Label(Self.restLabel(rest), systemImage: "pause.circle")
                             .font(.subheadline).foregroundStyle(.secondary), row)
-                    case .title(let title, let caption):
+                    case .title(let title, let note, let caption):
                         fullWidth(VStack(alignment: .leading, spacing: 2) {
                             Text(title).font(.subheadline.weight(.semibold))
+                            if let note { ExerciseNote(note).font(.subheadline) }
                             if let caption { Text(caption).font(.caption).foregroundStyle(.secondary) }
                         }, row)
                     case .set(let number, let line):
@@ -191,4 +194,21 @@ struct ExerciseSetsCard: View {
     static func time(_ seconds: Double?) -> String {
         seconds.map { Duration.seconds($0.rounded()).formatted(.time(pattern: .minuteSecond)) } ?? "–"
     }
+}
+
+/// The athlete's note on an exercise: `text` is the note, or the field it is typed in.
+struct ExerciseNote<Content: View>: View {
+    @ViewBuilder let text: Content
+
+    var body: some View {
+        // Top, not baseline: an empty multi-line field reports none.
+        HStack(alignment: .top, spacing: Theme.Spacing.s) {
+            Text(Image(systemName: "note.text")).foregroundStyle(.secondary).accessibilityLabel("Note")
+            text
+        }
+    }
+}
+
+extension ExerciseNote where Content == Text {
+    init(_ note: String) { self.init { Text(note) } }
 }

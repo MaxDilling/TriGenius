@@ -188,6 +188,8 @@ struct StepDraft: Identifiable {
     /// True for holds (plank, wall sit, carries): a set has a time instead of a
     /// rep count.
     var exerciseIsTimeBased = false
+    /// The athlete's own, such as "seat 4".
+    var note = ""
     /// Never empty for an exercise.
     var sets: [SetDraft] = []
     /// Whether the editor shows each set with values of its own. Kept beside
@@ -231,7 +233,8 @@ struct StepDraft: Identifiable {
     static let defaultRest = StrengthSets.Rest.timed(seconds: 60)
 
     /// Point this exercise step at `choice`: its sets are the ones last done on it,
-    /// reps and weight together. Never done, the prescription stays, at the weight
+    /// reps and weight together, its note the one it had then. Never done, the
+    /// prescription stays, at the weight
     /// last planned for it. The rests are always kept.
     mutating func choose(_ choice: ExerciseChoice, history: StrengthHistory) {
         let rest = setRest
@@ -249,6 +252,7 @@ struct StepDraft: Identifiable {
             last = history.last[name]
         }
         exerciseCategory = nil
+        note = last?.sets[0].note ?? ""
         if let last {
             exerciseIsTimeBased = last.sets[0].isHold
             sets = last.sets.prefix(Self.setRange.upperBound).map(SetDraft.init(row:))
@@ -386,6 +390,7 @@ struct StepDraft: Identifiable {
                 ?? (sets.first.map { $0.reps == nil && $0.seconds != nil } ?? false)
             if sets.isEmpty { sets = [SetDraft()] }
             listsSets = isVaried
+            note = dict["note"] as? String ?? ""
             load = canAutoLoad ? dict["load"] as? String : nil
             restAfter = (dict["rest_after"] as? String).flatMap(RestAfter.init) ?? .lapButton
             restAfterSeconds = Coerce.int(dict["rest_after_seconds"]) ?? restAfterSeconds
@@ -425,6 +430,8 @@ struct StepDraft: Identifiable {
             if let exerciseCategory { d["exercise_category"] = exerciseCategory }
             if let exerciseId { d["exercise_id"] = exerciseId }
             if let load { d["load"] = load }
+            let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !note.isEmpty { d["note"] = note }
             if restAfter != .lapButton { d["rest_after"] = restAfter.rawValue }
             if restAfter == .timed { d["rest_after_seconds"] = restAfterSeconds }
             return d

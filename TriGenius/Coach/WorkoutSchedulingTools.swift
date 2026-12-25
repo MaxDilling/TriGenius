@@ -45,6 +45,7 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
                                 "stroke": ["type": "string", "description": "Child step swim stroke."],
                                 "exercise_id": ["type": "string", "description": "Strength circuit: the exercise, from get_exercises."],
                                 "load": ["type": "string", "enum": ["auto", "fixed"], "description": "Strength circuit: as the top-level load."],
+                                "note": ["type": "string", "description": "Strength circuit: as the top-level note."],
                                 "target_type": ["type": "string", "description": "Child step intensity target type."],
                                 "target_low": ["type": "number", "description": "Child step single target value."],
                                 "target_percent": ["type": "number", "description": "Child step target as % of the athlete's threshold, as the top-level target_percent."],
@@ -56,6 +57,7 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
                     "exercise_id": ["type": "string", "description": "Strength: the exercise, from get_exercises. Use exercise_name instead only for something the library doesn't have."],
                     "exercise_name": ["type": "string", "description": "Strength: name of an exercise outside the library (no tissue mapping, no watch guidance)."],
                     "load": ["type": "string", "enum": ["auto", "fixed"], "description": "Strength: \"auto\" lets the app set this exercise's weight from the athlete's last sessions (reps against target, set ratings) 4 days before the session — weight_kg is then only the start. Default fixed. Use auto for a routine that repeats."],
+                    "note": ["type": "string", "description": "Strength: the athlete's short note on this exercise, e.g. \"seat 4\" or \"narrow grip\", shown while they do it and sent to a Garmin watch. When you resend steps, copy an existing note unchanged. Write one only when the athlete gives you the information; never use it for sets, reps or weight."],
                     "sets": [
                         "type": "array",
                         "description": "Strength: one entry per set, in order. Uniform sets repeat the same entry.",

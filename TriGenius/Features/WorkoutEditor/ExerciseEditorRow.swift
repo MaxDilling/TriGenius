@@ -4,7 +4,8 @@ import SwiftUI
 //
 // One planned exercise with every value editable in place: its figure, name and
 // when it was last done, then sets, reps (or a hold's time), kg and rest side by
-// side — or a line per set where the sets differ. A superset's member has no sets
+// side — or a line per set where the sets differ — and its note, where it
+// has one. A superset's member has no sets
 // and no rest of its own. The rest of what can be done with it is in its menu, to
 // which the host adds `actions`. On auto weight the kg are the ones its last
 // sessions call for today (`StrengthProgression`), set for good 4 days before the
@@ -19,9 +20,14 @@ struct ExerciseEditorRow<Actions: View>: View {
     let onReplace: () -> Void
     @ViewBuilder let actions: () -> Actions
 
+    /// Keeps an empty note's field open while it is typed.
+    @State private var addingNote = false
+    @FocusState private var noteFocused: Bool
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             header
+            if addingNote || !step.note.isEmpty { noteField }
             if step.listsSets { eachSet } else { uniformSets }
         }
         .padding(.vertical, Theme.Spacing.xs)
@@ -29,7 +35,10 @@ struct ExerciseEditorRow<Actions: View>: View {
         // A form row hands a tap on none of its controls to its menu or picker,
         // which would open the rest menu from anywhere in the row.
         .contentShape(.rect)
-        .onTapGesture { focus.wrappedValue = nil }
+        .onTapGesture {
+            focus.wrappedValue = nil
+            noteFocused = false
+        }
     }
 
     private var header: some View {
@@ -51,6 +60,27 @@ struct ExerciseEditorRow<Actions: View>: View {
         }
         if let kg = history.plannedWeightKg[step.exerciseId ?? step.exerciseName] { return "Last planned: \(LiveFormat.load(kg))" }
         return "First time"
+    }
+
+    /// Wraps rather than scrolls, so return ends it instead of breaking the line.
+    private var noteField: some View {
+        ExerciseNote {
+            TextField("Note", text: $step.note, prompt: Text("Seat 4, narrow grip…"), axis: .vertical)
+                .labelsHidden()
+                .textFieldStyle(.plain)
+                .focused($noteFocused)
+                .submitLabel(.done)
+        }
+        .font(.subheadline)
+        .onChange(of: step.note) {
+            if step.note.contains(where: \.isNewline) {
+                step.note.removeAll(where: \.isNewline)
+                noteFocused = false
+            }
+            step.note = String(step.note.prefix(WorkoutNormalizer.Bounds.exerciseNoteLength))
+        }
+        .onChange(of: noteFocused) { if !noteFocused { withAnimation { addingNote = false } } }
+        .onAppear { if addingNote { noteFocused = true } }
     }
 
     // MARK: Values
@@ -137,6 +167,9 @@ struct ExerciseEditorRow<Actions: View>: View {
                 Button("Same for All Sets", systemImage: "equal") { withAnimation { step.makeUniform() } }
             } else if step.setCount > 1 {
                 Button("Vary Sets", systemImage: "list.number") { withAnimation { step.listsSets = true } }
+            }
+            if step.note.isEmpty {
+                Button("Add Note", systemImage: "note.text") { withAnimation { addingNote = true } }
             }
             if step.canAutoLoad { Toggle("Auto Weight", systemImage: "scalemass", isOn: $step.autoLoad) }
             if !isMember {

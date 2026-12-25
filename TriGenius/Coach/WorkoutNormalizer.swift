@@ -97,6 +97,7 @@ nonisolated enum WorkoutNormalizer {
         /// An exercise that can be assisted (`Exercise.allowsAssistance`).
         static let assistableWeightKg = -200.0 ... 500.0
         static let exerciseRestSeconds = 0.0 ... 1800.0
+        static let exerciseNoteLength = 200
     }
 
     /// Normalize a raw `workout_data` dict from the model. Returns the cleaned dict
@@ -219,6 +220,7 @@ nonisolated enum WorkoutNormalizer {
         // (end-condition inference, target-band expansion) applies to them.
         if type == "exercise" {
             validateExercise(raw, label: label, errors: &errors)
+            if step["note"] as? String == "" { step["note"] = nil }
             return step
         }
 
@@ -305,6 +307,9 @@ nonisolated enum WorkoutNormalizer {
             errors.append("\(label) (exercise): rest_after timed needs rest_after_seconds within \(shortNumber(Bounds.exerciseRestSeconds.lowerBound))–\(shortNumber(Bounds.exerciseRestSeconds.upperBound)) s.")
         case let other:
             errors.append("\(label) (exercise): rest_after \(other) is not one of lap_button, timed, none.")
+        }
+        if let note = step["note"] as? String, note.count > Bounds.exerciseNoteLength {
+            errors.append("\(label) (exercise): note is longer than \(Bounds.exerciseNoteLength) characters.")
         }
         if !Bounds.exerciseSets.contains(Double(sets.count)) {
             errors.append("\(label) (exercise): \(sets.count) sets is outside the plausible range (\(Int(Bounds.exerciseSets.lowerBound))–\(Int(Bounds.exerciseSets.upperBound))).")

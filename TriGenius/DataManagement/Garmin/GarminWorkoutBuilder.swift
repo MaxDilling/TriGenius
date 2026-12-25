@@ -148,10 +148,12 @@ nonisolated enum GarminWorkoutBuilder {
     /// Garmin has no entry for (and a free-typed custom one) goes over unnamed
     /// with the athlete's own name in the step description — naming a
     /// neighbouring exercise instead would put a different movement on the watch.
+    /// The athlete's note follows the name there on every set.
     private static func exerciseSteps(_ step: [String: Any], startOrder: Int, sport: String) -> [[String: Any]] {
         let sets = step["sets"] as? [[String: Any]] ?? []
         let exercise = (step["exercise_id"] as? String).flatMap { ExerciseLibrary.find(id: $0) }
         let name = (step["exercise_name"] as? String) ?? exercise?.name ?? "Exercise"
+        let description = [name, step["note"] as? String].compactMap { $0 }.joined(separator: " · ")
         let interval = GarminMappings.workoutStepTypes["interval"]!
 
         var out: [[String: Any]] = []
@@ -162,13 +164,13 @@ nonisolated enum GarminWorkoutBuilder {
                                   endValue: reps ?? Coerce.double(set["duration_seconds"]) ?? 30)
             work["category"] = exercise?.garminCategory as Any? ?? NSNull()
             work["exerciseName"] = exercise?.garminName as Any? ?? NSNull()
-            work["description"] = name
+            work["description"] = description
             if let kg = Coerce.double(set["weight_kg"]), kg > 0 {
                 work["weightValue"] = kg
                 work["weightUnit"] = kilogramUnit
             } else if let kg = Coerce.double(set["weight_kg"]), kg < 0 {
                 // Garmin has no negative weight, so the assistance goes in the note.
-                work["description"] = "\(name) · \((-kg).formatted()) kg assistance"
+                work["description"] = "\(description) · \((-kg).formatted()) kg assistance"
             }
             out.append(work)
             if index < sets.count - 1, let rest = StrengthSets.rest(ofSet: set), rest != .timed(seconds: 0) {
