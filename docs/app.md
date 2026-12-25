@@ -4,7 +4,7 @@ Detail doc for `App/`, `Features/Settings/`, `Features/WorkoutEditor/`, `AppInte
 
 ## `App/TriGeniusApp.swift`
 
-Builds `CoachBrain` once; `applyBackend` re-applies backend + `setSources` + `reconcileWriteTarget` on any settings change. Launch does `syncAll(readSources)` then `reconcileWriteTarget`. Tab UI in `RootTabView`; the season plan (`ATPView`) is no tab — it is pushed from the dashboard's plan line and the Fitness plan / Weekly Target cards.
+Builds `CoachBrain` once; `applyBackend` re-applies backend + `setSources` + `reconcileWriteTarget` on any settings change. Launch does `syncAll(readSources)` then `reconcileWriteTarget`. The dashboard reloads on `trainingDataDidChange` only when `TrainingDataStore.revision` moved past what its last load read, so a write that lands just before a load does not cause a second one. Tab UI in `RootTabView`; the season plan (`ATPView`) is no tab — it is pushed from the dashboard's plan line and the Fitness plan / Weekly Target cards.
 
 ## Live strength workout (`Features/LiveStrength/`)
 

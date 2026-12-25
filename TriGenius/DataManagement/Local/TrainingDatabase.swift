@@ -157,7 +157,12 @@ final class TrainingDataStore {
         postChange()
     }
 
+    /// Counts the changes behind `trainingDataDidChange`, so a reader can tell whether a
+    /// notification is about data it has already read.
+    private(set) var revision = 0
+
     private func postChange() {
+        revision += 1
         guard !changePending else { return }
         changePending = true
         DispatchQueue.main.async { [weak self] in

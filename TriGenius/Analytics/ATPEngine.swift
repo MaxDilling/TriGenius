@@ -303,20 +303,19 @@ enum ATPEngine {
 
     /// Read the store + the actual PMC and build the current plan. Mirrors
     /// `PMCEngine.current` / `WeeklyTargets.targets`. Nil when no ATP exists yet.
+    /// `pmc` is the caller's own `PMCEngine.current` result, when it has one.
     @MainActor
-    static func current(store: TrainingDataStore? = nil, today: Date = Date()) -> ATPPlan? {
+    static func current(store: TrainingDataStore? = nil, today: Date = Date(), pmc: PMCResult? = nil) -> ATPPlan? {
         let store = store ?? .shared
         guard let params = store.atpParams() else { return nil }
-        let history = PMCEngine.current(store: store, today: today, forecastDays: 0).points
+        let pmc = pmc ?? PMCEngine.current(store: store, today: today, forecastDays: 0)
         // Completed TSS per week, for the "done" bars over the plan.
         var completed: [Date: Double] = [:]
-        if let first = history.first?.date {
-            for d in store.dailyTSS(from: first, to: today) {
-                completed[TrainingVolume.weekStart(of: d.date), default: 0] += d.totalTSS
-            }
+        for d in pmc.dailyTSS {
+            completed[TrainingVolume.weekStart(of: d.date), default: 0] += d.totalTSS
         }
         return build(params: params, events: store.atpEvents(), overrides: store.atpOverrides(),
-                     history: history, completedTSSByWeek: completed, today: today)
+                     history: pmc.points, completedTSSByWeek: completed, today: today)
     }
 
     // MARK: Helpers

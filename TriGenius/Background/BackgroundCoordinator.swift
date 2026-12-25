@@ -104,15 +104,15 @@ final class BackgroundCoordinator {
 
         // The snapshot doesn't need the forward projection (only the weekly-target
         // check below uses planned workouts), so skip it here.
-        let snapshot = PMCEngine.current(forecastDays: 0).snapshot
-        var signals = ProactiveCoach.signals(from: snapshot)
+        let pmc = PMCEngine.current(forecastDays: 0)
+        var signals = ProactiveCoach.signals(from: pmc.snapshot)
 
         // Weekly-target-at-risk warning: compare
         // this week's per-discipline target against the projected close (completed
         // + still-planned). The targets need the athlete's plan/structure; a fresh
         // CoachMemory reads the persisted coach_memory.json on init.
         let week = WeeklyTargets.thisWeek(weeklyStructure: CoachMemory().weeklyStructure,
-                                          atpPlan: ATPEngine.current(),
+                                          atpPlan: ATPEngine.current(pmc: pmc),
                                           creditFactor: AppSettings.storedCreditFactor())
         signals += ProactiveCoach.weeklyTargetSignals(targets: week.targets, projection: week.projections)
 

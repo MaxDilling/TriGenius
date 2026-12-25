@@ -102,7 +102,7 @@ struct DashboardView: View {
         // reschedule/delete) updates the DB but not this view's cached snapshot;
         // reload (no network) when it changes.
         .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in
-            Task { await viewModel.load(context: context) }
+            Task { await viewModel.storeDidChange(context: context) }
         }
         // The ATP lives in SwiftData and posts `trainingDataDidChange` on every
         // change, so the notification above already reloads when the plan moves.

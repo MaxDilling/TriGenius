@@ -46,6 +46,8 @@ final class DashboardViewModel {
     var errorMessage: String?
 
     private var hasLoaded = false
+    /// The store revision the last load read.
+    private var loadedRevision: Int?
     private var insightTask: Task<Void, Never>?
 
     /// The current (most recent) week bucket, for the "this week" summary.
@@ -53,6 +55,13 @@ final class DashboardViewModel {
 
     func loadInitialIfNeeded(context: DashboardContext) async {
         guard !hasLoaded else { return }
+        await load(context: context)
+    }
+
+    /// Reload after a store change, unless the last load already read it: a write's
+    /// notification arrives a runloop tick later, so a load can come in between.
+    func storeDidChange(context: DashboardContext) async {
+        guard loadedRevision != TrainingDataStore.shared.revision else { return }
         await load(context: context)
     }
 
@@ -73,6 +82,7 @@ final class DashboardViewModel {
         errorMessage = nil
 
         let store = TrainingDataStore.shared
+        loadedRevision = store.revision
         let records = store.activities() // newest first
         stats.weeklyStructure = context.weeklyStructure
         stats.cards = context.pinnedCards
@@ -208,7 +218,7 @@ final class DashboardViewModel {
         let store = TrainingDataStore.shared
         let pmc = PMCEngine.current()
         let weeklyBuckets = TrainingVolume.weeklyBuckets(records: store.activities())
-        let atpPlan = ATPEngine.current()
+        let atpPlan = ATPEngine.current(pmc: pmc)
         let week = WeeklyTargets.thisWeek(weeklyStructure: context.weeklyStructure, atpPlan: atpPlan,
                                           creditFactor: AppSettings.storedCreditFactor(), store: store)
 

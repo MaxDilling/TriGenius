@@ -41,6 +41,9 @@ struct PMCResult: Sendable {
     let forecast: [PMCPoint]
     /// Most recent day's values.
     let snapshot: PMCSnapshot?
+    /// The daily load the curve was computed from, so a reader that needs both
+    /// doesn't fetch it again.
+    let dailyTSS: [DailyTSS]
 
     /// The value `days` ago (closest point at/before that date), for deltas.
     func value(daysAgo days: Int, _ metric: (PMCPoint) -> Double) -> Double? {
@@ -75,7 +78,7 @@ enum PMCEngine {
         }
 
         guard let firstActivityDay = byDay.keys.min() else {
-            return PMCResult(points: [], forecast: [], snapshot: nil)
+            return PMCResult(points: [], forecast: [], snapshot: nil, dailyTSS: dailyTSS)
         }
         // Start at least the CTL warm-up window before the first activity so the
         // EWMA settles, but never after the first activity day.
@@ -103,7 +106,7 @@ enum PMCEngine {
         let snapshot = points.last.map {
             PMCSnapshot(date: $0.date, ctl: $0.ctl, atl: $0.atl, tsb: $0.tsb)
         }
-        return PMCResult(points: points, forecast: [], snapshot: snapshot)
+        return PMCResult(points: points, forecast: [], snapshot: snapshot, dailyTSS: dailyTSS)
     }
 
     // MARK: - Forward projection
@@ -192,7 +195,7 @@ enum PMCEngine {
             today: today,
             maxHorizonDays: forecastDays
         )
-        return PMCResult(points: result.points, forecast: forecast, snapshot: result.snapshot)
+        return PMCResult(points: result.points, forecast: forecast, snapshot: result.snapshot, dailyTSS: daily)
     }
 
     // MARK: - Seeded simulation (ATP)

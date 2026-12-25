@@ -52,6 +52,7 @@ extension TrainingDataStore {
         if incoming.isEmpty, !inputsStale, let resolved, resolved.settings == settings {
             return resolved.history
         }
+        let perf = Perf.begin("performanceHistory"); defer { Perf.end(perf) }
         let cyclingEstimate = settings.vo2max || settings.ftp || settings.cp
         let wantsSessions = cyclingEstimate || settings.ltPace || settings.runVO2
         let wantsEvidence = wantsSessions || settings.lthr || settings.bikeLTHR

@@ -50,7 +50,7 @@ final class StatisticsViewModel {
         let now = Date()
         let result = PMCEngine.current()
         pmc = result
-        plan = ATPEngine.current()
+        plan = ATPEngine.current(pmc: result)
         ctlTrend = CTLTrendModel.around(pmc: result, planCurve: plan?.planCurve ?? [],
                                         from: range.start(now: now) ?? result.points.first?.date, today: now)
         week = WeeklyTargets.thisWeek(weeklyStructure: weeklyStructure, atpPlan: plan,
@@ -76,6 +76,7 @@ final class StatisticsViewModel {
 
     /// The marker histories, which no range change touches.
     func loadMetrics() async {
+        let perf = Perf.begin("Statistics.loadMetrics"); defer { Perf.end(perf) }
         let store = TrainingDataStore.shared
         // Stored series first: they are one fetch each and must not wait for an estimate.
         let estimated = Set(PerformanceHistory.estimatedKeys)

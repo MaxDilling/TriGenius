@@ -22,6 +22,7 @@ struct TriGeniusApp: App {
     private static let staleForegroundSyncInterval: TimeInterval = 6 * 3600
 
     init() {
+        Perf.event("appInit")
         // Register the background-refresh handler before launch completes, as
         // BGTaskScheduler requires. No-op on macOS.
         BackgroundCoordinator.shared.register()
