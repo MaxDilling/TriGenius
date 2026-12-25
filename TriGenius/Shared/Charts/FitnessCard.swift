@@ -36,6 +36,7 @@ struct FitnessCard: View {
                     if let hold = WeeklyHold(result) {
                         Text(hold.strengthLine).font(.caption).foregroundStyle(.secondary)
                     }
+                    StrengthSourceNote(result: result)
                 }
                 .padding([.top, .horizontal], Theme.Spacing.l)
                 stack(points, hovered: hovered).frame(minHeight: 84, maxHeight: .infinity)
@@ -121,6 +122,19 @@ struct FitnessParts: View {
     }
 }
 
+/// Names the part of today's strength that rests on heart rate; nothing without any.
+struct StrengthSourceNote: View {
+    let result: PMCResult
+
+    var body: some View {
+        let points = result.strengthFromHeartRate
+        if points > 0 {
+            Text("\(points) of today's strength from heart rate, without recorded sets")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
 // MARK: - Holding it
 
 /// What is left of this week's training for each part of Fitness to end the week where
@@ -130,10 +144,10 @@ struct WeeklyHoldCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-            row("Endurance", Theme.Palette.fitness, done: Int(hold.done.tss.rounded()),
-                needed: Int(hold.needed.tss.rounded(.up)), missing: hold.missingTSS, unit: "TSS")
-            row("Strength", Theme.Palette.strength, done: hold.doneSets,
-                needed: hold.neededSets, missing: hold.missingSets, unit: "hard sets")
+            row("Endurance", Theme.Palette.fitness, done: hold.done.tss, needed: hold.needed.tss, missing: hold.missingTSS,
+                detail: "\(Int(hold.done.tss.rounded())) of \(Int(hold.needed.tss.rounded(.up))) TSS")
+            row("Strength", Theme.Palette.strength, done: hold.done.strength, needed: hold.needed.strength,
+                missing: hold.missingSets, detail: hold.strengthDetail)
         }
         .cardTitle("Hold your Fitness") {
             Text("This week").font(.subheadline).foregroundStyle(.secondary)
@@ -141,7 +155,7 @@ struct WeeklyHoldCard: View {
         .contentCard()
     }
 
-    private func row(_ label: String, _ color: Color, done: Int, needed: Int, missing: Int, unit: String) -> some View {
+    private func row(_ label: String, _ color: Color, done: Double, needed: Double, missing: Int, detail: String) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             HStack(alignment: .firstTextBaseline) {
                 Text(label).font(.subheadline.weight(.semibold))
@@ -153,11 +167,11 @@ struct WeeklyHoldCard: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(color.opacity(0.18))
                     Capsule().fill(color)
-                        .frame(width: geo.size.width * (needed > 0 ? min(1, Double(done) / Double(needed)) : 1))
+                        .frame(width: geo.size.width * (needed > 0 ? min(1, done / needed) : 1))
                 }
             }
             .frame(height: 8)
-            Text("\(done) of \(needed) \(unit)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
         }
     }
 }

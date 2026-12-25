@@ -50,14 +50,18 @@ nonisolated enum CoachActivityProjection {
             if !leanSub.isEmpty { out[sport] = leanSub }
         }
         // A strength session has no distance; its stored 0 is not a measurement.
-        if SportFamily(sportKey: details["sport"] as? String ?? "") == .strength { out["distance_km"] = nil }
+        if SportFamily(sportKey: details["sport"] as? String ?? "") == .strength {
+            out["distance_km"] = nil
+            if tss != nil { out["fitness_part"] = "strength" }
+        }
         if let exercises = (details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]], !exercises.isEmpty {
             out["strength"] = ["exercises": StrengthSets.coachLines(performed: exercises)]
             let sets = StrengthSets.rows(performed: exercises)
             out["tss"] = nil
             out["tss_basis"] = nil
+            out["fitness_part"] = nil
             out["hard_sets"] = StrengthPoints.hardSets(sets).count
-            out["strength_points"] = Int(StrengthPoints.load(tss: 0, sets: sets).strengthPoints)
+            out["strength_points"] = Int(StrengthPoints.load(tss: 0, strengthSets: sets).strengthPoints)
         }
         return out
     }

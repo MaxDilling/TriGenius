@@ -5,30 +5,40 @@ import Foundation
 // What strength training adds to Fitness. Endurance is scored in TSS; a strength
 // session in points: 3 per hard set, so ~18 sets in an hour come to 54, inside the
 // 50–70 TSS an hour coaches enter by hand for general strength. A convention, not a
-// measurement, and never called TSS.
+// measurement, and never called TSS. A session nobody recorded sets for has no points:
+// its heart-rate TSS stands in for them in the strength part, named as what it is.
 //
 // Both run through the same EWMA (`PMCEngine`), so Fitness = endurance + strength.
 // Whatever plans or forecasts endurance (the season plan, race day, weekly targets,
 // the ramp rate) reads the endurance part alone.
 
-/// What a session or a day adds to Fitness, its two units kept apart.
+/// What a session or a day adds to Fitness, its units kept apart.
 nonisolated struct TrainingLoad: Equatable, Sendable {
+    /// Endurance.
     var tss = 0.0
     var strengthPoints = 0.0
+    /// The TSS of strength without sets: from heart rate once done, estimated in a plan.
+    var strengthTSS = 0.0
 
-    var total: Double { tss + strengthPoints }
+    /// The strength part.
+    var strength: Double { strengthPoints + strengthTSS }
+    var total: Double { tss + strength }
 
     static func += (a: inout TrainingLoad, b: TrainingLoad) {
         a.tss += b.tss
         a.strengthPoints += b.strengthPoints
+        a.strengthTSS += b.strengthTSS
     }
 
-    /// "320 TSS", "54 points" or "320 TSS · 54 points"; nil without load.
-    /// `approximate` marks an estimated TSS with "~".
-    func label(approximate: Bool = false) -> String? {
+    /// "320 TSS · 54 points · 35 strength TSS (HR)", only what there is; nil without load.
+    /// A plan's strength TSS doesn't come from heart rate; `approximate` marks its
+    /// estimated TSS with "~".
+    func label(planned: Bool = false, approximate: Bool = false) -> String? {
         var parts: [String] = []
-        if tss > 0 { parts.append("\(approximate ? "~" : "")\(Int(tss.rounded())) TSS") }
+        let prefix = approximate ? "~" : ""
+        if tss > 0 { parts.append("\(prefix)\(Int(tss.rounded())) TSS") }
         if strengthPoints > 0 { parts.append("\(Int(strengthPoints.rounded())) points") }
+        if strengthTSS > 0 { parts.append("\(prefix)\(Int(strengthTSS.rounded())) strength TSS\(planned ? "" : " (HR)")") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
@@ -60,11 +70,12 @@ nonisolated enum StrengthPoints {
             || (set.exerciseCategory != nil && set.exerciseName?.contains("STRETCH") == true)
     }
 
-    /// A session's load: its sets' points in place of its TSS, never both. A session
-    /// without sets — every endurance one, and strength nobody recorded sets for — keeps its TSS.
-    static func load(tss: Double, sets: [StrengthSets.SetRow]) -> TrainingLoad {
-        sets.isEmpty ? TrainingLoad(tss: tss)
-                     : TrainingLoad(strengthPoints: Double(hardSets(sets).count) * perHardSet)
+    /// A session's load. `strengthSets` is nil for anything but strength, whose sets give
+    /// points in place of its TSS, never both; without sets the TSS counts as strength.
+    static func load(tss: Double, strengthSets: [StrengthSets.SetRow]?) -> TrainingLoad {
+        guard let sets = strengthSets else { return TrainingLoad(tss: tss) }
+        return sets.isEmpty ? TrainingLoad(strengthTSS: tss)
+                            : TrainingLoad(strengthPoints: Double(hardSets(sets).count) * perHardSet)
     }
 }
 
@@ -86,7 +97,10 @@ nonisolated struct WeeklyHold: Equatable, Sendable {
     }
 
     var doneSets: Int { Int((done.strengthPoints / StrengthPoints.perHardSet).rounded()) }
-    var neededSets: Int { Int((needed.strengthPoints / StrengthPoints.perHardSet).rounded(.up)) }
+    /// What the week's strength without recorded sets already covers needs no sets.
+    var neededSets: Int {
+        Int((max(0, needed.strength - done.strengthTSS) / StrengthPoints.perHardSet).rounded(.up))
+    }
     var missingSets: Int { max(0, neededSets - doneSets) }
     var missingTSS: Int { max(0, Int((needed.tss - done.tss).rounded(.up))) }
 
@@ -94,6 +108,12 @@ nonisolated struct WeeklyHold: Equatable, Sendable {
     var strengthLine: String {
         missingSets == 0 ? "Strength held this week"
             : "\(missingSets) more hard \(missingSets == 1 ? "set holds" : "sets hold") your strength this week"
+    }
+
+    /// "3 of 9 hard sets · 35 TSS from heart rate"
+    var strengthDetail: String {
+        "\(doneSets) of \(neededSets) hard sets"
+            + (done.strengthTSS > 0 ? " · \(Int(done.strengthTSS.rounded())) TSS from heart rate" : "")
     }
 }
 
@@ -112,8 +132,10 @@ extension WorkoutRecord {
     }
 
     /// What the completed session adds to Fitness.
-    var trainingLoad: TrainingLoad { StrengthPoints.load(tss: tss ?? 0, sets: recordedSets) }
+    var trainingLoad: TrainingLoad { StrengthPoints.load(tss: tss ?? 0, strengthSets: family == .strength ? recordedSets : nil) }
 
     /// What the plan adds to Fitness once done.
-    @MainActor var plannedLoad: TrainingLoad { StrengthPoints.load(tss: resolvedTargetTSS, sets: plannedSets) }
+    @MainActor var plannedLoad: TrainingLoad {
+        StrengthPoints.load(tss: resolvedTargetTSS, strengthSets: family == .strength ? plannedSets : nil)
+    }
 }

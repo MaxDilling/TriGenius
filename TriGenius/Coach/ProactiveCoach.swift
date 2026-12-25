@@ -114,7 +114,7 @@ enum ProactiveCoach {
             state += " (was \(rounded(weekAgo)))"
         }
         var lines = ["=== CURRENT TRAINING LOAD (PMC) ===", state]
-        if s.showsStrength { lines.append(contentsOf: strengthLines(s, hold: WeeklyHold(result, today: s.date))) }
+        if s.showsStrength { lines.append(contentsOf: strengthLines(s, result)) }
         if result.points.count < Int(PMCEngine.ctlTimeConstant) {
             lines.append("Only \(result.points.count) days of training history — CTL hasn't finished its warm-up; treat it as approximate.")
         }
@@ -130,7 +130,7 @@ enum ProactiveCoach {
 
     /// The two parts behind the totals, what each may be compared with, and what holds
     /// them this week.
-    private static func strengthLines(_ s: PMCPoint, hold: WeeklyHold?) -> [String] {
+    private static func strengthLines(_ s: PMCPoint, _ result: PMCResult) -> [String] {
         func parts(_ metric: (PMCValues) -> Double) -> String {
             let shown = s.shown(metric)
             return "\(shown.total) = \(shown.endurance) endurance + \(shown.strength) strength"
@@ -140,8 +140,12 @@ enum ProactiveCoach {
             "The endurance part comes from TSS. The strength part comes from strength points: \(rounded(StrengthPoints.perHardSet)) per hard set, warm-ups and stretches excluded. Strength points are not TSS: never call them TSS and never add the two up as TSS.",
             "The season plan, target CTL, projected race-day CTL, weekly TSS targets and ramp rate count the endurance part only. Compare them with endurance \(s.shown(\.ctl).endurance), never with the total \(s.shown(\.ctl).total).",
         ]
-        if let hold {
-            lines.append("To hold Fitness this week: endurance \(rounded(hold.done.tss)) of \(rounded(hold.needed.tss)) TSS done, strength \(hold.doneSets) of \(hold.neededSets) hard sets done.")
+        let fromHeartRate = result.strengthFromHeartRate
+        if fromHeartRate > 0 {
+            lines.append("\(fromHeartRate) of the \(s.shown(\.ctl).strength) strength Fitness comes from heart rate: a strength session without recorded sets has no strength points, so its heart-rate TSS counts in the strength part instead. When you mention that part, say so.")
+        }
+        if let hold = WeeklyHold(result, today: s.date) {
+            lines.append("To hold Fitness this week: endurance \(rounded(hold.done.tss)) of \(rounded(hold.needed.tss)) TSS done, strength \(hold.strengthDetail) done.")
         }
         return lines
     }

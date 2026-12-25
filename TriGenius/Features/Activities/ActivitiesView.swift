@@ -132,6 +132,7 @@ struct ActivitiesView: View {
             Spacer(minLength: Theme.Spacing.s)
             Text(parts.joined(separator: " · "))
                 .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                .multilineTextAlignment(.trailing)
         }
     }
 

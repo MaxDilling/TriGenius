@@ -22,15 +22,15 @@ struct ActivityListItem: Identifiable, Sendable {
     /// Name, sports and month + year in one string, so a keystroke only runs `contains`.
     let searchText: String
 
-    /// `sets` are a strength session's (`TrainingDataStore.performedStrength`).
-    init(_ record: WorkoutRecord, sets: [StrengthSets.SetRow]) {
+    /// `strengthSets` as in `StrengthPoints.load`, from `TrainingDataStore.performedStrength`.
+    init(_ record: WorkoutRecord, strengthSets: [StrengthSets.SetRow]?) {
         id = record.id
         start = record.date.addingTimeInterval(Double(record.startMinute ?? 0) * 60)
         name = record.name
         family = SportFamily(sportKey: record.sport)
         durationMinutes = record.durationMinutes
         distanceKm = record.distanceKm
-        load = StrengthPoints.load(tss: record.tss ?? 0, sets: sets)
+        load = StrengthPoints.load(tss: record.tss ?? 0, strengthSets: strengthSets)
         contributions = record.sportContributions
         isMultisport = !record.segmentsJSON.isEmpty
         let sports = Set(contributions.map(\.family) + [family]).map(\.displayName)

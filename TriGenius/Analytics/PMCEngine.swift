@@ -4,7 +4,7 @@ import Foundation
 //
 // GOAL.md: compute CTL (Fitness, 42-day EWMA), ATL (Fatigue, 7-day EWMA) and
 // TSB (Form) from the daily load stored in the local database: TSS from endurance,
-// points from strength (`StrengthPoints`). The two are averaged side by side and the
+// points (or heart-rate TSS) from strength (`StrengthPoints`). The two are averaged side by side and the
 // headline is their sum, which equals averaging their total.
 //
 // Standard TrainingPeaks model, exponentially-weighted moving averages:
@@ -36,7 +36,7 @@ struct PMCPoint: Identifiable, Sendable {
     let date: Date
     /// From TSS.
     let endurance: PMCValues
-    /// From strength points.
+    /// From strength points, and the TSS of strength without recorded sets.
     var strength = PMCValues()
 
     var ctl: Double { endurance.ctl + strength.ctl }
@@ -83,6 +83,16 @@ struct PMCResult: Sendable {
     /// the ramp rate read.
     var endurancePoints: [PMCPoint] { points.map { PMCPoint(date: $0.date, endurance: $0.endurance) } }
     var enduranceForecast: [PMCPoint] { forecast.map { PMCPoint(date: $0.date, endurance: $0.endurance) } }
+
+    /// How much of today's strength Fitness comes from heart rate, in whole points: the
+    /// EWMA of the strength TSS alone, which the average of the sum contains.
+    var strengthFromHeartRate: Int {
+        let fromHeartRate = dailyLoad.filter { $0.load.strengthTSS > 0 }
+            .map { DailyLoad(date: $0.date, load: TrainingLoad(strengthTSS: $0.load.strengthTSS)) }
+        guard let last = points.last, !fromHeartRate.isEmpty,
+              let part = PMCEngine.compute(dailyLoad: fromHeartRate, today: last.date).snapshot else { return 0 }
+        return min(Int(part.strength.ctl.rounded()), last.shown(\.ctl).strength)
+    }
 
     /// The value `days` ago (closest point at/before that date), for deltas.
     func value(daysAgo days: Int, _ metric: (PMCPoint) -> Double) -> Double? {
@@ -133,7 +143,7 @@ enum PMCEngine {
         while day <= end {
             let today = load[day] ?? .init()
             endurance.advance(load: today.tss)
-            strength.advance(load: today.strengthPoints)
+            strength.advance(load: today.strength)
             points.append(PMCPoint(date: day, endurance: endurance, strength: strength))
             guard let next = cal.date(byAdding: .day, value: 1, to: day) else { break }
             day = next

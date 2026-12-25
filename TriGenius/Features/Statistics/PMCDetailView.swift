@@ -18,7 +18,7 @@ struct PMCDetailView: View {
     private var showsStrength: Bool { result.snapshot?.showsStrength == true }
 
     private static let aboutStrength = """
-        Fitness adds up two parts. Endurance comes from TL. Strength comes from points, 3 for every hard set — a set that is neither a warm-up nor a stretch — so an hour of around 18 sets earns about 54. Points are a convention, not a measurement, and not TL: they replace a strength session's heart-rate TL, never add to it. A strength session without recorded sets keeps its TL and counts as endurance.
+        Fitness adds up two parts. Endurance comes from TL. Strength comes from points, 3 for every hard set — a set that is neither a warm-up nor a stretch — so an hour of around 18 sets earns about 54. Points are a convention, not a measurement, and not TL: they replace a strength session's heart-rate TL, never add to it. A strength session without recorded sets has no points, so its heart-rate TL counts in the strength part instead.
 
         A part holds when a week's training is seven times its value. The season plan, race-day fitness, your weekly targets and the ramp rate look at endurance alone, because strength work doesn't make you a faster marathoner by itself.
         """
@@ -28,6 +28,7 @@ struct PMCDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 PMCPanel(result: result, range: range)
+                if showsStrength { StrengthSourceNote(result: result) }
                 if showsStrength, let hold = WeeklyHold(result) { WeeklyHoldCard(hold: hold) }
                 SectionHeading(showsStrength ? "Endurance ramp rate" : "Ramp rate")
                 RampRateChart(model: RampRateModel(

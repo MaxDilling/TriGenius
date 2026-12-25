@@ -273,7 +273,7 @@ enum DashboardInsightInput {
         guard !workouts.isEmpty else { return "none scheduled" }
         let sorted = workouts.sorted { $0.date < $1.date }
         let shown = sorted.prefix(4).map { w in
-            "\"\(w.name)\" \(w.plannedLoad.label() ?? "0 TSS")"
+            "\"\(w.name)\" \(w.plannedLoad.label(planned: true) ?? "0 TSS")"
         }
         let suffix = sorted.count > 4 ? ", …" : ""
         return "\(sorted.count) session\(sorted.count == 1 ? "" : "s") (\(shown.joined(separator: ", "))\(suffix))"

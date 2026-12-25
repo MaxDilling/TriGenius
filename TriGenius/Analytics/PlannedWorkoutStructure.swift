@@ -444,7 +444,7 @@ extension WorkoutRecord {
             let d = durationHM(plannedDurationMinutes)
             parts.append(uppercased ? d.uppercased() : d)
         }
-        if let load = plannedLoad.label(approximate: isEstimatedTSS) { parts.append(load) }
+        if let load = plannedLoad.label(planned: true, approximate: isEstimatedTSS) { parts.append(load) }
         if let hint = structure?.compactHint { parts.append(hint) }
         // A strength plan's structure is its exercise list, which `structure`
         // (endurance-shaped) never sees — so name it here or the row reads empty.

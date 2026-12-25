@@ -509,7 +509,7 @@ private struct DayHeaderCell: View, Equatable {
     /// Compact "load target + duration" line for a planned workout.
     private static func plannedMetadata(for workout: WorkoutRecord) -> String? {
         var parts: [String] = []
-        if let load = workout.plannedLoad.label(approximate: workout.isEstimatedTSS) { parts.append(load) }
+        if let load = workout.plannedLoad.label(planned: true, approximate: workout.isEstimatedTSS) { parts.append(load) }
         let minutes = workout.plannedDurationMinutes
         if minutes > 0 { parts.append(durationHM(minutes)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

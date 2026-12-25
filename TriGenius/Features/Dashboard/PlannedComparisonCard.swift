@@ -40,12 +40,26 @@ struct PlannedComparisonCard: View {
                               delta: signedKm(record.distanceKm - plannedKm)))
         }
 
-        let target = record.plannedLoad.strengthPoints, actual = record.trainingLoad.strengthPoints
+        let plan = record.plannedLoad, done = record.trainingLoad
+        let target = plan.strengthPoints, actual = done.strengthPoints
         if target > 0, actual > 0 {
             rows.append(.init(label: "Points",
                               planned: "\(Int(target.rounded()))",
                               completed: "\(Int(actual.rounded()))",
                               delta: signedInt(actual - target)))
+            return rows
+        }
+        // Points on one side, TSS on the other: two units, so no difference.
+        if target > 0 || actual > 0 {
+            if plan.strength > 0, done.strength > 0 {
+                let prefix = record.isEstimatedTSS ? "~" : ""
+                rows.append(.init(label: "Load",
+                                  planned: target > 0 ? "\(Int(target.rounded())) points"
+                                      : "\(prefix)\(Int(plan.strengthTSS.rounded())) TSS",
+                                  completed: actual > 0 ? "\(Int(actual.rounded())) points"
+                                      : "\(Int(done.strengthTSS.rounded())) TSS (HR)",
+                                  delta: nil))
+            }
             return rows
         }
 
@@ -54,7 +68,7 @@ struct PlannedComparisonCard: View {
             let prefix = record.isEstimatedTSS ? "~" : ""
             rows.append(.init(label: "TSS",
                               planned: prefix + "\(Int(targetTSS.rounded()))",
-                              completed: "\(Int(actualTSS.rounded()))",
+                              completed: "\(Int(actualTSS.rounded()))" + (family == .strength ? " (HR)" : ""),
                               delta: signedInt(actualTSS - targetTSS)))
         }
         return rows

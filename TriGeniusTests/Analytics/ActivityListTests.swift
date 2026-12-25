@@ -11,13 +11,13 @@ private func day(_ n: Int) -> Date { cal.date(byAdding: .day, value: n, to: mond
 @MainActor
 private func item(_ name: String, _ sport: String, on d: Int, minutes: Double = 60, km: Double = 10,
                   tss: Double? = 50, legs: [[String: Any]] = [],
-                  sets: [StrengthSets.SetRow] = []) -> ActivityListItem {
+                  sets: [StrengthSets.SetRow]? = nil) -> ActivityListItem {
     let segments = legs.map { WorkoutSegment(offsetSeconds: 0, sourceId: nil, tss: $0["tss"] as? Double,
                                              tssBasis: nil, details: $0) }
     return ActivityListItem(WorkoutRecord(
         id: name, source: "garmin", date: day(d), sport: sport, name: name, isCompleted: true,
         durationMinutes: minutes, distanceKm: km, tss: tss,
-        segmentsJSON: segments.isEmpty ? "" : WorkoutSegments.encode(segments)), sets: sets)
+        segmentsJSON: segments.isEmpty ? "" : WorkoutSegments.encode(segments)), strengthSets: sets)
 }
 
 @MainActor
@@ -72,4 +72,11 @@ private func sample() -> [ActivityListItem] {
     let items = sample() + [item("Gym", "strength_training", on: 0, tss: 20, sets: sets)]
     #expect(ActivityList.weeks(items, filter: .all, query: "")[1].totals.load == TrainingLoad(tss: 80, strengthPoints: 12))
     #expect(ActivityList.weeks(items, filter: .sport(.strength), query: "")[0].totals.load == TrainingLoad(strengthPoints: 12))
+}
+
+@MainActor
+@Test func strengthWithoutSets_totalsItsTSSAsStrength() {
+    let items = sample() + [item("Gym", "strength_training", on: 0, tss: 20, sets: [])]
+    #expect(ActivityList.weeks(items, filter: .all, query: "")[1].totals.load == TrainingLoad(tss: 80, strengthTSS: 20))
+    #expect(ActivityList.weeks(items, filter: .sport(.strength), query: "")[0].totals.load == TrainingLoad(strengthTSS: 20))
 }

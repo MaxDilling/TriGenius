@@ -69,7 +69,8 @@ extension TrainingDataStore {
         })
         descriptor.propertiesToFetch = [\.date, \.sport, \.detailsJSON]
         let records = (try? container.mainContext.fetch(descriptor)) ?? []
-        return Dictionary(uniqueKeysWithValues: records.map { ($0.persistentModelID, ($0.date, $0.recordedSets)) })
+        return Dictionary(uniqueKeysWithValues: records.filter { $0.family == .strength }
+            .map { ($0.persistentModelID, ($0.date, $0.recordedSets)) })
     }
 
     func muscleVolume(today: Date = .now) -> MuscleVolume? {

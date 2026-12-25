@@ -80,7 +80,16 @@ private let swim: [String: Any] = [
     ]
     let out = CoachActivityProjection.summary(gym, tss: 18, tssBasis: "HR zones")
     #expect(out["hard_sets"] as? Int == 2)
+    #expect(out["fitness_part"] == nil)
     #expect(out["strength_points"] as? Int == 6)
     #expect(out["tss"] == nil)
     #expect(out["tss_basis"] == nil)
+}
+
+@Test func summary_strengthWithoutSetsNamesThePartItsTSSCountsIn() {
+    let gym: [String: Any] = ["id": "g:4", "sport": "strength_training", "duration_minutes": 40]
+    let out = CoachActivityProjection.summary(gym, tss: 18, tssBasis: "heart-rate load")
+    #expect(out["tss"] as? Double == 18)
+    #expect(out["tss_basis"] as? String == "heart-rate load")
+    #expect(out["fitness_part"] as? String == "strength")
 }

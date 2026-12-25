@@ -105,6 +105,21 @@ private func mixedLoad(strength: Bool = true) -> [DailyLoad] {
     #expect(s.showsStrength)
 }
 
+@Test func strengthTSSCountsInTheStrengthPartAndIsNamed() {
+    // Half the strength load from heart rate on the same day: 27 of 54 → half the CTL of
+    // 60 days every third day.
+    let load = mixedLoad().map { d in
+        DailyLoad(date: d.date, load: .init(tss: d.load.tss, strengthPoints: d.load.strengthPoints / 2,
+                                            strengthTSS: d.load.strengthPoints / 2))
+    }
+    let split = PMCEngine.compute(dailyLoad: load, today: today)
+    let points = PMCEngine.compute(dailyLoad: mixedLoad(), today: today)
+    #expect(abs(split.snapshot!.strength.ctl - points.snapshot!.strength.ctl) < 1e-9)
+    #expect(split.snapshot!.endurance.ctl == points.snapshot!.endurance.ctl)
+    #expect(split.strengthFromHeartRate == Int((points.snapshot!.strength.ctl / 2).rounded()))
+    #expect(points.strengthFromHeartRate == 0)
+}
+
 @Test func enduranceIsUntouchedByStrength() {
     // Bit-identical: strength changes neither the endurance part nor, absent, the total.
     let with = PMCEngine.compute(dailyLoad: mixedLoad(), today: today)

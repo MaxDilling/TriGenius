@@ -223,7 +223,7 @@ final class BackgroundCoordinator {
 
         case .sleepAdvice:
             let planned = PMCEngine.plannedLoadByDay(todays).values.first ?? .init()
-            let load = planned.label().map { " (\($0))" } ?? ""
+            let load = planned.label(planned: true).map { " (\($0))" } ?? ""
             let sleep = await recentSleepHours()
             let demanding = planned.total >= 80
             if let sleep, sleep < 6.5 {

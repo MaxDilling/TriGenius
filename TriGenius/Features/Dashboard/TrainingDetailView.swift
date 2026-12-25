@@ -278,6 +278,15 @@ struct TrainingDetailView: View {
                     """),
             ]
         }
+        if family == .strength, let tss = record.tss {
+            return [
+                HeroMetric(value: durationHM(record.durationMinutes), label: "Duration"),
+                HeroMetric(value: "\(Int(tss.rounded()))", label: "TSS from heart rate", note: """
+                    This session has no recorded sets, so it earns no points. Its TSS from heart rate \
+                    adds to the strength part of your Fitness instead.
+                    """),
+            ]
+        }
         return totalsMetrics(record.durationMinutes, record.tss, record.distanceKm, family: family, basis: tssBasis)
     }
 

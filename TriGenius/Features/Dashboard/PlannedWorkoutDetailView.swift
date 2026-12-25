@@ -216,7 +216,8 @@ struct PlannedWorkoutDetailView: View {
                 ? "estimated from duration × typical intensity"
                 : "computed from the planned structure & intensity targets"
             metrics.append(HeroMetric(value: "\(Int(targetTSS.rounded()))", label: "TSS target",
-                                      note: "TSS target \(basis)"))
+                                      note: "TSS target \(basis)" + (workout.family == .strength
+                                          ? ". Without planned sets it counts in the strength part of your Fitness." : "")))
         }
         if metrics.isEmpty {
             metrics.append(HeroMetric(value: "—", label: "No target set"))

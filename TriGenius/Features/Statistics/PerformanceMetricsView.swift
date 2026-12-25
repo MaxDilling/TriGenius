@@ -260,20 +260,24 @@ struct PerformanceMetricsSection: View {
 
 // MARK: - Trend math
 
-/// First-to-last change of a metric's trend within a range, plus whether that
-/// change is an improvement, in the unit the marker shows. Shared by the card and the detail view so the
+/// First-to-last change of a metric's trend within a range, in the unit the marker shows,
+/// plus whether it is an improvement and where its arrow points. Shared by the card and the detail view so the
 /// delta is computed identically everywhere.
 private struct MetricTrend {
     let delta: Double
     let isImproved: Bool
+    /// By the stored value: a pace is stored as speed, so its arrow points up when it got
+    /// faster although the seconds beside it went down.
+    let isRise: Bool
 
     init(metric: PerformanceMetric, points: [MetricPoint], range: TimeRange) {
         let points = metric.trendLine(points, in: range) ?? points.filter { range.contains($0.date) }
         guard let first = points.first?.value, let last = points.last?.value, first > 0, last > 0 else {
-            (delta, isImproved) = (0, false)
+            (delta, isImproved, isRise) = (0, false, false)
             return
         }
         delta = metric.shownDelta(from: first, to: last)
+        isRise = last > first
         isImproved = metric.higherIsBetter ? last > first : last < first
     }
 
@@ -302,7 +306,7 @@ struct MetricCard: View {
                         date: metric.group == .recovery ? nil : points.last?.date,
                         value: points.last.map(metric.display) ?? "—", unit: metric.unit,
                         delta: trend.deltaText(metric).map {
-                            .init(value: $0, isRise: trend.delta > 0,
+                            .init(value: $0, isRise: trend.isRise,
                                   color: trend.isImproved ? Theme.Palette.success : Theme.Palette.warning)
                         },
                         series: recent, trendLine: metric.trendLine(points, in: range),
@@ -446,7 +450,7 @@ struct MetricDetailView: View {
                 Spacer()
                 if let deltaText = trend.deltaText(metric) {
                     HStack(spacing: 2) {
-                        Image(systemName: trend.delta > 0 ? "arrow.up" : "arrow.down")
+                        Image(systemName: trend.isRise ? "arrow.up" : "arrow.down")
                         Text(deltaText)
                     }
                     .font(.subheadline.weight(.semibold))

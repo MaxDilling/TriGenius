@@ -55,8 +55,19 @@ private func record(_ sport: String, sets: [StrengthSets.SetRow] = [], tss: Doub
     #expect(load == TrainingLoad(tss: 0, strengthPoints: 54))
 }
 
-@Test func strengthWithoutRecordedSetsKeepsItsTSS() {
-    #expect(record("strength_training", tss: 30).trainingLoad == TrainingLoad(tss: 30))
+@Test func strengthWithoutRecordedSetsCountsItsTSSAsStrength() {
+    let load = record("strength_training", tss: 30).trainingLoad
+    #expect(load == TrainingLoad(strengthTSS: 30))
+    #expect(load.strength == 30)
+    #expect(load.total == 30)
+    #expect(record("strength_training", tss: nil).trainingLoad == TrainingLoad())
+}
+
+@MainActor
+@Test func aStrengthPlanWithoutSetsCountsItsTargetAsStrength() {
+    let plan = WorkoutRecord(id: "p", source: "local", date: monday, sport: "strength_training", name: "P", isPlanned: true,
+                             targetTSS: 40)
+    #expect(plan.plannedLoad == TrainingLoad(strengthTSS: 40))
 }
 
 @Test func aSessionOfStretchesAddsNothing() {
@@ -82,6 +93,8 @@ private func record(_ sport: String, sets: [StrengthSets.SetRow] = [], tss: Doub
     #expect(TrainingLoad(tss: 320.4, strengthPoints: 54).label() == "320 TSS · 54 points")
     #expect(TrainingLoad(tss: 80).label(approximate: true) == "~80 TSS")
     #expect(TrainingLoad(strengthPoints: 54).label(approximate: true) == "54 points")
+    #expect(TrainingLoad(tss: 320, strengthPoints: 54, strengthTSS: 35).label() == "320 TSS · 54 points · 35 strength TSS (HR)")
+    #expect(TrainingLoad(strengthTSS: 40).label(planned: true, approximate: true) == "~40 strength TSS")
     #expect(TrainingLoad().label() == nil)
 }
 
@@ -107,6 +120,14 @@ private func hold(_ thisWeek: [DailyLoad]) -> WeeklyHold? {
     let done = try #require(hold([DailyLoad(date: day(0), load: .init(strengthPoints: 45))]))
     #expect(done.missingSets == 0)
     #expect(done.strengthLine == "Strength held this week")
+}
+
+@Test func hold_strengthWithoutSetsLeavesFewerSets() throws {
+    // 26.9 needed − 10 from heart rate = 16.9 → 6 sets, 2 of them done.
+    let hold = try #require(hold([DailyLoad(date: day(0), load: .init(strengthPoints: 6, strengthTSS: 10))]))
+    #expect(hold.neededSets == 6)
+    #expect(hold.missingSets == 4)
+    #expect(hold.strengthDetail == "2 of 6 hard sets · 10 TSS from heart rate")
 }
 
 @Test func hold_sevenTimesThePartSpreadEvenlyKeepsIt() {
