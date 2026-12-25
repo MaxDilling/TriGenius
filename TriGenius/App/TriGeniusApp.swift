@@ -228,7 +228,6 @@ struct RootTabView: View {
             }
         }
         #endif
-        .sensoryFeedback(.impact(weight: .heavy), trigger: live.cue)
         .environment(router)
         // The one place the window's size is knowable; sheets read it back
         // through `\.windowSize` to size themselves against it.

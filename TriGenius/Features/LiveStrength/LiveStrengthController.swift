@@ -1,3 +1,4 @@
+import AudioToolbox
 import HealthKit
 import SwiftUI
 
@@ -22,8 +23,6 @@ final class LiveStrengthController {
     private(set) var session: StrengthSession?
     /// Full screen, as opposed to collapsed into the mini bar.
     var isPresented = false
-    /// Bumped at every deadline; views play a haptic on the change.
-    private(set) var cue = 0
 
     @ObservationIgnored private var deadline: Task<Void, Never>?
     @ObservationIgnored private var lifted: [String: [StrengthSets.SetRow]] = [:]
@@ -126,27 +125,42 @@ final class LiveStrengthController {
         guard let s = session, s.pausedAt == nil, s.endedAt == nil else { return }
         let now = Date.now
         let fire: Date
+        let pulses: Int
         // The stored phase, not `phase(at:)`: a rest that ran out while the app was
         // suspended still needs its deadline to fire, or it is never settled.
         switch s.phase {
         case .resting(_, let until?):
             let warning = until.addingTimeInterval(-5)
-            fire = warning > now ? warning : until
+            (fire, pulses) = warning > now ? (warning, 1) : (until, 3)
         case .holding(let since):
             guard let seconds = s.current?.seconds else { return }
-            fire = since.addingTimeInterval(seconds)
+            (fire, pulses) = (since.addingTimeInterval(seconds), 2)
         default:
             return
         }
         deadline = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, fire.timeIntervalSinceNow)))
             guard !Task.isCancelled else { return }
+            Self.vibrate(pulses)
             self?.reach(fire)
         }
     }
 
+    /// Full vibrations, told apart by their count: one before a rest ends, three
+    /// at its end, two at a hold's end. The system vibration, not a haptic engine:
+    /// Core Haptics stops in the background, and these must reach a locked phone.
+    private static func vibrate(_ pulses: Int) {
+        #if os(iOS)
+        Task {
+            for pulse in 0..<pulses {
+                if pulse > 0 { try? await Task.sleep(for: .milliseconds(600)) }
+                AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+            }
+        }
+        #endif
+    }
+
     private func reach(_ date: Date) {
-        cue += 1
         update { s, now in
             if case .holding = s.phase, var set = s.draft {
                 set.seconds = s.current?.seconds
