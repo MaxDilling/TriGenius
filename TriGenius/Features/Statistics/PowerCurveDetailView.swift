@@ -10,7 +10,7 @@ struct PowerCurveDetailView: View {
     @State var range: TimeRange
     @State private var points: [PowerCurve.Point] = []
     @State private var snapshot: PerformanceSnapshot?
-    @State private var scale = PowerCurveChart.Scale.log
+    @State private var scale = CurveScale.log
 
     private var cpModel: PowerCurve.Model? { snapshot.flatMap { PowerCurve.Model(snapshot: $0) } }
 
@@ -45,8 +45,7 @@ struct PowerCurveDetailView: View {
         #endif
         .rangeBar($range)
         .toolbar {
-            SegmentedToolbarItem("Scale", selection: $scale,
-                                 options: PowerCurveChart.Scale.allCases, label: \.label)
+            SegmentedToolbarItem("Scale", selection: $scale, options: CurveScale.allCases, label: \.label)
         }
         .task(id: range) {
             snapshot = TrainingDataStore.shared.latestSnapshot()

@@ -4,7 +4,7 @@ import Foundation
 //
 // One GPS track thinned to what a line on a map needs — the heatmap's unit. A
 // year of sessions at 1 Hz is millions of fixes, so each track is reduced once
-// and kept in `RouteCache`.
+// and kept in `WorkoutCache.routes`.
 
 nonisolated struct RouteLine: Codable, Equatable, Sendable {
     let family: SportFamily

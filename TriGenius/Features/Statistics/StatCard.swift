@@ -19,6 +19,7 @@ struct StatCard: Hashable, Identifiable {
     static let sportShare = StatCard(id: "sport_share")
     static let timeInZone = StatCard(id: "time_in_zone")
     static let powerCurve = StatCard(id: "power_curve")
+    static let paceCurve = StatCard(id: "pace_curve")
     static let muscleVolume = StatCard(id: "muscle_volume")
     static let routes = StatCard(id: "routes")
     static func metric(_ metric: PerformanceMetric) -> StatCard { StatCard(id: metricPrefix + metric.key) }
@@ -28,6 +29,7 @@ struct StatCard: Hashable, Identifiable {
         .ctl: "Fitness (CTL)", .atl: "Fatigue (ATL)", .tsb: "Form (TSB)", .ramp: "Ramp rate",
         .fitnessPlan: CTLTrendModel.title, .weeklyTarget: "Weekly Target",
         .sportShare: "Sport share", .timeInZone: "Time in zone", .powerCurve: "Power curve",
+        .paceCurve: "Pace curve",
         .muscleVolume: "Sets per muscle", .routes: "Route heatmap",
     ]
 
@@ -40,7 +42,7 @@ struct StatCard: Hashable, Identifiable {
     static let groups: [(title: String, cards: [StatCard])] = [
         ("Fitness & Form", pmcTiles),
         ("Plan", [.fitnessPlan, .weeklyTarget]),
-        ("Training Mix", workoutCards + [.muscleVolume, .routes]),
+        ("Training Mix", workoutCards + [.paceCurve, .muscleVolume, .routes]),
         ("Performance", PerformanceMetric.all.filter { $0.group == .performance }.map { .metric($0) }),
         ("Recovery", PerformanceMetric.all.filter { $0.group == .recovery }.map { .metric($0) }),
     ]
@@ -118,6 +120,7 @@ struct StatCardView: View {
         case .sportShare: shareCard
         case .timeInZone: zonesCard
         case .powerCurve: powerCurveCard
+        case .paceCurve: paceCurveCard
         case .muscleVolume:
             if let volume = stats.muscleVolume { muscleVolumeCard(volume) }
         case .routes: routesCard
@@ -169,6 +172,26 @@ struct StatCardView: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                 } else {
                     PowerCurveChart(model: PowerCurveModel(points: stats.powerCurve, cpModel: stats.cpModel))
+                }
+            }
+            .cardTitle(card.title) { Chevron() }
+            .contentCard()
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var paceCurveCard: some View {
+        NavigationLink { PaceCurveDetailView(range: stats.range) } label: {
+            Group {
+                if let points = stats.paceCurve?.points {
+                    if points.isEmpty {
+                        Text(PaceCurveDetailView.emptyText)
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        PaceCurveChart(points: points)
+                    }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 240)
                 }
             }
             .cardTitle(card.title) { Chevron() }

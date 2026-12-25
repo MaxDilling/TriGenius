@@ -13,14 +13,15 @@ struct PowerCurveModel: Codable, Equatable {
     var cpModel: PowerCurve.Model?
 }
 
-struct PowerCurveChart: View {
-    enum Scale: CaseIterable {
-        case log, linear
-        var label: String { self == .log ? "Log" : "Linear" }
-    }
+/// The x axis of a best-effort curve.
+enum CurveScale: CaseIterable {
+    case log, linear
+    var label: String { self == .log ? "Log" : "Linear" }
+}
 
+struct PowerCurveChart: View {
     let model: PowerCurveModel
-    var scale = Scale.log
+    var scale = CurveScale.log
     var height: CGFloat = 160
 
     static let modelColor = Theme.Palette.sport(.bike).opacity(0.55)

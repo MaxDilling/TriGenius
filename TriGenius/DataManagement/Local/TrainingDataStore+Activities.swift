@@ -145,7 +145,7 @@ extension TrainingDataStore {
         record.streamsData = c.streamsData
         record.zoneHistogramData = c.zoneHistogramData
         record.segmentsJSON = c.segmentsJSON
-        RouteCache.invalidate(record.id)
+        WorkoutCaches.invalidate(record.id)
         record.submaxProfileJSON = c.submaxProfileJSON
         record.wPrimeFloorsJSON = c.wPrimeFloorsJSON
         record.steadyHR20 = c.steadyHR20
@@ -319,7 +319,7 @@ extension TrainingDataStore {
     /// folds the activity back in; plans and manual metrics stay.
     func deleteSourceData(_ source: String) {
         for (r, _) in completedActivities(of: source) {
-            RouteCache.invalidate(r.id)
+            WorkoutCaches.invalidate(r.id)
             if r.isPlanned { Self.clearCompleted(r) } else { context.delete(r) }
         }
         for m in (try? context.fetch(FetchDescriptor<PerformanceMetricRecord>(
