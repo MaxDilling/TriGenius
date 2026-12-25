@@ -13,7 +13,7 @@ import Foundation
 // the ramp rate) reads the endurance part alone.
 
 /// What a session or a day adds to Fitness, its units kept apart.
-nonisolated struct TrainingLoad: Equatable, Sendable {
+nonisolated struct TrainingLoad: Codable, Equatable, Sendable {
     /// Endurance.
     var tss = 0.0
     var strengthPoints = 0.0

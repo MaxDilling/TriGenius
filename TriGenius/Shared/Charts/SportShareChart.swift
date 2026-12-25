@@ -6,6 +6,9 @@ import Charts
 // TrainingPeaks-style distribution-by-discipline: stacked weekly bars plus a
 // per-sport share-of-total legend. The Codable model carries semantic sports,
 // never colors — tints resolve from `Theme.Palette.sport` at render time.
+//
+// By TSS it counts what the endurance part of Fitness counts; strength stands beside it
+// in its own units, since a point is no TSS.
 
 struct SportShareModel: Codable, Equatable {
 
@@ -28,6 +31,8 @@ struct SportShareModel: Codable, Equatable {
         }
         var weekStart: Date
         var slices: [Slice]
+        /// The week's strength part, by TSS only.
+        var strength = TrainingLoad()
         var id: Date { weekStart }
     }
 
@@ -43,22 +48,28 @@ struct SportShareModel: Codable, Equatable {
         return acc.sorted { $0.value > $1.value }.map { ($0.key, $0.value) }
     }
 
+    var strength: TrainingLoad { weeks.reduce(into: TrainingLoad()) { $0 += $1.strength } }
+
+    var isEmpty: Bool { weeks.allSatisfy { $0.slices.isEmpty && $0.strength.total == 0 } }
+
     /// Weekly per-sport share from completed records — the single builder
     /// shared by Statistics and the chat's sport-share card.
     @MainActor
     static func make(records: [WorkoutRecord], weeks: Int, metric: Metric) -> SportShareModel {
         let buckets = TrainingVolume.weeklyBuckets(records: records, weeks: weeks)
         return SportShareModel(metric: metric, weeks: buckets.map { bucket in
-            Week(weekStart: bucket.weekStart, slices: SportFamily.allCases.compactMap { family in
+            let strength = bucket.totals(for: .strength).load
+            return Week(weekStart: bucket.weekStart, slices: SportFamily.allCases.compactMap { family in
                 let totals = bucket.totals(for: family)
                 let value: Double
                 switch metric {
-                case .tss: value = totals.tss
+                case .tss: value = totals.load.tss
                 case .duration: value = totals.durationMinutes / 60
                 case .distance: value = totals.distanceKm
                 }
                 return value > 0 ? Week.Slice(sport: family, value: value) : nil
-            })
+            }, strength: metric != .tss ? TrainingLoad()
+                : TrainingLoad(strengthPoints: strength.strengthPoints, strengthTSS: strength.strengthTSS))
         })
     }
 }
@@ -93,13 +104,21 @@ struct SportShareChart: View {
                 model.weeks.last(where: { $0.weekStart <= date })?.weekStart
             }
             legend
+            if let strength = model.strength.label() {
+                HStack(spacing: 3) {
+                    Circle().fill(Theme.Palette.sport(.strength)).frame(width: 7, height: 7)
+                    Text("Strength").foregroundStyle(.secondary)
+                    Text(strength).monospacedDigit()
+                }
+                .font(.caption2)
+            }
         }
     }
 
     @ChartContentBuilder private var scrubMarks: some ChartContent {
         if let date = scrubDate,
            let week = model.weeks.last(where: { $0.weekStart <= date }),
-           !week.slices.isEmpty {
+           !week.slices.isEmpty || week.strength.total > 0 {
             RuleMark(x: .value("Scrub", week.weekStart, unit: .weekOfYear, calendar: TrainingVolume.weekCalendar()))
                 .foregroundStyle(.secondary.opacity(0.6))
                 .lineStyle(StrokeStyle(lineWidth: 1))
@@ -114,6 +133,9 @@ struct SportShareChart: View {
                                       label: slice.sport.displayName,
                                       value: "\(slice.value.formatted(.number.precision(.fractionLength(0...1)))) \(model.metric.label)")
                             }
+                            + (week.strength.label().map {
+                                [.init(color: Theme.Palette.sport(.strength), label: SportFamily.strength.displayName, value: $0)]
+                            } ?? [])
                     )
                 }
         }

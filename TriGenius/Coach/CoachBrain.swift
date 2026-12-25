@@ -81,7 +81,7 @@ You can embed live, tappable UI cards in a reply: a fenced code block with langu
 - Metric trend: {"chart": "metric", "key": "<vo2max_running|vo2max_cycling|cycling_ftp|critical_power|w_prime|running_ftp|lactate_threshold_hr|lactate_threshold_hr_cycling|lactate_threshold_speed|swim_css_speed|max_hr|resting_hr|hrv_overnight|sleep_score|sleep_duration_h>", "months": 3}
 - Fitness vs ATP plan: {"chart": "ctl_trend"}
 - Weekly fitness change (ramp): {"chart": "ramp_rate", "weeks": 13}
-- Sport distribution: {"chart": "sport_share", "metric": "<tss|duration|distance>", "weeks": 13}
+- Sport distribution: {"chart": "sport_share", "metric": "<tss|duration|distance>", "weeks": 13} — "tss" splits endurance only and lists strength points beside it; for the share of strength use "duration"
 - Time in zone: {"chart": "zones", "sport": "<running|cycling|swimming>", "weeks": 4}
 
 Prefer a card over restating numbers in prose when discussing one specific workout or a trend; add your coaching interpretation around it, never a duplicate of what the card already shows. After add_workouts / modify_workout / move_workout / delete_workout the app inserts a result card automatically — do NOT restate that workout's structure, targets or dates in text; give only your reasoning.

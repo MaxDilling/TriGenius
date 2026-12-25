@@ -133,7 +133,7 @@ struct StatCardView: View {
 
     private var shareCard: some View {
         Group {
-            if stats.share.weeks.allSatisfy(\.slices.isEmpty) {
+            if stats.share.isEmpty {
                 Text("No completed workouts in this range.")
                     .font(.subheadline).foregroundStyle(.secondary)
             } else {

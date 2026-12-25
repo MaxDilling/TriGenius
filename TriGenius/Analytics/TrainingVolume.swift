@@ -10,7 +10,8 @@ import Foundation
 // (6 buckets total), matching the ~6-week window that meaningfully feeds CTL.
 
 struct VolumeTotals: Sendable {
-    var tss: Double = 0
+    /// Endurance and strength apart, as Fitness counts them.
+    var load = TrainingLoad()
     var distanceKm: Double = 0
     var durationMinutes: Double = 0
     var sessions: Int = 0
@@ -74,7 +75,7 @@ enum TrainingVolume {
             // brick counts as one bike *and* one run session.
             for c in record.sportContributions {
                 var totals = acc[ws]?[c.family] ?? VolumeTotals()
-                totals.tss += c.tss
+                totals.load += record.family == .strength ? record.trainingLoad : TrainingLoad(tss: c.tss)
                 totals.distanceKm += c.distanceKm
                 totals.durationMinutes += c.durationMinutes
                 totals.sessions += 1

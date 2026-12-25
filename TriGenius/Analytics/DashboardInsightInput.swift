@@ -184,7 +184,7 @@ enum DashboardInsightInput {
         var targetedCount = 0
         var rows: [String] = []
         for fam in SportFamily.triathlon {
-            let actual = lastWeek?.totals(for: fam).tss ?? 0
+            let actual = lastWeek?.totals(for: fam).load.tss ?? 0
             let target = targets[fam]?.tss ?? 0
             guard target > 0 || actual > 0 else { continue }
             let label: String
@@ -232,7 +232,7 @@ enum DashboardInsightInput {
 
         var rows: [String] = []
         for fam in SportFamily.triathlon {
-            let actual = currentWeek?.totals(for: fam).tss ?? 0
+            let actual = currentWeek?.totals(for: fam).load.tss ?? 0
             let target = targets[fam]?.tss ?? 0
             guard target > 0 || actual > 0 || planned[fam] != nil else { continue }
             let rawPace = paceLabel(actual: actual, target: target, stage: stage, weekFraction: weekFraction)
@@ -287,7 +287,7 @@ enum DashboardInsightInput {
         currentWeek: TrainingVolume.WeekBucket?, targets: [SportFamily: WeeklyTarget]
     ) -> WeekStage {
         let sports = SportFamily.triathlon.filter { (targets[$0]?.tss ?? 0) > 0 }
-        let done = sports.reduce(0.0) { $0 + (currentWeek?.totals(for: $1).tss ?? 0) }
+        let done = sports.reduce(0.0) { $0 + (currentWeek?.totals(for: $1).load.tss ?? 0) }
         let target = sports.reduce(0.0) { $0 + (targets[$1]?.tss ?? 0) }
         guard target > 0 else { return .start }
         let progress = done / target

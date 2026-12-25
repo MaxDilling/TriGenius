@@ -96,7 +96,7 @@ struct SportShareChatCard: View {
 
     var body: some View {
         ChartChatCard(title: "Sport distribution") {
-            if let model, !model.totals.isEmpty {
+            if let model, !model.isEmpty {
                 SportShareChart(model: model)
             } else if model != nil {
                 NoChartData(text: "No workouts in this period.")
