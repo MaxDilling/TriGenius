@@ -25,8 +25,7 @@ struct RootTabView: View {
     #endif
 
     private var tabs: [AppArea] {
-        guard hasMoreTab else { return AppArea.tabs }
-        return settings.tabBar + AppArea.tabs.filter { !settings.tabBar.contains($0) }
+        hasMoreTab ? settings.tabBar : AppArea.tabs
     }
 
     /// Where the selected area is on screen: under More while it has no tab in the bar,
@@ -49,27 +48,26 @@ struct RootTabView: View {
     }
 
     var body: some View {
-        // Through `shownTab`: UIKit traps on a selection whose tab is hidden, even for the
-        // one update before `settleSelection` runs.
+        // Through `shownTab`: UIKit traps on a selection without a tab, even for the one
+        // update before `settleSelection` runs. An area without a place has no `Tab` at all:
+        // reordering `hidden` ones makes UIKit trap on a view controller shared by two tabs.
         TabView(selection: Binding(get: { shownTab }, set: { router.selectedTab = $0 })) {
             ForEach(tabs) { area in
                 Tab(area.title, systemImage: area.icon, value: CoachRouter.RootTab.area(area)) {
                     NavigationStack { areaView(area) }
                 }
-                .hidden(hasMoreTab && !settings.tabBar.contains(area))
                 .customizationID(area.rawValue)
                 .customizationBehavior(AppArea.fixedTabs.contains(area) ? .disabled : .automatic, for: .sidebar, .tabBar)
                 .defaultVisibility(AppArea.defaultTabBar.contains(area) ? .automatic : .hidden, for: .tabBar)
             }
 
-            Tab("More", systemImage: "ellipsis", value: CoachRouter.RootTab.more) {
-                NavigationStack {
-                    MoreView(settings: settings, memory: memory, router: router, destination: areaView)
+            if hasMoreTab {
+                Tab("More", systemImage: "ellipsis", value: CoachRouter.RootTab.more) {
+                    NavigationStack {
+                        MoreView(settings: settings, memory: memory, router: router, destination: areaView)
+                    }
                 }
             }
-            .hidden(!hasMoreTab)
-            .customizationID("more")
-            .customizationBehavior(.disabled, for: .sidebar, .tabBar)
         }
         .environment(\.hasMoreTab, hasMoreTab)
         .tabViewCustomization($customization)
