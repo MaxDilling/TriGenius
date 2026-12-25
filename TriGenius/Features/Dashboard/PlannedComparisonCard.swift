@@ -11,6 +11,11 @@ struct PlannedComparisonCard: View {
 
     private var family: SportFamily { SportFamily(sportKey: record.sport) }
 
+    /// Where a TSS that isn't the sport's own calculation comes from.
+    private var tssSource: String {
+        record.hasEnteredTSS ? " (entered)" : family == .strength ? " (HR)" : ""
+    }
+
     private struct Metric: Identifiable {
         let id = UUID()
         let label: String
@@ -57,7 +62,7 @@ struct PlannedComparisonCard: View {
                                   planned: target > 0 ? "\(Int(target.rounded())) points"
                                       : "\(prefix)\(Int(plan.strengthTSS.rounded())) TSS",
                                   completed: actual > 0 ? "\(Int(actual.rounded())) points"
-                                      : "\(Int(done.strengthTSS.rounded())) TSS (HR)",
+                                      : "\(Int(done.strength.rounded())) TSS\(tssSource)",
                                   delta: nil))
             }
             return rows
@@ -68,7 +73,7 @@ struct PlannedComparisonCard: View {
             let prefix = record.isEstimatedTSS ? "~" : ""
             rows.append(.init(label: "TSS",
                               planned: prefix + "\(Int(targetTSS.rounded()))",
-                              completed: "\(Int(actualTSS.rounded()))" + (family == .strength ? " (HR)" : ""),
+                              completed: "\(Int(actualTSS.rounded()))" + tssSource,
                               delta: signedInt(actualTSS - targetTSS)))
         }
         return rows

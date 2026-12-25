@@ -58,7 +58,8 @@ struct SportShareModel: Codable, Equatable {
     static func make(records: [WorkoutRecord], weeks: Int, metric: Metric) -> SportShareModel {
         let buckets = TrainingVolume.weeklyBuckets(records: records, weeks: weeks)
         return SportShareModel(metric: metric, weeks: buckets.map { bucket in
-            let strength = bucket.totals(for: .strength).load
+            var strength = bucket.totals(for: .strength).load
+            strength.tss = 0
             return Week(weekStart: bucket.weekStart, slices: SportFamily.allCases.compactMap { family in
                 let totals = bucket.totals(for: family)
                 let value: Double
@@ -68,8 +69,7 @@ struct SportShareModel: Codable, Equatable {
                 case .distance: value = totals.distanceKm
                 }
                 return value > 0 ? Week.Slice(sport: family, value: value) : nil
-            }, strength: metric != .tss ? TrainingLoad()
-                : TrainingLoad(strengthPoints: strength.strengthPoints, strengthTSS: strength.strengthTSS))
+            }, strength: metric == .tss ? strength : TrainingLoad())
         })
     }
 }

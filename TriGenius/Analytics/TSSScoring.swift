@@ -80,4 +80,17 @@ nonisolated enum TSSScoring {
         return (round2(distanceKm), round1(total), "segments: " + bases.joined(separator: " + "))
     }
 
+    /// Splits the TSS the athlete entered for a multisport session over its legs, so the
+    /// per-sport sums match the total: by the legs' own scores, or by duration when none
+    /// has one.
+    static func distribute(_ total: Double, over segments: inout [WorkoutSegment]) {
+        let scores = segments.map { $0.tss ?? 0 }
+        let weights = scores.contains { $0 > 0 } ? scores : segments.map { $0.isTransition ? 0 : $0.durationMinutes }
+        let sum = weights.reduce(0, +)
+        guard sum > 0 else { return }
+        for i in segments.indices where weights[i] > 0 {
+            segments[i].tss = total * weights[i] / sum
+            segments[i].tssBasis = TSSCalculator.Basis.entered.label
+        }
+    }
 }

@@ -44,7 +44,7 @@ final class WorkoutRecord {
     /// (kept in the all-day band).
     var startMinute: Int?
     /// Athlete edits layered over the source data, JSON-encoded (e.g.
-    /// `manual_distance_m`, `feel`, `rpe`, `notes`). The durable authority for
+    /// `manual_distance_m`, `manual_tss`, `feel`, `rpe`, `notes`). The durable authority for
     /// manual corrections: re-applied onto the completed section after every
     /// source write (`applyOverrides`), so a resync can rewrite `detailsJSON`
     /// blindly without losing them. "{}" when the athlete changed nothing.

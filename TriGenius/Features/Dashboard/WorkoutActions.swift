@@ -5,6 +5,8 @@ import SwiftUI
 struct WorkoutActions: ViewModifier {
     let record: WorkoutRecord
     let showsMapStyle: Bool
+    /// Also set by the TSS figure on the page.
+    @Binding var editingTSS: Bool
 
     @State private var exportFile: ExportFile?
     @State private var actionError: String?
@@ -12,6 +14,7 @@ struct WorkoutActions: ViewModifier {
     @State private var planAgain: WorkoutEditorContext?
     @State private var showDistanceEdit = false
     @State private var distanceInput = ""
+    @State private var tssInput = ""
     @State private var showRenameEdit = false
     @State private var nameInput = ""
     @State private var showDeleteConfirm = false
@@ -46,6 +49,11 @@ struct WorkoutActions: ViewModifier {
                 actionError = error.localizedDescription
             }
         }
+    }
+
+    private var enteredTSS: Double? {
+        Double(tssInput.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
+            .flatMap { TrainingDataStore.enteredTSSRange.contains($0) ? $0 : nil }
     }
 
     func body(content: Content) -> some View {
@@ -99,6 +107,9 @@ struct WorkoutActions: ViewModifier {
                         } label: {
                             Label("Edit distance", systemImage: "pencil")
                         }
+                    }
+                    if record.isCompleted, record.recordedSets.isEmpty {
+                        Button("Edit TSS", systemImage: "gauge.with.needle") { editingTSS = true }
                     }
                     if debugModeEnabled {
                         Button(action: export) {
@@ -202,6 +213,29 @@ struct WorkoutActions: ViewModifier {
             }
         } message: {
             Text("Manually set this activity's distance. Recomputes its TSS; survives the next Garmin sync.")
+        }
+        .onChange(of: editingTSS) { _, editing in
+            if editing { tssInput = record.tss.map { "\(Int($0.rounded()))" } ?? "" }
+        }
+        .alert("Edit TSS", isPresented: $editingTSS) {
+            TextField("TSS", text: $tssInput)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+            Button("Save") {
+                TrainingDataStore.shared.overrideTSS(activityId: record.id, tss: enteredTSS)
+            }
+            .disabled(enteredTSS == nil)
+            if record.hasEnteredTSS {
+                Button("Use Calculated TSS") {
+                    TrainingDataStore.shared.overrideTSS(activityId: record.id, tss: nil)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(record.segmentsJSON.isEmpty
+                 ? "Your number counts everywhere in place of the calculated TSS, also after the next sync."
+                 : "Your number for the whole session, split over its legs like the calculated TSS. It counts everywhere, also after the next sync.")
         }
     }
 }

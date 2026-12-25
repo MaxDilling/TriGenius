@@ -52,6 +52,7 @@ struct TrainingDetailView: View {
     /// Regular-width (iPad / Mac) two-pane layout. Measured, not size-class — a
     /// narrow iPad split view gets the phone column.
     @State private var isWide = false
+    @State private var editingTSS = false
     @State private var editingSets: [StrengthSets.SetRow]?
     /// Every chart this page can show, built once per stored stream by `loadCharts`.
     @State private var charts = Charts()
@@ -110,7 +111,7 @@ struct TrainingDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .modifier(WorkoutActions(record: record, showsMapStyle: hasRoute && !isWide))
+        .modifier(WorkoutActions(record: record, showsMapStyle: hasRoute && !isWide, editingTSS: $editingTSS))
         .sheet(isPresented: Binding(get: { editingSets != nil }, set: { if !$0 { editingSets = nil } })) {
             StrengthSetsEditorSheet(activityId: record.id, rows: editingSets ?? [])
         }
@@ -160,7 +161,7 @@ struct TrainingDetailView: View {
             header
             HeroMetricsRow(metrics: selectedLegValue.map {
                 totalsMetrics($0.segment.durationMinutes, $0.segment.tss, $0.segment.distanceKm,
-                              family: $0.segment.family, basis: $0.segment.tssBasis)
+                              family: $0.segment.family, basis: $0.segment.tssBasis, isLeg: true)
             } ?? heroMetrics)
         }
         if hasRoute {
@@ -253,11 +254,16 @@ struct TrainingDetailView: View {
 
     /// The totals of a workout or of one multisport leg.
     private func totalsMetrics(_ durationMinutes: Double, _ tss: Double?, _ distanceKm: Double,
-                               family: SportFamily, basis: String?) -> [HeroMetric] {
+                               family: SportFamily, basis: String?, isLeg: Bool = false) -> [HeroMetric] {
+        let entered = basis == TSSCalculator.Basis.entered.label
         var metrics: [HeroMetric] = [
             HeroMetric(value: durationHM(durationMinutes), label: "Duration"),
-            HeroMetric(value: tss.map { "\(Int($0.rounded()))" } ?? "—", label: "TSS",
-                       note: basis.map { "TSS computed from \($0)" }),
+            HeroMetric(value: tss.map { "\(Int($0.rounded()))" } ?? "—", label: entered ? "TSS entered by you" : "TSS",
+                       note: entered ? (isLeg ? "This leg's part of the TSS you entered for the whole session."
+                                              : "You entered this TSS. It counts everywhere in place of the calculated one.")
+                           : basis.map { "TSS computed from \($0)" }
+                               ?? (tss == nil && !isLeg ? "There is no data to calculate a TSS from." : nil),
+                       edit: isLeg ? nil : { editingTSS = true }),
         ]
         if distanceKm > 0 {
             metrics.append(HeroMetric(value: family.distanceLabel(distanceKm, decimals: 1), label: "Distance"))
@@ -278,16 +284,17 @@ struct TrainingDetailView: View {
                     """),
             ]
         }
-        if family == .strength, let tss = record.tss {
+        if family == .strength, !record.hasEnteredTSS, let tss = record.tss {
             return [
                 HeroMetric(value: durationHM(record.durationMinutes), label: "Duration"),
                 HeroMetric(value: "\(Int(tss.rounded()))", label: "TSS from heart rate", note: """
                     This session has no recorded sets, so it earns no points. Its TSS from heart rate \
                     adds to the strength part of your Fitness instead.
-                    """),
+                    """, edit: { editingTSS = true }),
             ]
         }
-        return totalsMetrics(record.durationMinutes, record.tss, record.distanceKm, family: family, basis: tssBasis)
+        return totalsMetrics(record.durationMinutes, record.tss, record.distanceKm, family: family,
+                             basis: record.hasEnteredTSS || !legs.isEmpty ? record.tssBasis : tssBasis)
     }
 
     @ViewBuilder

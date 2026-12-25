@@ -158,12 +158,14 @@ extension TrainingDataStore {
     /// Re-materialize the athlete's stored edits (`overridesJSON`) onto a freshly
     /// written completed section — the durable half of every manual correction, so
     /// a resync can rewrite the source data blindly without losing them. A name
-    /// override lands on `name`; a distance override re-scores distance + TSS.
+    /// override lands on `name`; a distance override re-scores distance + TSS; the
+    /// athlete's TSS replaces either score.
     private func applyOverrides(_ r: WorkoutRecord, history: PerformanceHistory) {
+        defer { Self.applyManualTSS(r) }
         guard r.overridesJSON != "{}",
               let ov = r.overridesJSON.jsonObject, !ov.isEmpty,
               var details = r.detailsJSON.jsonObject else { return }
-        for (k, v) in ov { details[k] = v }
+        for (k, v) in ov where k != Self.manualTSSKey { details[k] = v }
         if let name = ov["manual_name"] as? String { r.name = name }
         if ov["manual_distance_m"] != nil {
             let (km, tss, basis) = TSSScoring.score(&details, snapshot: history.snapshot(
@@ -174,6 +176,21 @@ extension TrainingDataStore {
             r.tssBasis = basis
         }
         r.detailsJSON = Self.jsonString(details) ?? r.detailsJSON
+    }
+
+    private static let manualTSSKey = "manual_tss"
+
+    /// Put the athlete's own TSS over the computed one. Every path that scores a row has
+    /// to end here, or a re-sync or recompute erases it.
+    static func applyManualTSS(_ r: WorkoutRecord) {
+        guard r.overridesJSON != "{}",
+              let tss = Coerce.double(r.overridesJSON.jsonObject?[manualTSSKey]) else { return }
+        r.tss = tss
+        r.tssBasis = TSSCalculator.Basis.entered.label
+        guard !r.segmentsJSON.isEmpty else { return }
+        var segments = WorkoutSegments.decode(r.segmentsJSON)
+        TSSScoring.distribute(tss, over: &segments)
+        r.segmentsJSON = WorkoutSegments.encode(segments)
     }
 
     /// `externalRefs` key holding the completed activity a plan was linked to
@@ -342,20 +359,29 @@ extension TrainingDataStore {
     /// thresholds current on the activity's date — no refetch, so already-fetched
     /// data picks up algorithm/threshold changes.
     func rescoreActivity(id: String) {
-        guard let r = activity(id: id), var details = r.detailsJSON.jsonObject else { return }
-        rescore(r, details: &details)
-    }
-
-    private func rescore(_ r: WorkoutRecord, details: inout [String: Any]) {
-        let (km, tss, basis) = TSSScoring.score(&details, snapshot: performanceHistory().snapshot(
-            asOf: r.date, resolving: PerformanceHistory.scoringKeys(sport: r.sport, multisport: false)),
-                                                zoneSamples: ZoneHistogram.decode(r.zoneHistogramData) ?? [:])
-        r.distanceKm = km
-        r.tss = tss
-        r.tssBasis = basis
-        r.detailsJSON = Self.jsonString(details) ?? r.detailsJSON
+        guard let r = activity(id: id) else { return }
+        Self.rescore(r, history: performanceHistory())
         try? context.save()
         markChanged()
+    }
+
+    /// The range an entered TSS is accepted in.
+    static let enteredTSSRange = 0.0...2000
+
+    /// Replace a completed workout's computed TSS with the athlete's own number, or go back
+    /// to the computed one with nil. False for a strength session with recorded sets: it
+    /// counts in points, so there is no TSS to replace.
+    @discardableResult
+    func overrideTSS(activityId: String, tss: Double?) -> Bool {
+        guard let r = activity(id: activityId), r.recordedSets.isEmpty else { return false }
+        var ov = r.overridesJSON.jsonObject ?? [:]
+        ov[Self.manualTSSKey] = tss
+        r.overridesJSON = Self.jsonString(ov) ?? r.overridesJSON
+        // From the computed score up: the legs' split starts from their own scores.
+        Self.rescore(r, history: performanceHistory())
+        try? context.save()
+        markChanged()
+        return true
     }
 
     /// Rename one completed activity. The name outranks the source's on every
@@ -542,7 +568,7 @@ extension TrainingDataStore {
         var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted })
         if let ids { descriptor.predicate = #Predicate { $0.isCompleted && ids.contains($0.id) } }
         descriptor.propertiesToFetch = [\.id, \.date, \.startMinute, \.sport, \.name,
-                                        \.durationMinutes, \.distanceKm, \.tss, \.segmentsJSON]
+                                        \.durationMinutes, \.distanceKm, \.tss, \.tssBasis, \.segmentsJSON]
         let strength = performedStrength()
         return ((try? context.fetch(descriptor)) ?? [])
             .map { ActivityListItem($0, strengthSets: strength[$0.persistentModelID]?.sets) }
@@ -582,13 +608,13 @@ extension TrainingDataStore {
             predicate: #Predicate { $0.isCompleted && $0.date >= from && $0.date <= to },
             sortBy: [SortDescriptor(\.date, order: .forward)]
         )
-        descriptor.propertiesToFetch = [\.date, \.tss]
+        descriptor.propertiesToFetch = [\.date, \.tss, \.tssBasis]
         let records = (try? context.fetch(descriptor)) ?? []
         let cal = Calendar.current
         var totals: [Date: TrainingLoad] = [:]
         for r in records {
             totals[cal.startOfDay(for: r.date), default: .init()] +=
-                StrengthPoints.load(tss: r.tss ?? 0, strengthSets: strength[r.persistentModelID]?.sets)
+                StrengthPoints.load(tss: r.tss ?? 0, entered: r.hasEnteredTSS, strengthSets: strength[r.persistentModelID]?.sets)
         }
         return totals
             .map { DailyLoad(date: $0.key, load: $0.value) }

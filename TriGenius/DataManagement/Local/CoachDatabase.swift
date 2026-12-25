@@ -36,7 +36,7 @@ nonisolated struct CoachDatabase: Sendable {
               avg_vertical_oscillation_cm REAL, avg_ground_contact_time_ms REAL, avg_stride_length_cm REAL, \
               feel INTEGER, rpe INTEGER, notes TEXT
               """,
-              about: "completed workouts, one row each; a triathlon or brick has one row per leg (same workout_id, leg 1, 2, …), so count sessions with COUNT(DISTINCT workout_id). sport is 'running', 'cycling', 'swimming', 'strength' or 'other'; sport_detail is the finer type, such as 'hiking'. week_start is the week's Monday. tss is endurance only. A strength session has hard_sets and strength_points, or strength_tss when no sets were recorded: never add these to tss. feel 1–5, rpe 1–10."),
+              about: "completed workouts, one row each; a triathlon or brick has one row per leg (same workout_id, leg 1, 2, …), so count sessions with COUNT(DISTINCT workout_id). sport is 'running', 'cycling', 'swimming', 'strength' or 'other'; sport_detail is the finer type, such as 'hiking'. week_start is the week's Monday. tss is endurance only. tss_basis says how the load was computed, or 'entered by the athlete'. A strength session has hard_sets and strength_points, or strength_tss when no sets were recorded: never add these to tss. feel 1–5, rpe 1–10."),
         Table(name: "time_in_zone",
               definition: "workout_id TEXT, leg INTEGER, date TEXT, sport TEXT, metric TEXT, zone INTEGER, seconds REAL",
               about: "metric is 'heart_rate', 'power' (cycling) or 'pace' (running); zone 1–5. Always filter one metric."),
@@ -243,7 +243,7 @@ nonisolated extension CoachDatabase {
             let date = ymd(day.date), load = load[date] ?? .init()
             add("daily_fitness", ["date": date, "ctl": day.ctl, "atl": day.atl, "tsb": day.tsb,
                                   "endurance_ctl": day.endurance.ctl, "strength_ctl": day.strength.ctl, "endurance_tss": load.tss,
-                                  "strength_points": load.strengthPoints, "strength_tss": load.strengthTSS])
+                                  "strength_points": load.strengthPoints, "strength_tss": load.strengthTSS + load.enteredStrengthTSS])
         }
         for insert in inserts.values { insert.finalize() }
         sqlite3_exec(db, "COMMIT", nil, nil, nil)

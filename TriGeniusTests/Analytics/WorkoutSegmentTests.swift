@@ -112,3 +112,22 @@ private let transitionLeg: [String: Any] = ["sport": "transition", "duration_min
     #expect(r.detailDicts.count == 1)
     #expect(r.detailDicts[0]["sport"] as? String == "cycling")
 }
+
+// MARK: An entered TSS over the legs
+
+@Test func anEnteredTSSFollowsTheLegsOwnScores() {
+    var legs = [WorkoutSegment(offsetSeconds: 0, tss: 60, details: ["sport": "cycling"]),
+                WorkoutSegment(offsetSeconds: 0, details: ["sport": "transition"]),
+                WorkoutSegment(offsetSeconds: 0, tss: 40, details: ["sport": "running"])]
+    TSSScoring.distribute(150, over: &legs)
+    #expect(legs.map(\.tss) == [90, nil, 60])
+    #expect(legs.map(\.tssBasis) == ["entered by the athlete", nil, "entered by the athlete"])
+}
+
+@Test func withoutLegScoresAnEnteredTSSFollowsTheDuration() {
+    var legs = [WorkoutSegment(offsetSeconds: 0, details: ["sport": "cycling", "duration_minutes": 60]),
+                WorkoutSegment(offsetSeconds: 0, details: ["sport": "transition", "duration_minutes": 5]),
+                WorkoutSegment(offsetSeconds: 0, details: ["sport": "running", "duration_minutes": 30])]
+    TSSScoring.distribute(90, over: &legs)
+    #expect(legs.map(\.tss) == [60, nil, 30])
+}

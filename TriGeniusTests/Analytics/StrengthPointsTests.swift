@@ -94,6 +94,7 @@ private func record(_ sport: String, sets: [StrengthSets.SetRow] = [], tss: Doub
     #expect(TrainingLoad(tss: 80).label(approximate: true) == "~80 TSS")
     #expect(TrainingLoad(strengthPoints: 54).label(approximate: true) == "54 points")
     #expect(TrainingLoad(tss: 320, strengthPoints: 54, strengthTSS: 35).label() == "320 TSS · 54 points · 35 strength TSS (HR)")
+    #expect(TrainingLoad(enteredStrengthTSS: 40).label() == "40 strength TSS (entered)")
     #expect(TrainingLoad(strengthTSS: 40).label(planned: true, approximate: true) == "~40 strength TSS")
     #expect(TrainingLoad().label() == nil)
 }

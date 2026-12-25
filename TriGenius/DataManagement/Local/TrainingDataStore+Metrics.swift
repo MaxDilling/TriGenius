@@ -169,23 +169,7 @@ extension TrainingDataStore {
         inputsStale = true
         let history = performanceHistory()
         for (i, r) in rows.enumerated() {
-            let snapshot = history.snapshot(asOf: r.date, resolving: PerformanceHistory.scoringKeys(
-                sport: r.sport, multisport: !r.segmentsJSON.isEmpty))
-            // Overrides are already materialised into detailsJSON, so re-scoring the
-            // stored details preserves the athlete's edits.
-            if !r.segmentsJSON.isEmpty {
-                var segments = WorkoutSegments.decode(r.segmentsJSON)
-                let (km, tss, basis) = TSSScoring.scoreSegments(
-                    &segments, snapshot: snapshot, zoneSamples: Self.legZoneSamples(segments))
-                r.segmentsJSON = WorkoutSegments.encode(segments)
-                (r.distanceKm, r.tss, r.tssBasis) = (km, tss, basis)
-            } else if var details = r.detailsJSON.jsonObject {
-                let (km, tss, basis) = TSSScoring.score(
-                    &details, snapshot: snapshot,
-                    zoneSamples: ZoneHistogram.decode(r.zoneHistogramData) ?? [:])
-                (r.distanceKm, r.tss, r.tssBasis) = (km, tss, basis)
-                r.detailsJSON = Self.jsonString(details) ?? r.detailsJSON
-            }
+            Self.rescore(r, history: history)
             if i % 25 == 0 || i == rows.count - 1 {
                 progress(rides.count + i + 1, total)
                 await Task.yield()
@@ -195,6 +179,27 @@ extension TrainingDataStore {
         UserDefaults.standard.set(false, forKey: Self.historyNeedsRescoreKey)
         markChanged()
         return rows.count
+    }
+
+    /// Re-score one stored row in place, no refetch. The athlete's other edits are already
+    /// materialized into the details; their TSS goes on top (`applyManualTSS`).
+    static func rescore(_ r: WorkoutRecord, history: PerformanceHistory) {
+        let snapshot = history.snapshot(asOf: r.date, resolving: PerformanceHistory.scoringKeys(
+            sport: r.sport, multisport: !r.segmentsJSON.isEmpty))
+        if !r.segmentsJSON.isEmpty {
+            var segments = WorkoutSegments.decode(r.segmentsJSON)
+            let (km, tss, basis) = TSSScoring.scoreSegments(
+                &segments, snapshot: snapshot, zoneSamples: legZoneSamples(segments))
+            r.segmentsJSON = WorkoutSegments.encode(segments)
+            (r.distanceKm, r.tss, r.tssBasis) = (km, tss, basis)
+        } else if var details = r.detailsJSON.jsonObject {
+            let (km, tss, basis) = TSSScoring.score(
+                &details, snapshot: snapshot,
+                zoneSamples: ZoneHistogram.decode(r.zoneHistogramData) ?? [:])
+            (r.distanceKm, r.tss, r.tssBasis) = (km, tss, basis)
+            r.detailsJSON = jsonString(details) ?? r.detailsJSON
+        }
+        applyManualTSS(r)
     }
 
     /// What a resolution was resolved under: the calculation opt-ins and the LT-pace

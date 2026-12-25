@@ -30,7 +30,7 @@ struct ActivityListItem: Identifiable, Sendable {
         family = SportFamily(sportKey: record.sport)
         durationMinutes = record.durationMinutes
         distanceKm = record.distanceKm
-        load = StrengthPoints.load(tss: record.tss ?? 0, strengthSets: strengthSets)
+        load = StrengthPoints.load(tss: record.tss ?? 0, entered: record.hasEnteredTSS, strengthSets: strengthSets)
         contributions = record.sportContributions
         isMultisport = !record.segmentsJSON.isEmpty
         let sports = Set(contributions.map(\.family) + [family]).map(\.displayName)

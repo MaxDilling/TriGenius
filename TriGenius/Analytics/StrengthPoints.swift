@@ -19,15 +19,18 @@ nonisolated struct TrainingLoad: Codable, Equatable, Sendable {
     var strengthPoints = 0.0
     /// The TSS of strength without sets: from heart rate once done, estimated in a plan.
     var strengthTSS = 0.0
+    /// The TSS the athlete entered for strength without sets.
+    var enteredStrengthTSS = 0.0
 
     /// The strength part.
-    var strength: Double { strengthPoints + strengthTSS }
+    var strength: Double { strengthPoints + strengthTSS + enteredStrengthTSS }
     var total: Double { tss + strength }
 
     static func += (a: inout TrainingLoad, b: TrainingLoad) {
         a.tss += b.tss
         a.strengthPoints += b.strengthPoints
         a.strengthTSS += b.strengthTSS
+        a.enteredStrengthTSS += b.enteredStrengthTSS
     }
 
     /// "320 TSS · 54 points · 35 strength TSS (HR)", only what there is; nil without load.
@@ -39,6 +42,7 @@ nonisolated struct TrainingLoad: Codable, Equatable, Sendable {
         if tss > 0 { parts.append("\(prefix)\(Int(tss.rounded())) TSS") }
         if strengthPoints > 0 { parts.append("\(Int(strengthPoints.rounded())) points") }
         if strengthTSS > 0 { parts.append("\(prefix)\(Int(strengthTSS.rounded())) strength TSS\(planned ? "" : " (HR)")") }
+        if enteredStrengthTSS > 0 { parts.append("\(Int(enteredStrengthTSS.rounded())) strength TSS (entered)") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
@@ -72,10 +76,11 @@ nonisolated enum StrengthPoints {
 
     /// A session's load. `strengthSets` is nil for anything but strength, whose sets give
     /// points in place of its TSS, never both; without sets the TSS counts as strength.
-    static func load(tss: Double, strengthSets: [StrengthSets.SetRow]?) -> TrainingLoad {
+    /// `entered` when the TSS is the athlete's own.
+    static func load(tss: Double, entered: Bool = false, strengthSets: [StrengthSets.SetRow]?) -> TrainingLoad {
         guard let sets = strengthSets else { return TrainingLoad(tss: tss) }
-        return sets.isEmpty ? TrainingLoad(strengthTSS: tss)
-                            : TrainingLoad(strengthPoints: Double(hardSets(sets).count) * perHardSet)
+        guard sets.isEmpty else { return TrainingLoad(strengthPoints: Double(hardSets(sets).count) * perHardSet) }
+        return entered ? TrainingLoad(enteredStrengthTSS: tss) : TrainingLoad(strengthTSS: tss)
     }
 }
 
@@ -99,7 +104,7 @@ nonisolated struct WeeklyHold: Equatable, Sendable {
     var doneSets: Int { Int((done.strengthPoints / StrengthPoints.perHardSet).rounded()) }
     /// What the week's strength without recorded sets already covers needs no sets.
     var neededSets: Int {
-        Int((max(0, needed.strength - done.strengthTSS) / StrengthPoints.perHardSet).rounded(.up))
+        Int((max(0, needed.strength - done.strengthTSS - done.enteredStrengthTSS) / StrengthPoints.perHardSet).rounded(.up))
     }
     var missingSets: Int { max(0, neededSets - doneSets) }
     var missingTSS: Int { max(0, Int((needed.tss - done.tss).rounded(.up))) }
@@ -114,6 +119,7 @@ nonisolated struct WeeklyHold: Equatable, Sendable {
     var strengthDetail: String {
         "\(doneSets) of \(neededSets) hard sets"
             + (done.strengthTSS > 0 ? " · \(Int(done.strengthTSS.rounded())) TSS from heart rate" : "")
+            + (done.enteredStrengthTSS > 0 ? " · \(Int(done.enteredStrengthTSS.rounded())) TSS entered" : "")
     }
 }
 
@@ -131,8 +137,11 @@ extension WorkoutRecord {
         family == .strength ? StrengthSets.plannedSets(WorkoutPayloadBuilder.parseSteps(stepsJSON) ?? []) : []
     }
 
+    /// `tss` is the athlete's own number, not a computed one.
+    var hasEnteredTSS: Bool { tssBasis == TSSCalculator.Basis.entered.label }
+
     /// What the completed session adds to Fitness.
-    var trainingLoad: TrainingLoad { StrengthPoints.load(tss: tss ?? 0, strengthSets: family == .strength ? recordedSets : nil) }
+    var trainingLoad: TrainingLoad { StrengthPoints.load(tss: tss ?? 0, entered: hasEnteredTSS, strengthSets: family == .strength ? recordedSets : nil) }
 
     /// What the plan adds to Fitness once done.
     @MainActor var plannedLoad: TrainingLoad {

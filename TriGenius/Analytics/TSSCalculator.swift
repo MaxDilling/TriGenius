@@ -25,9 +25,10 @@ import Foundation
 nonisolated enum TSSCalculator {
 
     /// How a completed activity's TSS was derived — so the UI can tell the athlete
-    /// where the number came from. Mirrors the dispatch in `compute(details:snapshot:)`.
+    /// where the number came from. Mirrors the dispatch in `compute(details:snapshot:)`,
+    /// except `entered`: the athlete's own number (`TrainingDataStore.overrideTSS`).
     enum Basis {
-        case power, runPace, swimPace, swimPaceFromDuration, swimDuration, hrLoad, hrZones
+        case power, runPace, swimPace, swimPaceFromDuration, swimDuration, hrLoad, hrZones, entered
 
         /// Short, athlete-facing provenance label.
         var label: String {
@@ -39,6 +40,7 @@ nonisolated enum TSSCalculator {
             case .swimDuration:         return "duration × typical swim intensity"
             case .hrLoad:               return "heart-rate load"
             case .hrZones:              return "heart-rate zone load"
+            case .entered:              return "entered by the athlete"
             }
         }
     }
