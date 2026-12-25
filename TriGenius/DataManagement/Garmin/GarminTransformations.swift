@@ -609,7 +609,10 @@ nonisolated enum GarminTransform {
             ("normPower", "normalizedPower"),
             ("averageRunningCadenceInStepsPerMinute", "averageRunCadence"),
             ("maxRunningCadenceInStepsPerMinute", "maxRunCadence"),
-            ("avgBikingCadenceInRevPerMinute", "averageBikeCadence")
+            ("averageBikingCadenceInRevPerMinute", "averageBikeCadence"),
+            ("avgVerticalOscillation", "verticalOscillation"),
+            ("avgGroundContactTime", "groundContactTime"),
+            ("avgStrideLength", "strideLength")
         ] where summary[summaryKey] != nil {
             out[listKey] = summary[summaryKey]!
         }

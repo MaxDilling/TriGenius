@@ -2,8 +2,8 @@ import Foundation
 
 // MARK: - Activity / health read handler (source-agnostic)
 //
-// Always registered. Serves `get_power_curve`, `get_pace_curve` and `get_metric_history`
-// from the local store, which merges every enabled read source (Apple Health + Garmin),
+// Always registered. Serves `get_power_curve`, `get_pace_curve`, `analyze_workout`
+// and `get_metric_history` from the local store, which merges every enabled read source (Apple Health + Garmin),
 // so the coach sees one unified history regardless of where it came from — plus
 // `set_performance_metric`, the coach's write onto the same manual-entry path
 // the Statistics screen uses (the `PerformanceMetric` catalog supplies keys,
@@ -36,6 +36,17 @@ final class ActivityReadToolHandler: CoachToolHandler {
                         "end_date": ["type": "string", "description": "End date in YYYY-MM-DD format. Defaults to today."]
                     ],
                     "required": ["start_date"]
+                ]
+            ),
+            ToolDefinition(
+                name: "analyze_workout",
+                description: "Everything recorded in ONE completed workout, condensed. Call it when the athlete asks how a specific session went, about their pacing, heart rate during it, running form or cadence. It returns what get_workouts lists for the workout, plus: time in every zone in seconds; `first_half` and `second_half` (equal recorded time) with average heart rate, pace or power, cadence and for a run the running form; `splits` for a run (each row ends at `to_km`) or a ride (each row ends at `to_min`); `heart_rate_drift_pct`. A swim has its `intervals`, a strength session its sets, a triathlon or brick one entry per discipline in `legs`. How to read it: `heart_rate_drift_pct` is how much less pace (run) or power (ride) each heartbeat gave in the second half: under 5 is steady, more means fatigue, heat or a start that was too fast. It only means something for an even effort: ignore it for intervals and hilly runs. `net_elevation_m` is how much higher the part ends than it starts: a slow split with a high value is a climb, not a weak split. Pace is not adjusted for hills. `vertical_oscillation_cm` is the bounce per step and `vertical_ratio_pct` that bounce as a share of the stride: lower is more economical. `ground_contact_time_ms`: shorter is usually faster. Running form changes with pace, so compare it only at a similar pace. A value that is missing was not recorded: say so, never estimate it.",
+                parameters: [
+                    "type": "object",
+                    "properties": [
+                        "workout_id": ["type": "string", "description": "The `workout_id` of a completed workout from get_workouts (status completed)."]
+                    ],
+                    "required": ["workout_id"]
                 ]
             ),
             ToolDefinition(
@@ -73,6 +84,8 @@ final class ActivityReadToolHandler: CoachToolHandler {
             return powerCurve(arguments: arguments)
         case "get_pace_curve":
             return paceCurve(arguments: arguments)
+        case "analyze_workout":
+            return analyzeWorkout(arguments: arguments)
         case "get_metric_history":
             return metricHistory(arguments: arguments)
         case "set_performance_metric":
@@ -119,6 +132,27 @@ final class ActivityReadToolHandler: CoachToolHandler {
         let notLoaded = curve.notLoaded.values.reduce(0, +), leftOut = curve.leftOut.values.reduce(0, +)
         if notLoaded > 0 { out["runs_not_loaded"] = notLoaded }
         if leftOut > 0 { out["runs_not_counted"] = leftOut }
+        return String(compactJSON: out)
+    }
+
+    private func analyzeWorkout(arguments: [String: Any]) -> String {
+        guard let id = Coerce.string(arguments["workout_id"]), !id.isEmpty else {
+            return "✗ Error: workout_id is required."
+        }
+        guard let record = TrainingDataStore.shared.activity(id: id) else {
+            return "✗ No completed workout found for id \(id). List it with get_workouts (status completed) first."
+        }
+        let legs = record.segments
+        guard !legs.isEmpty else {
+            return String(compactJSON: CoachActivityProjection.analysis(
+                record.details, streams: record.streamsData, tss: record.tss, tssBasis: record.tssBasis))
+        }
+        var out = CoachActivityProjection.summary(record.details, tss: record.tss, tssBasis: record.tssBasis)
+        out["legs"] = legs.map { leg in
+            var row = CoachActivityProjection.analysis(leg.details, streams: leg.streamsData, tss: leg.tss, tssBasis: leg.tssBasis)
+            row["workout_id"] = nil
+            return row
+        }
         return String(compactJSON: out)
     }
 

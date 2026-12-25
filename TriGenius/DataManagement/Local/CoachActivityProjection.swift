@@ -11,7 +11,8 @@
 // strength session with recorded sets `hard_sets` + `strength_points` instead — and
 // condenses recorded strength sets to one line per exercise — what the coach
 // progresses the next session's weights from.
-// `detail` adds the per-lap breakdown for a single requested workout.
+// `detail` adds the per-lap breakdown for a single requested workout, `analysis` what
+// `WorkoutAnalysis` reads out of its streams.
 
 import Foundation
 
@@ -30,7 +31,8 @@ nonisolated enum CoachActivityProjection {
     /// glance. Everything else (max/best values, cadence noise, EPOC, calories,
     /// per-lap arrays, computation-only swim keys) is dropped.
     private static let sportKeys: [String: [String]] = [
-        "running":  ["normalized_pace_s_per_km", "avg_pace_min_km", "avg_power_w", "avg_cadence_spm"],
+        "running":  ["normalized_pace_s_per_km", "avg_pace_min_km", "avg_power_w", "avg_cadence_spm",
+                     "avg_vertical_oscillation_cm", "avg_ground_contact_time_ms", "avg_stride_length_cm"],
         "cycling":  ["normalized_power_w", "avg_power_w", "avg_speed_kmh", "avg_cadence_rpm"],
         "swimming": ["pool_length_m", "total_lengths", "avg_pace_per_100m", "avg_swolf", "avg_strokes_per_length"],
     ]
@@ -80,6 +82,78 @@ nonisolated enum CoachActivityProjection {
             var sub = out["swimming"] as? [String: Any] ?? [:]
             sub["intervals"] = intervals.map { $0.filter { !intervalProvenanceKeys.contains($0.key) } }
             out["swimming"] = sub
+        }
+        return out
+    }
+
+    /// The summary of one workout plus its time in every zone model, a swim's intervals and,
+    /// for a run or ride, the halves, splits and drift of its recording.
+    static func analysis(_ details: [String: Any], streams: Data, tss: Double?, tssBasis: String?) -> [String: Any] {
+        var out = summary(details, tss: tss, tssBasis: tssBasis)
+        let family = SportFamily(sportKey: details["sport"] as? String ?? "")
+        for metric in ZoneMetric.allCases {
+            let path = metric.detailsPath
+            guard let section = path.section,
+                  let zones = (details[section] as? [String: Any])?[path.seconds] as? [String: Any] else { continue }
+            out[section] = (out[section] as? [String: Any] ?? [:]).merging([path.seconds: zones]) { $1 }
+        }
+        if let intervals = (details["swimming"] as? [String: Any])?["intervals"] as? [[String: Any]], !intervals.isEmpty {
+            let lean = intervals.map { interval in
+                var row: [String: Any] = [:]
+                pick(interval["is_rest"] as? Bool == true ? restKeys : intervalKeys, from: interval, into: &row)
+                return row
+            }
+            out["swimming"] = (out["swimming"] as? [String: Any] ?? [:]).merging(["intervals": lean]) { $1 }
+        }
+        guard family == .run || family == .bike else { return out }
+        guard let decoded = WorkoutStreams.decode(streams) else {
+            out["note"] = "No second-by-second recording is stored, so there are only averages."
+            return out
+        }
+        let analysis = WorkoutAnalysis(decoded, family: family)
+        if analysis.halves.count == 2 {
+            out["first_half"] = part(analysis.halves[0], family)
+            out["second_half"] = part(analysis.halves[1], family)
+        }
+        if !analysis.splits.isEmpty {
+            out["splits"] = analysis.splits.map { split in
+                var row = part(split, family)
+                for key in formKeys { row[key] = nil }
+                if family == .run { row["to_km"] = split.endMeters.map { ($0 / 10).rounded() / 100 } }
+                else { row["to_min"] = Int((split.end / 60).rounded()) }
+                return row
+            }
+        }
+        if let drift = analysis.driftPercent { out["heart_rate_drift_pct"] = round1(drift) }
+        if family == .run, decoded[.distance] == nil {
+            out["note"] = "No distance recording is stored for this run, so there are no splits, no pace per half and no drift."
+        }
+        return out
+    }
+
+    private static let intervalKeys = [
+        "interval", "stroke", "distance_m", "time_formatted", "avg_pace_per_100m", "swolf", "strokes_per_length", "avg_hr", "max_hr",
+    ]
+    private static let restKeys = ["interval", "time_formatted", "avg_hr"]
+    private static let formKeys = ["vertical_oscillation_cm", "vertical_ratio_pct", "ground_contact_time_ms", "stride_length_cm"]
+
+    /// One part of a run or ride, only with what was recorded.
+    private static func part(_ part: WorkoutAnalysis.Stretch, _ family: SportFamily) -> [String: Any] {
+        func whole(_ value: Double?) -> Int? { value.map { Int($0.rounded()) } }
+        var out: [String: Any] = [:]
+        out["avg_hr"] = whole(part.heartRate)
+        out["avg_power_w"] = whole(part.power)
+        out["net_elevation_m"] = whole(part.netElevation)
+        if family == .run {
+            out["pace_per_km"] = part.meters.flatMap { MMSS.pace(speed: $0 / part.seconds, over: 1000) }
+            out["cadence_spm"] = whole(part.cadence)
+            out["vertical_oscillation_cm"] = part.verticalOscillation.map { round1($0) }
+            out["vertical_ratio_pct"] = part.verticalRatio.map { round1($0) }
+            out["ground_contact_time_ms"] = whole(part.groundContactTime)
+            out["stride_length_cm"] = whole(part.strideLength)
+        } else {
+            out["speed_kmh"] = part.speed.map { round1($0 * 3.6) }
+            out["cadence_rpm"] = whole(part.cadence)
         }
         return out
     }

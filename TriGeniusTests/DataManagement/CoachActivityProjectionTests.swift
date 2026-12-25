@@ -93,3 +93,51 @@ private let swim: [String: Any] = [
     #expect(out["tss_basis"] as? String == "heart-rate load")
     #expect(out["fitness_part"] as? String == "strength")
 }
+
+// MARK: Analysis
+
+@Test func analysis_reportsARunsHalvesAndSplits() {
+    // 40 min at 4 m/s, heart rate 140 then 147: each heartbeat gives 1 − 140 / 147 less.
+    let seconds = 2401
+    func samples(_ value: (Int) -> Double) -> [(offset: Double, value: Double)] { (0..<seconds).map { (Double($0), value($0)) } }
+    let streams = WorkoutStreams.encode(spanSeconds: Double(seconds), metrics: [
+        .distance: samples { Double($0) * 4 }, .heartRate: samples { $0 < 1200 ? 140 : 147 },
+        .cadence: samples { _ in 168 }, .verticalOscillation: samples { _ in 8.5 }, .strideLength: samples { _ in 100 },
+        .groundContactTime: samples { _ in 250 },
+    ])
+    let run: [String: Any] = ["id": "g:2", "sport": "running", "running": ["pace_zones_seconds": ["z1": 2400]]]
+    let out = CoachActivityProjection.analysis(run, streams: streams, tss: 50, tssBasis: nil)
+    let first = out["first_half"] as? [String: Any]
+    #expect(first?["pace_per_km"] as? String == "4:10")
+    #expect(first?["vertical_oscillation_cm"] as? Double == 8.5)
+    #expect(first?["vertical_ratio_pct"] as? Double == 8.5)
+    #expect(first?["ground_contact_time_ms"] as? Int == 250)
+    let splits = out["splits"] as? [[String: Any]]
+    #expect(splits?.count == 10)
+    #expect(splits?.last?["to_km"] as? Double == 9.6)
+    #expect(splits?.first?["stride_length_cm"] == nil)
+    #expect(out["heart_rate_drift_pct"] as? Double == 4.8)
+    #expect((out["running"] as? [String: Any])?["pace_zones_seconds"] != nil)
+    #expect(out["note"] == nil)
+}
+
+@Test func analysis_listsASwimsIntervalsLean() {
+    var pool = swim
+    pool["swimming"] = ["intervals": [
+        ["interval": 1, "is_rest": false, "distance_m": 100, "swolf": NSNull(), "calories": 9, "avg_hr": 130],
+        ["interval": "Rest", "is_rest": true, "distance_m": 0, "time_formatted": "0:30.0", "avg_hr": 115],
+    ]]
+    let out = CoachActivityProjection.analysis(pool, streams: Data(), tss: nil, tssBasis: nil)
+    let rows = (out["swimming"] as? [String: Any])?["intervals"] as? [[String: Any]]
+    #expect(rows?.map { $0.keys.sorted() } == [["avg_hr", "distance_m", "interval"], ["avg_hr", "interval", "time_formatted"]])
+}
+
+@Test func analysis_saysWhatARunWithoutARecordingLacks() {
+    let run: [String: Any] = ["id": "g:2", "sport": "running"]
+    #expect(CoachActivityProjection.analysis(run, streams: Data(), tss: nil, tssBasis: nil)["note"] != nil)
+    let old = WorkoutStreams.encode(spanSeconds: 60, metrics: [.heartRate: [(0, 120), (59, 130)]])
+    let out = CoachActivityProjection.analysis(run, streams: old, tss: nil, tssBasis: nil)
+    #expect(out["note"] != nil)
+    #expect(out["splits"] == nil)
+    #expect(CoachActivityProjection.analysis(swim, streams: old, tss: nil, tssBasis: nil)["note"] == nil)
+}

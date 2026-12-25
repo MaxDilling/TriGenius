@@ -19,13 +19,17 @@ nonisolated enum WorkoutStreams {
         case speed                      // m/s, stored ×100 (cm/s)
         case cadence                    // rpm (bike) / spm (run)
         case elevation                  // m, stored ×10 (dm)
+        case distance                   // m from the start, stored ×10 (dm); runs only
+        case verticalOscillation = "vertical_oscillation"   // cm, stored ×10 (mm)
+        case groundContactTime = "ground_contact_time"      // ms
+        case strideLength = "stride_length"                 // cm
         case latitude, longitude        // degrees, stored ×1e5 (~1 m)
 
         /// Quantization multiplier applied before rounding to Int.
         var scale: Double {
             switch self {
             case .speed: 100
-            case .elevation: 10
+            case .elevation, .distance, .verticalOscillation: 10
             case .latitude, .longitude: 100_000
             default: 1
             }

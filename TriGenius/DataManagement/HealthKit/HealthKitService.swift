@@ -46,6 +46,9 @@ final class HealthKitService {
             HKQuantityType(.distanceSwimming),
             HKQuantityType(.runningSpeed),
             HKQuantityType(.runningPower),
+            HKQuantityType(.runningVerticalOscillation),
+            HKQuantityType(.runningGroundContactTime),
+            HKQuantityType(.runningStrideLength),
             HKQuantityType(.cyclingSpeed),
             HKQuantityType(.cyclingPower),
             HKQuantityType(.cyclingCadence),
@@ -252,6 +255,18 @@ final class HealthKitService {
                 running["avg_cadence_spm"] = Int((steps / durationMin).rounded())
             }
             if let power = avg(.runningPower, .watt()) { running["avg_power_w"] = Int(power.rounded()) }
+            let cm = HKUnit.meterUnit(with: .centi), ms = HKUnit.secondUnit(with: .milli)
+            if let cm = avg(.runningVerticalOscillation, cm) { running["avg_vertical_oscillation_cm"] = round1(cm) }
+            if let ms = avg(.runningGroundContactTime, ms) { running["avg_ground_contact_time_ms"] = Int(ms.rounded()) }
+            if let cm = avg(.runningStrideLength, cm) { running["avg_stride_length_cm"] = Int(cm.rounded()) }
+            for (metric, id, unit): (WorkoutStreams.Metric, HKQuantityTypeIdentifier, HKUnit) in [
+                (.verticalOscillation, .runningVerticalOscillation, cm),
+                (.groundContactTime, .runningGroundContactTime, ms),
+                (.strideLength, .runningStrideLength, cm),
+            ] {
+                let series = (try? await quantityIntervalSeries(id, unit: unit, during: scope)) ?? []
+                if !series.isEmpty { metrics[metric] = Self.streamSamples(series, from: start) }
+            }
             // Normalized graded pace (sec/km) for rTSS — true NGP, from the running-speed
             // (or distance) stream grade-adjusted via the GPS route, through the shared
             // `GradeAdjustedPace` / `NormalizedStream`. Left absent when no usable stream
@@ -326,6 +341,7 @@ final class HealthKitService {
         }
         if family == .run {
             let distance = (try? await distanceReadings(during: scope)) ?? []
+            if !distance.isEmpty { metrics[.distance] = distance.map { ($0.seconds, $0.meters) } }
             paceCurveJSON = PaceCurve.encode(PaceCurve.efforts(distance, hasTrack: metrics[.latitude] != nil))
         }
         return (data, powerCurveJSON, paceCurveJSON,

@@ -137,7 +137,16 @@ private let bikeChildDTO: [String: Any] = [
     #expect(flat["locationName"] as? String == "Wörthsee")
     // The detail DTO spells bike cadence `averageBikeCadence`, not the list's
     // `averageBikingCadenceInRevPerMinute`.
-    #expect(Coerce.double(flat["avgBikingCadenceInRevPerMinute"]) == 80.0)
+    #expect(Coerce.double(flat["averageBikingCadenceInRevPerMinute"]) == 80.0)
+}
+
+@Test func flattenActivity_renamesARunLegsForm() {
+    let flat = GarminTransform.flattenActivity(["summaryDTO": [
+        "groundContactTime": 270.33, "strideLength": 106.19, "verticalOscillation": 8.98,
+    ]])
+    #expect(Coerce.double(flat["avgGroundContactTime"]) == 270.33)
+    #expect(Coerce.double(flat["avgStrideLength"]) == 106.19)
+    #expect(Coerce.double(flat["avgVerticalOscillation"]) == 8.98)
 }
 
 @Test func flattenActivity_keysTheDTOLacksStayAbsent() {

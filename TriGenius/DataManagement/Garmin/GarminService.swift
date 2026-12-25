@@ -206,6 +206,9 @@ nonisolated final class GarminService: Sendable {
                 "avg_cadence_spm": orNull(Coerce.double(activity["averageRunningCadenceInStepsPerMinute"]).map { Int($0.rounded()) }),
                 "max_cadence_spm": orNull(Coerce.double(activity["maxRunningCadenceInStepsPerMinute"]).map { Int($0.rounded()) }),
                 "avg_power_w": orNull(Coerce.double(activity["avgPower"]).map { Int($0.rounded()) }),
+                "avg_vertical_oscillation_cm": orNull(Coerce.double(activity["avgVerticalOscillation"]).map { round1($0) }),
+                "avg_ground_contact_time_ms": orNull(Coerce.double(activity["avgGroundContactTime"]).map { Int($0.rounded()) }),
+                "avg_stride_length_cm": orNull(Coerce.double(activity["avgStrideLength"]).map { Int($0.rounded()) }),
                 "steps": orNull(activity["steps"])
             ]
             // Normalized pace (sec/km) for rTSS — NGS from the 1 Hz speed stream only.
@@ -227,7 +230,7 @@ nonisolated final class GarminService: Sendable {
                 "avg_power_w": Coerce.double(activity["avgPower"]).map { Int($0.rounded()) } ?? NSNull(),
                 "max_power_w": Coerce.double(activity["maxPower"]).map { Int($0.rounded()) } ?? NSNull(),
                 "normalized_power_w": Coerce.double(activity["normPower"]).map { Int($0.rounded()) } ?? NSNull(),
-                "avg_cadence_rpm": Coerce.double(activity["avgBikingCadenceInRevPerMinute"]).map { Int($0.rounded()) } ?? NSNull()
+                "avg_cadence_rpm": Coerce.double(activity["averageBikingCadenceInRevPerMinute"]).map { Int($0.rounded()) } ?? NSNull()
             ]
             data["cycling"] = cycling
             // Max-mean power curve from the 1 Hz `directPower` stream. No stream → "".
@@ -284,7 +287,13 @@ nonisolated final class GarminService: Sendable {
                 .speed: "directSpeed", .elevation: "directElevation",
                 .latitude: "directLatitude", .longitude: "directLongitude"
             ]
-            if data["running"] != nil { keys[.cadence] = "directDoubleCadence" }
+            if data["running"] != nil {
+                keys[.cadence] = "directDoubleCadence"
+                keys[.distance] = "sumDistance"
+                keys[.verticalOscillation] = "directVerticalOscillation"
+                keys[.groundContactTime] = "directGroundContactTime"
+                keys[.strideLength] = "directStrideLength"
+            }
             if data["cycling"] != nil { keys[.cadence] = "directBikeCadence" }
             var metrics: [WorkoutStreams.Metric: [(offset: Double, value: Double)]] = [:]
             for (metric, key) in keys {
