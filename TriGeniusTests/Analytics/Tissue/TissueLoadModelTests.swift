@@ -172,3 +172,9 @@ private func calves(_ output: TissueLoadModel.Output) -> TissueForecast? {
     let weeks = model(dailyRuns(through: -1)).chronic?[.calves]
     #expect(weeks?.map(\.deviation) == [0, 0, 0, 0, 0, 0])
 }
+
+@Test func aWarmUpSetDosesNothing() {
+    // 40 of 100 kg is a warm-up (`StrengthPoints.hardSets`).
+    let sets = [40.0, 100, 100].map { StrengthSets.SetRow(exerciseId: "back_squat", reps: 5, weightKg: $0) }
+    #expect(TissueSession.strength(sets) == TissueSession.strength(Array(sets.dropFirst())))
+}

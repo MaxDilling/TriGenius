@@ -122,7 +122,7 @@ private struct WorkoutChatCard: View {
         guard let workout else { return "Workout no longer available" }
         if workout.isCompleted {
             var parts: [String] = []
-            if let tss = workout.tss, tss > 0 { parts.append("\(Int(tss.rounded())) TSS") }
+            if let load = workout.trainingLoad.label() { parts.append(load) }
             parts.append(durationHM(workout.durationMinutes))
             return parts.joined(separator: "  •  ")
         }

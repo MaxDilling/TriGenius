@@ -55,6 +55,9 @@ enum Theme {
         static let fatigue = Color.pink
         static let form = Color(red: 0.93, green: 0.69, blue: 0.13)
 
+        /// The strength part of Fitness, stacked on the endurance part's `fitness` blue.
+        static let strength = Color.appAdaptive(light: 0x00A08A, dark: 0x2FC9AE)
+
         /// Planned / reference series, drawn behind the actual one it is compared to.
         static let plan = Color.gray
 

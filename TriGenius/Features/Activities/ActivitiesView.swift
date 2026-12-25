@@ -113,7 +113,7 @@ struct ActivitiesView: View {
     private func weekHeader(_ week: ActivityWeek) -> some View {
         let end = week.weekStart.addingTimeInterval(6 * 86400)
         let t = week.totals
-        var parts = [durationHM(t.durationMinutes), "\(Int(t.tss.rounded())) TSS"]
+        var parts = [durationHM(t.durationMinutes), t.load.label() ?? "0 TSS"]
         if let sport = filter.sport, t.distanceKm > 0 {
             parts.insert(sport.distanceLabel(t.distanceKm, decimals: 1), at: 1)
         }
@@ -129,7 +129,7 @@ struct ActivitiesView: View {
 
     private func summary(_ item: ActivityListItem) -> String {
         var parts: [String] = []
-        if let tss = item.tss, tss > 0 { parts.append("\(Int(tss.rounded())) TSS") }
+        if let load = item.load.label() { parts.append(load) }
         parts.append(durationHM(item.durationMinutes))
         if item.distanceKm > 0 { parts.append(item.family.distanceLabel(item.distanceKm)) }
         return parts.joined(separator: " · ")

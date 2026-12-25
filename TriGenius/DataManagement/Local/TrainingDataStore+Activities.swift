@@ -524,7 +524,9 @@ extension TrainingDataStore {
         if let ids { descriptor.predicate = #Predicate { $0.isCompleted && ids.contains($0.id) } }
         descriptor.propertiesToFetch = [\.id, \.date, \.startMinute, \.sport, \.name,
                                         \.durationMinutes, \.distanceKm, \.tss, \.segmentsJSON]
-        return ((try? context.fetch(descriptor)) ?? []).map(ActivityListItem.init)
+        let strength = performedStrength()
+        return ((try? context.fetch(descriptor)) ?? [])
+            .map { ActivityListItem($0, sets: strength[$0.persistentModelID] ?? []) }
             .sorted { $0.start > $1.start }
     }
 
@@ -543,7 +545,8 @@ extension TrainingDataStore {
             out["date"] = r.date.timeIntervalSince1970
             out["sport"] = r.sport
             out["duration_minutes"] = r.durationMinutes
-            out["tss"] = r.tss
+            let load = StrengthPoints.load(tss: r.tss ?? 0, sets: r.recordedSets)
+            if load.strengthPoints > 0 { out["strength_points"] = load.strengthPoints } else { out["tss"] = r.tss }
             return out
         }
     }
@@ -553,8 +556,9 @@ extension TrainingDataStore {
         (try? context.fetchCount(FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted }))) ?? 0
     }
 
-    /// Daily total TSS over `[from, to]`, ascending — input for the PMC engine.
-    func dailyTSS(from: Date, to: Date) -> [DailyTSS] {
+    /// Daily load over `[from, to]`, ascending — input for the PMC engine.
+    func dailyLoad(from: Date, to: Date) -> [DailyLoad] {
+        let strength = performedStrength(from: from, to: to)
         var descriptor = FetchDescriptor<WorkoutRecord>(
             predicate: #Predicate { $0.isCompleted && $0.date >= from && $0.date <= to },
             sortBy: [SortDescriptor(\.date, order: .forward)]
@@ -562,13 +566,13 @@ extension TrainingDataStore {
         descriptor.propertiesToFetch = [\.date, \.tss]
         let records = (try? context.fetch(descriptor)) ?? []
         let cal = Calendar.current
-        var totals: [Date: Double] = [:]
+        var totals: [Date: TrainingLoad] = [:]
         for r in records {
-            let day = cal.startOfDay(for: r.date)
-            totals[day, default: 0] += r.tss ?? 0
+            totals[cal.startOfDay(for: r.date), default: .init()] +=
+                StrengthPoints.load(tss: r.tss ?? 0, sets: strength[r.persistentModelID] ?? [])
         }
         return totals
-            .map { DailyTSS(date: $0.key, totalTSS: $0.value) }
+            .map { DailyLoad(date: $0.key, load: $0.value) }
             .sorted { $0.date < $1.date }
     }
 }

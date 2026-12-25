@@ -25,7 +25,7 @@ struct StatCard: Hashable, Identifiable {
     private static let metricPrefix = "metric:"
     private static let fixedTitles: [StatCard: String] = [
         .ctl: "Fitness (CTL)", .atl: "Fatigue (ATL)", .tsb: "Form (TSB)", .ramp: "Ramp rate",
-        .fitnessPlan: FitnessVsPlanCard.title, .weeklyTarget: "Weekly Target",
+        .fitnessPlan: CTLTrendModel.title, .weeklyTarget: "Weekly Target",
         .sportShare: "Sport share", .timeInZone: "Time in zone", .powerCurve: "Power curve",
         .routes: "Route heatmap",
     ]
@@ -67,15 +67,21 @@ struct StatCard: Hashable, Identifiable {
     }
 
     /// The cards as laid out: consecutive grid cards share one grid, a full-width
-    /// card stands alone.
-    static func rows(_ cards: [StatCard], wide: Bool) -> [[StatCard]] {
-        cards.reduce(into: []) { rows, card in
-            if card.span(wide: wide) != nil, rows.last?.last?.span(wide: wide) != nil {
+    /// card stands alone. On narrow layouts so does the Fitness card once it shows its
+    /// two parts, and a tile that would leave half a line empty.
+    static func rows(_ cards: [StatCard], wide: Bool, fitnessParts: Bool) -> [[StatCard]] {
+        func inGrid(_ card: StatCard) -> Bool {
+            card.span(wide: wide) != nil && (wide || !fitnessParts || card != .ctl)
+        }
+        let rows: [[StatCard]] = cards.reduce(into: []) { rows, card in
+            if inGrid(card), let last = rows.last?.last, inGrid(last) {
                 rows[rows.count - 1].append(card)
             } else {
                 rows.append([card])
             }
         }
+        guard !wide else { return rows }
+        return rows.flatMap { $0.count > 1 && $0.count % 2 == 1 ? [$0.dropLast(), [$0[$0.count - 1]]] : [$0] }
     }
 }
 

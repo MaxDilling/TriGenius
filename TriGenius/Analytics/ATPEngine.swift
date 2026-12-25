@@ -9,6 +9,8 @@ import Foundation
 //   • weeklyTSS  — scaled so the season mean ≈ weeklyAverageTSS.
 //   • targetCTL  — level solved (closed form; CTL is linear in it) so the forward-
 //     simulated CTL reaches each event target. Ramp is reported, not enforced.
+// Endurance only: every CTL here is Fitness without its strength part, so squats never
+// improve a marathon forecast.
 // CTL is daily (never on the weekly row); the table samples the curve at week-end.
 
 /// One week of the finished plan. No CTL fields — those live in `ATPPlan`'s curves.
@@ -311,11 +313,11 @@ enum ATPEngine {
         let pmc = pmc ?? PMCEngine.current(store: store, today: today, forecastDays: 0)
         // Completed TSS per week, for the "done" bars over the plan.
         var completed: [Date: Double] = [:]
-        for d in pmc.dailyTSS {
-            completed[TrainingVolume.weekStart(of: d.date), default: 0] += d.totalTSS
+        for d in pmc.dailyLoad {
+            completed[TrainingVolume.weekStart(of: d.date), default: 0] += d.load.tss
         }
         return build(params: params, events: store.atpEvents(), overrides: store.atpOverrides(),
-                     history: pmc.points, completedTSSByWeek: completed, today: today)
+                     history: pmc.endurancePoints, completedTSSByWeek: completed, today: today)
     }
 
     // MARK: Helpers

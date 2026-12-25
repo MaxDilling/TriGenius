@@ -9,9 +9,9 @@ import Foundation
 // 1. Dose. Each session puts a dose on each group, muscle and tendon apart — an
 //    endurance session its TL × the sport's weight for that group, a strength
 //    session its hard sets (1 per set on a primary group, ½ on a secondary,
-//    × `tlPerHardSet`), tendon only where the exercise loads one. A stretch is no
-//    hard set and doses nothing. A session without exercises carries no dose:
-//    unknown load is not modelled.
+//    × `tlPerHardSet`), tendon only where the exercise loads one. What a hard set is
+//    says `StrengthPoints.hardSets`: no stretch, no warm-up. A session
+//    without exercises carries no dose: unknown load is not modelled.
 // 2. Decay. A tissue's morning state is every earlier dose decayed exponentially —
 //    muscle with a 1-day time constant, tendon with 3 days.
 // 3. Levels. A morning state is read against the athlete's own average for that
@@ -80,13 +80,6 @@ nonisolated struct TissueSession: Sendable {
         return groups.map { (exercise, $0.primary, $0.secondary) }
     }
 
-    /// A stretch is no hard set: the library's one, or any Garmin names as a stretch
-    /// ("STRETCH_CALF", "BICEPS_STRETCH").
-    static func isStretch(_ set: StrengthSets.SetRow) -> Bool {
-        set.exerciseId.flatMap(ExerciseLibrary.find(id:))?.category == .stretch
-            || (set.exerciseCategory != nil && set.exerciseName?.contains("STRETCH") == true)
-    }
-
     /// Every group the sets work, primary wherever any set works it as a primary mover.
     static func targets(_ sets: [StrengthSets.SetRow]) -> [TissueGroup: Target] {
         var out: [TissueGroup: Target] = [:]
@@ -100,7 +93,7 @@ nonisolated struct TissueSession: Sendable {
     static func strength(_ sets: [StrengthSets.SetRow]) -> [TissueGroup: TissueDose] {
         let hardSet = TissueConstants.tlPerHardSet
         var out: [TissueGroup: TissueDose] = [:]
-        for groups in sets.filter({ !isStretch($0) }).compactMap(Self.groups) {
+        for groups in StrengthPoints.hardSets(sets).compactMap(Self.groups) {
             for group in groups.primary {
                 let tendon = groups.exercise?.loadsTendon == true && group.tendonLabel != nil ? hardSet : 0
                 out[group, default: .init()] += .init(muscle: hardSet, tendon: tendon)

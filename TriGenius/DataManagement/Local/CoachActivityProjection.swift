@@ -7,7 +7,8 @@
 //
 // `summary` is the default `get_workouts` payload — the whitelist below drops
 // per-lap swim arrays, calorie/EPOC noise and computation-only keys, injects
-// `tss` + `tss_basis` (which live on `WorkoutRecord`, not in `detailsJSON`), and
+// `tss` + `tss_basis` (which live on `WorkoutRecord`, not in `detailsJSON`) — for a
+// strength session with recorded sets `hard_sets` + `strength_points` instead — and
 // condenses recorded strength sets to one line per exercise — what the coach
 // progresses the next session's weights from.
 // `detail` adds the per-lap breakdown for a single requested workout.
@@ -52,6 +53,11 @@ nonisolated enum CoachActivityProjection {
         if SportFamily(sportKey: details["sport"] as? String ?? "") == .strength { out["distance_km"] = nil }
         if let exercises = (details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]], !exercises.isEmpty {
             out["strength"] = ["exercises": StrengthSets.coachLines(performed: exercises)]
+            let sets = StrengthSets.rows(performed: exercises)
+            out["tss"] = nil
+            out["tss_basis"] = nil
+            out["hard_sets"] = StrengthPoints.hardSets(sets).count
+            out["strength_points"] = Int(StrengthPoints.load(tss: 0, sets: sets).strengthPoints)
         }
         return out
     }

@@ -7,14 +7,12 @@ import SwiftUI
 // Statistics and (fitness vs plan) in the coach chat; both lead to the Plan page.
 
 struct FitnessVsPlanCard: View {
-    static let title = "Fitness plan"
-
     let model: CTLTrendModel
 
     var body: some View {
         NavigationLink { ATPView() } label: {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                CardHeader(title: Self.title, color: Theme.Palette.fitness)
+                CardHeader(title: model.namesEndurance ? "Endurance plan" : CTLTrendModel.title, color: Theme.Palette.fitness)
                 CTLTrendChart(model: model)
             }
             .contentCard()

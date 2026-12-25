@@ -40,6 +40,8 @@ struct ATPView: View {
                     Give every race a priority. The plan builds towards your A races and tapers for two weeks before each; a B race gets a one-week taper; C races are training days the plan doesn't change for.
 
                     Each week's target becomes the weekly goal on your dashboard, and your coach plans your workouts around it. If a week will look different — a holiday, a work trip — pin its load, and the other weeks adjust to keep the season on track.
+
+                    The plan counts endurance only: strength training has a part of your Fitness of its own, which doesn't move these curves.
                     """)
                     .font(.subheadline).foregroundStyle(.secondary)
                     .contentCard()

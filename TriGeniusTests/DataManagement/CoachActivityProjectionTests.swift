@@ -70,3 +70,17 @@ private let swim: [String: Any] = [
     #expect(sub?["best_pace_min_km"] == nil)
     #expect(sub?["steps"] == nil)
 }
+
+@Test func summary_strengthWithSetsHasPointsInPlaceOfTSS() {
+    // A warm-up at 40 of 100 kg and two hard sets: 2 × 3 points.
+    let gym: [String: Any] = [
+        "id": "g:3", "sport": "strength_training", "duration_minutes": 40,
+        "strength": ["exercises": [["exercise_id": "back_squat", "sets": [
+            ["reps": 8, "weight_kg": 40], ["reps": 5, "weight_kg": 100], ["reps": 5, "weight_kg": 100]]]]],
+    ]
+    let out = CoachActivityProjection.summary(gym, tss: 18, tssBasis: "HR zones")
+    #expect(out["hard_sets"] as? Int == 2)
+    #expect(out["strength_points"] as? Int == 6)
+    #expect(out["tss"] == nil)
+    #expect(out["tss_basis"] == nil)
+}

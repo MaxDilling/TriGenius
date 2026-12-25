@@ -62,10 +62,10 @@ struct IngestedScheduledWorkout: Sendable {
     var isAdaptiveSuggestion = false
 }
 
-/// One day's aggregated TSS — the unit the PMC engine works on.
-struct DailyTSS: Sendable, Identifiable {
+/// One day's summed load — the unit the PMC engine works on.
+struct DailyLoad: Sendable, Identifiable {
     let date: Date
-    let totalTSS: Double
+    let load: TrainingLoad
     var id: Date { date }
 }
 

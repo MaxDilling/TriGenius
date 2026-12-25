@@ -19,8 +19,7 @@ extension TissueCardModel.Input {
         let completed = store.activities(since: historyStart).map { record -> TissueSession in
             let dose: [TissueGroup: TissueDose]
             if record.family == .strength {
-                let entries = (record.details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]] ?? []
-                dose = TissueSession.strength(StrengthSets.rows(performed: entries))
+                dose = TissueSession.strength(record.recordedSets)
             } else {
                 dose = endurance(record.sport, legs: record.sportContributions.map { ($0.family, $0.tss) })
             }
@@ -31,7 +30,7 @@ extension TissueCardModel.Input {
             TissueSession(id: plan.id, date: plan.date, sport: plan.family, title: plan.name,
                           durationMinutes: Int(plan.plannedDurationMinutes.rounded()), isPlanned: true,
                           dose: plan.family == .strength
-                              ? TissueSession.strength(StrengthSets.plannedSets(WorkoutPayloadBuilder.parseSteps(plan.stepsJSON) ?? []))
+                              ? TissueSession.strength(plan.plannedSets)
                               : endurance(plan.sport, legs: plan.plannedContributions.map { ($0.family, $0.tss) }))
         }
 

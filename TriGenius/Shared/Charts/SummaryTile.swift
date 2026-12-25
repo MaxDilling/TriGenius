@@ -139,7 +139,7 @@ struct SummaryTile: View {
 
 /// A sparkline through points in unit space (0…1 each way, y up); `fillTo` closes it
 /// to that height as an area.
-private nonisolated struct SparkPath: Shape {
+nonisolated struct SparkPath: Shape {
     let points: [CGPoint]
     var fillTo: CGFloat?
 
@@ -157,7 +157,7 @@ private nonisolated struct SparkPath: Shape {
 }
 
 /// The hovered reading's dot, at a unit-space point.
-private nonisolated struct SparkDot: Shape {
+nonisolated struct SparkDot: Shape {
     let at: CGPoint
 
     func path(in rect: CGRect) -> Path {
@@ -233,11 +233,16 @@ struct PMCTile: View {
     var body: some View {
         if let s = result.snapshot {
             switch card {
+            case .ctl where s.showsStrength:
+                NavigationLink { PMCDetailView(result: result, range: range) } label: {
+                    FitnessCard(title: card.title, result: result, range: range, delta: result.delta(daysAgo: 7) { $0.ctl })
+                }
+                .buttonStyle(.plain)
             case .ctl: tile(Theme.Palette.fitness, s.ctl, fitnessStatus(delta: result.delta(daysAgo: 7) { $0.ctl })) { $0.ctl }
             case .atl: tile(Theme.Palette.fatigue, s.atl, s.atl > s.ctl ? "High load" : "Moderate load") { $0.atl }
             case .tsb: tile(Theme.Palette.form, s.tsb, formStatus(tsb: s.tsb), zeroLine: true) { $0.tsb }
             default:
-                let ramp = RampRate.weeklySeries(points: result.points, weeks: range.weeks(first: result.points.first?.date))
+                let ramp = RampRate.weeklySeries(points: result.endurancePoints, weeks: range.weeks(first: result.points.first?.date))
                 if let week = ramp.last {
                     rampTile(week, series: ramp)
                 }
@@ -250,7 +255,7 @@ struct PMCTile: View {
         return NavigationLink { PMCDetailView(result: result, range: range) } label: {
             SummaryTile(title: card.title, color: Theme.Palette.fitness,
                         value: format(week.delta),
-                        unit: "CTL/wk",
+                        unit: result.snapshot?.showsStrength == true ? "endurance/wk" : "CTL/wk",
                         status: maxRampRate.map { week.delta > $0 ? "Above your max ramp" : "Within your max ramp" },
                         series: series.map { MetricPoint(date: $0.weekStart, value: $0.delta) },
                         zeroLine: true) { format($0.value) }

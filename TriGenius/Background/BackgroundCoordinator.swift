@@ -222,16 +222,17 @@ final class BackgroundCoordinator {
             return "Today's training: " + parts.joined(separator: ", ")
 
         case .sleepAdvice:
-            let plannedTSS = PMCEngine.plannedTSSByDay(todays).values.reduce(0, +)
+            let planned = PMCEngine.plannedLoadByDay(todays).values.first ?? .init()
+            let load = planned.label().map { " (\($0))" } ?? ""
             let sleep = await recentSleepHours()
-            let demanding = plannedTSS >= 80
+            let demanding = planned.total >= 80
             if let sleep, sleep < 6.5 {
                 return demanding
-                    ? "You slept ~\(String(format: "%.1f", sleep))h and have a demanding day planned (TSS ~\(Int(plannedTSS.rounded()))). Consider easing the intensity or shifting the hard session."
+                    ? "You slept ~\(String(format: "%.1f", sleep))h and have a demanding day planned\(load). Consider easing the intensity or shifting the hard session."
                     : "You slept ~\(String(format: "%.1f", sleep))h — keep today easy and prioritise recovery."
             }
             if demanding {
-                return "Demanding session planned today (TSS ~\(Int(plannedTSS.rounded()))). Make sure you're well recovered before going hard."
+                return "Demanding session planned today\(load). Make sure you're well recovered before going hard."
             }
             return nil
 

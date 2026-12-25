@@ -16,20 +16,21 @@ struct ActivityListItem: Identifiable, Sendable {
     let family: SportFamily
     let durationMinutes: Double
     let distanceKm: Double
-    let tss: Double?
+    let load: TrainingLoad
     let contributions: [(family: SportFamily, tss: Double, distanceKm: Double, durationMinutes: Double)]
     let isMultisport: Bool
     /// Name, sports and month + year in one string, so a keystroke only runs `contains`.
     let searchText: String
 
-    init(_ record: WorkoutRecord) {
+    /// `sets` are a strength session's (`TrainingDataStore.performedStrength`).
+    init(_ record: WorkoutRecord, sets: [StrengthSets.SetRow]) {
         id = record.id
         start = record.date.addingTimeInterval(Double(record.startMinute ?? 0) * 60)
         name = record.name
         family = SportFamily(sportKey: record.sport)
         durationMinutes = record.durationMinutes
         distanceKm = record.distanceKm
-        tss = record.tss
+        load = StrengthPoints.load(tss: record.tss ?? 0, sets: sets)
         contributions = record.sportContributions
         isMultisport = !record.segmentsJSON.isEmpty
         let sports = Set(contributions.map(\.family) + [family]).map(\.displayName)
@@ -39,9 +40,16 @@ struct ActivityListItem: Identifiable, Sendable {
 }
 
 struct ActivityWeek: Identifiable {
+    struct Totals {
+        var load = TrainingLoad()
+        var distanceKm = 0.0
+        var durationMinutes = 0.0
+        var sessions = 0
+    }
+
     let weekStart: Date
     let items: [ActivityListItem]
-    let totals: VolumeTotals
+    let totals: Totals
     var id: Date { weekStart }
 }
 
@@ -87,18 +95,18 @@ enum ActivityList {
     }
 
     /// Whole sessions without a sport filter; with one, only that sport's legs.
-    static func totals(_ items: [ActivityListItem], sport: SportFamily?) -> VolumeTotals {
-        var t = VolumeTotals()
+    static func totals(_ items: [ActivityListItem], sport: SportFamily?) -> ActivityWeek.Totals {
+        var t = ActivityWeek.Totals()
         for item in items {
             guard let sport else {
-                t.tss += item.tss ?? 0
+                t.load += item.load
                 t.distanceKm += item.distanceKm
                 t.durationMinutes += item.durationMinutes
                 t.sessions += 1
                 continue
             }
             for c in item.contributions where c.family == sport {
-                t.tss += c.tss
+                t.load += item.isMultisport ? TrainingLoad(tss: c.tss) : item.load
                 t.distanceKm += c.distanceKm
                 t.durationMinutes += c.durationMinutes
                 t.sessions += 1

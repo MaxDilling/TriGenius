@@ -494,10 +494,10 @@ private struct DayHeaderCell: View, Equatable {
         }
     }
 
-    /// Compact "TSS + (distance or time)" line for a completed activity.
+    /// Compact "load + (distance or time)" line for a completed activity.
     private static func completedMetadata(for activity: WorkoutRecord) -> String? {
         var parts: [String] = []
-        if let tss = activity.tss, tss > 0 { parts.append("\(Int(tss.rounded())) TSS") }
+        if let load = activity.trainingLoad.label() { parts.append(load) }
         if activity.distanceKm > 0 {
             parts.append(String(format: "%.1f km", activity.distanceKm))
         } else if activity.durationMinutes > 0 {
@@ -506,11 +506,10 @@ private struct DayHeaderCell: View, Equatable {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// Compact "TSS target + duration" line for a planned workout.
+    /// Compact "load target + duration" line for a planned workout.
     private static func plannedMetadata(for workout: WorkoutRecord) -> String? {
         var parts: [String] = []
-        let tss = workout.resolvedTargetTSS
-        if tss > 0 { parts.append("\(workout.isEstimatedTSS ? "~" : "")\(Int(tss.rounded())) TSS") }
+        if let load = workout.plannedLoad.label(approximate: workout.isEstimatedTSS) { parts.append(load) }
         let minutes = workout.plannedDurationMinutes
         if minutes > 0 { parts.append(durationHM(minutes)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -665,7 +664,7 @@ private struct AllDayPill: View {
     enum Kind { case completed, planned, event }
     let sport: String?
     let title: String
-    /// Optional metadata line (workouts only) — TSS + distance/time.
+    /// Optional metadata line (workouts only) — load + distance/time.
     let subtitle: String?
     let kind: Kind
 

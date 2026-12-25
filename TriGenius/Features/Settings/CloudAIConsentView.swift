@@ -19,7 +19,7 @@ struct CloudAIConsentView: View {
                         .foregroundStyle(.secondary)
 
                     VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                        bullet("figure.run", "Your workouts and training load (TSS, CTL/ATL/TSB)")
+                        bullet("figure.run", "Your workouts and training load (TSS, strength points, CTL/ATL/TSB)")
                         bullet("heart.text.square", "Health metrics: FTP, VO₂max, thresholds, weight, sleep, resting HR, HRV")
                         bullet("person.text.rectangle", "Your athlete profile and the messages you send the coach")
                     }

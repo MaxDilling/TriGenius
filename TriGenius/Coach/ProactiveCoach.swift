@@ -36,7 +36,7 @@ enum ProactiveCoach {
     private static let ctlDetrainingThreshold = 20.0      // low chronic load
 
     /// Evaluate the current PMC snapshot into proactive signals.
-    static func signals(from snapshot: PMCSnapshot?) -> [ProactiveSignal] {
+    static func signals(from snapshot: PMCPoint?) -> [ProactiveSignal] {
         guard let s = snapshot else { return [] }
         var out: [ProactiveSignal] = []
 
@@ -114,6 +114,7 @@ enum ProactiveCoach {
             state += " (was \(rounded(weekAgo)))"
         }
         var lines = ["=== CURRENT TRAINING LOAD (PMC) ===", state]
+        if s.showsStrength { lines.append(contentsOf: strengthLines(s, hold: WeeklyHold(result, today: s.date))) }
         if result.points.count < Int(PMCEngine.ctlTimeConstant) {
             lines.append("Only \(result.points.count) days of training history — CTL hasn't finished its warm-up; treat it as approximate.")
         }
@@ -125,6 +126,24 @@ enum ProactiveCoach {
             }
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// The two parts behind the totals, what each may be compared with, and what holds
+    /// them this week.
+    private static func strengthLines(_ s: PMCPoint, hold: WeeklyHold?) -> [String] {
+        func parts(_ metric: (PMCValues) -> Double) -> String {
+            let shown = s.shown(metric)
+            return "\(shown.total) = \(shown.endurance) endurance + \(shown.strength) strength"
+        }
+        var lines = [
+            "These totals have two parts: Fitness \(parts(\.ctl)); Fatigue \(parts(\.atl)); Form \(parts(\.tsb)).",
+            "The endurance part comes from TSS. The strength part comes from strength points: \(rounded(StrengthPoints.perHardSet)) per hard set, warm-ups and stretches excluded. Strength points are not TSS: never call them TSS and never add the two up as TSS.",
+            "The season plan, target CTL, projected race-day CTL, weekly TSS targets and ramp rate count the endurance part only. Compare them with endurance \(s.shown(\.ctl).endurance), never with the total \(s.shown(\.ctl).total).",
+        ]
+        if let hold {
+            lines.append("To hold Fitness this week: endurance \(rounded(hold.done.tss)) of \(rounded(hold.needed.tss)) TSS done, strength \(hold.doneSets) of \(hold.neededSets) hard sets done.")
+        }
+        return lines
     }
 
     // MARK: - Training load & injury signals (source-agnostic)
@@ -151,7 +170,7 @@ enum ProactiveCoach {
             lines.append("- " + sportLine(m))
         }
         if let load = summary.load {
-            lines.append("Last week ~\(rounded(load.priorWeekTSS)) TSS; this week ~\(rounded(load.currentWeekTSS)) so far.")
+            lines.append("Last week ~\(load.priorWeek.label() ?? "0 TSS"); this week ~\(load.currentWeek.label() ?? "0 TSS") so far.")
         }
         if reducedVolumePlanned {
             lines.append("The ATP plans reduced volume this week (recovery/taper/race) — low numbers here are intentional, not a training gap.")

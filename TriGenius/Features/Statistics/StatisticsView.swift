@@ -22,10 +22,17 @@ struct StatisticsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
-                if viewModel.pmc != nil {
+                if let pmc = viewModel.pmc {
                     section("Fitness & Form") {
-                        LazyVGrid(columns: SummaryTile.columns(wide: wide.isWide, fill: 4), spacing: Theme.Spacing.m) {
-                            ForEach(StatCard.pmcTiles) { card($0) }
+                        ForEach(StatCard.rows(StatCard.pmcTiles, wide: wide.isWide,
+                                              fitnessParts: pmc.snapshot?.showsStrength == true), id: \.self) { row in
+                            if row.count == 1 {
+                                card(row[0])
+                            } else {
+                                LazyVGrid(columns: SummaryTile.columns(wide: wide.isWide, fill: 4), spacing: Theme.Spacing.m) {
+                                    ForEach(row) { card($0) }
+                                }
+                            }
                         }
                     }
                 }

@@ -266,7 +266,19 @@ struct TrainingDetailView: View {
     }
 
     private var heroMetrics: [HeroMetric] {
-        totalsMetrics(record.durationMinutes, record.tss, record.distanceKm, family: family, basis: tssBasis)
+        let sets = record.recordedSets
+        guard sets.isEmpty else {
+            let hard = StrengthPoints.hardSets(sets).count
+            return [
+                HeroMetric(value: durationHM(record.durationMinutes), label: "Duration"),
+                HeroMetric(value: "\(hard)", label: hard == 1 ? "Hard set" : "Hard sets"),
+                HeroMetric(value: "\(Int(record.trainingLoad.strengthPoints.rounded()))", label: "Points", note: """
+                    \(Int(StrengthPoints.perHardSet)) points per hard set; warm-ups and stretches don't count. \
+                    They add to the strength part of your Fitness, in place of a TSS from heart rate.
+                    """),
+            ]
+        }
+        return totalsMetrics(record.durationMinutes, record.tss, record.distanceKm, family: family, basis: tssBasis)
     }
 
     @ViewBuilder

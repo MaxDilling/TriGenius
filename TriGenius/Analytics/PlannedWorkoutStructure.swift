@@ -433,23 +433,18 @@ extension WorkoutRecord {
         IntensityCategory.from(tss: resolvedTargetTSS, durationMinutes: plannedDurationMinutes)
     }
 
-    /// The shared "[segment •] duration • TSS [• interval hint]" line every
-    /// compact planned-workout row shows. `uppercased` matches the Agenda styling;
-    /// `tssSuffix` is "TSS" or "TSS target" depending on the surface.
+    /// The shared "[segment •] duration • load [• interval hint]" line every
+    /// compact planned-workout row shows. `uppercased` matches the Agenda styling.
     @MainActor
     func plannedSummaryLine(segment: TimeOfDaySegment? = nil,
-                            uppercased: Bool = false,
-                            tssSuffix: String = "TSS") -> String {
+                            uppercased: Bool = false) -> String {
         var parts: [String] = []
         if let segment { parts.append(segment.label) }
         if plannedDurationMinutes > 0 {
             let d = durationHM(plannedDurationMinutes)
             parts.append(uppercased ? d.uppercased() : d)
         }
-        let tss = resolvedTargetTSS
-        if tss > 0 {
-            parts.append("\(isEstimatedTSS ? "~" : "")\(Int(tss.rounded())) \(tssSuffix)")
-        }
+        if let load = plannedLoad.label(approximate: isEstimatedTSS) { parts.append(load) }
         if let hint = structure?.compactHint { parts.append(hint) }
         // A strength plan's structure is its exercise list, which `structure`
         // (endurance-shaped) never sees — so name it here or the row reads empty.

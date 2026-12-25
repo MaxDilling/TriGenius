@@ -122,6 +122,10 @@ enum DashboardInsightInput {
             "Fitness (CTL) \(Int(s.ctl.rounded())), \(signed(ctlDelta))/7d (\(trend)); "
             + "Fatigue (ATL) \(Int(s.atl.rounded())); Form (TSB) \(Int(s.tsb.rounded()))"
         ]
+        if s.showsStrength {
+            let shown = s.shown(\.ctl)
+            out.append("  Fitness \(shown.total) = \(shown.endurance) endurance + \(shown.strength) strength; weekly TSS targets are endurance only")
+        }
         let high = s.tsb <= -30
         out.append("  → \(formZone(tsb: s.tsb, ctl: s.ctl)); fatigue_flag = \(high ? "high" : "normal")")
         return out
@@ -269,7 +273,7 @@ enum DashboardInsightInput {
         guard !workouts.isEmpty else { return "none scheduled" }
         let sorted = workouts.sorted { $0.date < $1.date }
         let shown = sorted.prefix(4).map { w in
-            "\"\(w.name)\" \(Int(w.resolvedTargetTSS.rounded())) TSS"
+            "\"\(w.name)\" \(w.plannedLoad.label() ?? "0 TSS")"
         }
         let suffix = sorted.count > 4 ? ", …" : ""
         return "\(sorted.count) session\(sorted.count == 1 ? "" : "s") (\(shown.joined(separator: ", "))\(suffix))"

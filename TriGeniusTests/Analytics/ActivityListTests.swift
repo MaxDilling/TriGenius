@@ -10,13 +10,14 @@ private func day(_ n: Int) -> Date { cal.date(byAdding: .day, value: n, to: mond
 
 @MainActor
 private func item(_ name: String, _ sport: String, on d: Int, minutes: Double = 60, km: Double = 10,
-                  tss: Double? = 50, legs: [[String: Any]] = []) -> ActivityListItem {
+                  tss: Double? = 50, legs: [[String: Any]] = [],
+                  sets: [StrengthSets.SetRow] = []) -> ActivityListItem {
     let segments = legs.map { WorkoutSegment(offsetSeconds: 0, sourceId: nil, tss: $0["tss"] as? Double,
                                              tssBasis: nil, details: $0) }
     return ActivityListItem(WorkoutRecord(
         id: name, source: "garmin", date: day(d), sport: sport, name: name, isCompleted: true,
         durationMinutes: minutes, distanceKm: km, tss: tss,
-        segmentsJSON: segments.isEmpty ? "" : WorkoutSegments.encode(segments)))
+        segmentsJSON: segments.isEmpty ? "" : WorkoutSegments.encode(segments)), sets: sets)
 }
 
 @MainActor
@@ -34,9 +35,9 @@ private func sample() -> [ActivityListItem] {
     let weeks = ActivityList.weeks(sample(), filter: .all, query: "")
     #expect(weeks.map(\.weekStart) == [day(7), day(0)])
     #expect(weeks.map { $0.items.map(\.name) } == [["Brick", "Munich Cycling"], ["FTP-Test 20 min", "Lockerer Lauf"]])
-    #expect(weeks[0].totals.tss == 190)             // 100 + 90
+    #expect(weeks[0].totals.load.tss == 190)             // 100 + 90
     #expect(weeks[0].totals.durationMinutes == 210) // 90 + 120
-    #expect(weeks[1].totals.tss == 80)              // nil TSS adds nothing
+    #expect(weeks[1].totals.load.tss == 80)              // nil TSS adds nothing
     #expect(weeks[1].totals.sessions == 2)
 }
 
@@ -44,7 +45,7 @@ private func sample() -> [ActivityListItem] {
 @Test func sportFilter_listsMultisportWholeButCountsOnlyItsLegs() {
     let weeks = ActivityList.weeks(sample(), filter: .sport(.run), query: "")
     #expect(weeks.map { $0.items.map(\.name) } == [["Brick"], ["Lockerer Lauf"]])
-    #expect(weeks[0].totals.tss == 40)
+    #expect(weeks[0].totals.load.tss == 40)
     #expect(weeks[0].totals.distanceKm == 10)
     #expect(weeks[0].totals.durationMinutes == 30)
     #expect(weeks[1].totals.distanceKm == 8)
@@ -54,7 +55,7 @@ private func sample() -> [ActivityListItem] {
 @Test func multisportFilter_listsOnlyMultisportWithWholeSessionTotals() {
     let weeks = ActivityList.weeks(sample(), filter: .multisport, query: "")
     #expect(weeks.map { $0.items.map(\.name) } == [["Brick"]])
-    #expect(weeks[0].totals.tss == 100)
+    #expect(weeks[0].totals.load.tss == 100)
     #expect(weeks[0].totals.durationMinutes == 90)
 }
 
@@ -63,4 +64,12 @@ private func sample() -> [ActivityListItem] {
     #expect(ActivityList.weeks(sample(), filter: .all, query: "ftp").flatMap(\.items).map(\.name) == ["FTP-Test 20 min"])
     #expect(ActivityList.weeks(sample(), filter: .all, query: "munich RUN").isEmpty)
     #expect(ActivityList.weeks(sample(), filter: .all, query: "brick run").flatMap(\.items).map(\.name) == ["Brick"])
+}
+
+@MainActor
+@Test func strengthWithSets_totalsInPointsBesideTheTSS() {
+    let sets = Array(repeating: StrengthSets.SetRow(exerciseId: "back_squat", reps: 5), count: 4)
+    let items = sample() + [item("Gym", "strength_training", on: 0, tss: 20, sets: sets)]
+    #expect(ActivityList.weeks(items, filter: .all, query: "")[1].totals.load == TrainingLoad(tss: 80, strengthPoints: 12))
+    #expect(ActivityList.weeks(items, filter: .sport(.strength), query: "")[0].totals.load == TrainingLoad(strengthPoints: 12))
 }

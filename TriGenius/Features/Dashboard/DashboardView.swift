@@ -234,8 +234,8 @@ struct DashboardView: View {
                     .contentCard()
             }
             let cards = settings.pinnedCards.filter { $0.metric.map { stats.histories[$0.key] != nil } ?? true }
-            ForEach(StatCard.rows(cards, wide: wide.isWide), id: \.self) { row in
-                if row[0].span(wide: wide.isWide) == nil {
+            ForEach(StatCard.rows(cards, wide: wide.isWide, fitnessParts: stats.pmc?.snapshot?.showsStrength == true), id: \.self) { row in
+                if row[0].span(wide: wide.isWide) == nil || (!wide.isWide && row.count == 1) {
                     StatCardView(card: row[0], stats: stats, markerRange: .threeMonths)
                 } else if wide.isWide {
                     SpanGrid(columns: 4, spacing: Theme.Spacing.m) {
@@ -407,11 +407,11 @@ private struct UpNextItem: Identifiable {
     }
     var title: String { record?.name ?? planned?.name ?? "" }
 
-    /// "{TSS} TSS · {duration}" — matches the compact mockup row.
+    /// "{load} · {duration}" — matches the compact mockup row.
     var summary: String {
         if let record {
             var parts: [String] = []
-            if let tss = record.tss, tss > 0 { parts.append("\(Int(tss.rounded())) TSS") }
+            if let load = record.trainingLoad.label() { parts.append(load) }
             parts.append(durationHM(record.durationMinutes))
             return parts.joined(separator: " · ")
         }

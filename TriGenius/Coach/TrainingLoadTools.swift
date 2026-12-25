@@ -16,7 +16,7 @@ final class TrainingLoadToolHandler: CoachToolHandler {
         [
             ToolDefinition(
                 name: "get_training_load",
-                description: "Source-agnostic training-load & injury-risk summary derived from stored activities (works for both Garmin and Apple Health). Per sport: weekly volume and week-over-week ramp rate, longest session in the last 7 days vs the prior 30-day longest (the long-session progression check), long-session share of weekly volume, and average sessions/week. Plus acute (ATL, 7d) and chronic (CTL, 42d) load reported SEPARATELY with a week-over-week TSS step change — deliberately not a single ACWR ratio. Use it to judge ramp/overload and long-session spikes before adjusting the plan.",
+                description: "Source-agnostic training-load & injury-risk summary derived from stored activities (works for both Garmin and Apple Health). Per sport: weekly volume and week-over-week ramp rate, longest session in the last 7 days vs the prior 30-day longest (the long-session progression check), long-session share of weekly volume, and average sessions/week. Plus acute (ATL, 7d) and chronic (CTL, 42d) load reported SEPARATELY with a week-over-week TSS step change — deliberately not a single ACWR ratio. For an athlete who trains strength, CTL, ATL and TSB are the sum of `endurance_part` (from TSS) and `strength_part` (from strength points: 3 per hard set). Strength points are not TSS: never add them to a TSS number. Compare the season plan, a race's target CTL and the ramp rate with `endurance_part` only. Use it to judge ramp/overload and long-session spikes before adjusting the plan.",
                 parameters: [
                     "type": "object",
                     "properties": [
@@ -113,17 +113,28 @@ final class TrainingLoadToolHandler: CoachToolHandler {
         }
         var out: [String: Any] = ["weeks": s.weeks, "per_sport": sports]
         if let l = s.load {
-            out["load"] = [
-                "fatigue_atl_7d": round1(l.atl),
-                "fitness_ctl_42d": round1(l.ctl),
-                "form_tsb": round1(l.tsb),
-                "current_week_tss": round1(l.currentWeekTSS),
-                "prior_week_tss": round1(l.priorWeekTSS),
-                "week_over_week_tss_delta": round1(l.weekOverWeekTSSDelta),
+            var load: [String: Any] = [
+                "fatigue_atl_7d": round1(l.today.atl),
+                "fitness_ctl_42d": round1(l.today.ctl),
+                "form_tsb": round1(l.today.tsb),
+                "current_week_tss": round1(l.currentWeek.tss),
+                "prior_week_tss": round1(l.priorWeek.tss),
+                "week_over_week_tss_delta": round1(l.currentWeek.tss - l.priorWeek.tss),
                 "note": "Acute (ATL) and chronic (CTL) are reported separately on purpose — do not collapse into an ACWR gate (Impellizzeri 2020/21). Watch for step changes."
             ]
+            if l.today.showsStrength {
+                load["endurance_part"] = partDict(l.today.endurance)
+                load["strength_part"] = partDict(l.today.strength)
+                load["current_week_strength_points"] = round1(l.currentWeek.strengthPoints)
+                load["prior_week_strength_points"] = round1(l.priorWeek.strengthPoints)
+            }
+            out["load"] = load
         }
         return out
+    }
+
+    private static func partDict(_ v: PMCValues) -> [String: Any] {
+        ["fatigue_atl_7d": round1(v.atl), "fitness_ctl_42d": round1(v.ctl), "form_tsb": round1(v.tsb)]
     }
 
     private static func longestDict(_ s: LongestSession) -> [String: Any] {

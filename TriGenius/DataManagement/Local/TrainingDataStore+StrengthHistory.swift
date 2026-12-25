@@ -60,6 +60,18 @@ extension TrainingDataStore {
         return (records ?? []).filter { $0.family == .strength }
     }
 
+    /// The sets of every completed strength session, of all time or in `[from, to]`. Fetches only the
+    /// details of strength rows, never the streams.
+    func performedStrength(from: Date = .distantPast, to: Date = .distantFuture) -> [PersistentIdentifier: [StrengthSets.SetRow]] {
+        var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate {
+            $0.isCompleted && $0.date >= from && $0.date <= to
+                && ($0.sport.localizedStandardContains("strength") || $0.sport.localizedStandardContains("gym"))
+        })
+        descriptor.propertiesToFetch = [\.sport, \.detailsJSON]
+        let records = (try? container.mainContext.fetch(descriptor)) ?? []
+        return Dictionary(uniqueKeysWithValues: records.map { ($0.persistentModelID, $0.recordedSets) })
+    }
+
     func strengthHistory(now: Date = .now) -> StrengthHistory {
         let span = Perf.begin("strengthHistory"); defer { Perf.end(span) }
         func day(_ offset: Int) -> Date { Calendar.current.date(byAdding: .day, value: offset, to: now) ?? now }

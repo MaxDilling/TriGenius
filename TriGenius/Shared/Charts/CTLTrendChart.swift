@@ -3,8 +3,8 @@ import Charts
 
 // MARK: - CTL trend chart
 //
-// Actual fitness (CTL) against the ATP's planned CTL around today: the planned
-// curve is a solid grey background line spanning the whole window, the actual
+// Actual fitness (the endurance part of CTL, all the plan counts) against the ATP's
+// planned CTL around today: the planned curve is a solid grey background line spanning the whole window, the actual
 // line ends at today and continues dashed over the next week as the PMC's
 // projection from the scheduled workouts. An empty `planned` (no ATP) or
 // `forecast` (nothing scheduled) simply drops that layer.
@@ -16,9 +16,13 @@ struct CTLPoint: Codable, Equatable, Identifiable {
 }
 
 struct CTLTrendModel: Codable, Equatable {
+    static let title = "Fitness plan"
+
     var actual: [CTLPoint]    // daily actual CTL, window start … today
     var planned: [CTLPoint]   // ATP plan curve across the full window
     var forecast: [CTLPoint] = []   // projected CTL, tomorrow … 7 days ahead
+    /// Fitness also has a strength part, so the curve is named for what it is.
+    var namesEndurance = false
 
     /// Actual CTL from `start` (default: 15 days back) up to today, its projection
     /// over the next 7 days, the plan curve from `start` to 15 days ahead.
@@ -32,9 +36,10 @@ struct CTLTrendModel: Codable, Equatable {
         let forecastEnd = cal.date(byAdding: .day, value: 7, to: day) ?? day
         func ctl(_ p: PMCPoint) -> CTLPoint { CTLPoint(date: p.date, ctl: p.ctl) }
         return CTLTrendModel(
-            actual: pmc.points.filter { $0.date >= start }.map(ctl),
+            actual: pmc.endurancePoints.filter { $0.date >= start }.map(ctl),
             planned: planCurve.filter { $0.date >= start && $0.date <= end }.map(ctl),
-            forecast: pmc.forecast.filter { $0.date <= forecastEnd }.map(ctl)
+            forecast: pmc.enduranceForecast.filter { $0.date <= forecastEnd }.map(ctl),
+            namesEndurance: pmc.snapshot?.showsStrength == true
         )
     }
 }
@@ -86,7 +91,7 @@ struct CTLTrendChart: View {
     private func tooltip(for day: Date) -> ChartTooltip {
         var rows: [ChartTooltip.Row] = []
         if let actual = value(in: model.actual, on: day) {
-            rows.append(.init(color: Theme.Palette.fitness, label: "Fitness",
+            rows.append(.init(color: Theme.Palette.fitness, label: model.namesEndurance ? "Endurance" : "Fitness",
                               value: actual.formatted(.number.precision(.fractionLength(1)))))
         }
         if let projected = value(in: model.forecast, on: day) {

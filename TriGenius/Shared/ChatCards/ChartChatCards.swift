@@ -45,7 +45,7 @@ struct CTLTrendChatCard: View {
             if let model, !(model.actual.isEmpty && model.planned.isEmpty) {
                 FitnessVsPlanCard(model: model).coachAccent()
             } else {
-                ChartChatCard(title: FitnessVsPlanCard.title) {
+                ChartChatCard(title: CTLTrendModel.title) {
                     if model != nil { NoChartData(text: "No fitness data yet.") } else { ChartLoading() }
                 }
             }
@@ -78,7 +78,7 @@ struct RampRateChatCard: View {
             let pmc = PMCEngine.current()
             let plan = ATPEngine.current(pmc: pmc)
             model = RampRateModel(
-                weeks: RampRate.weeklySeries(points: pmc.points, weeks: weeks),
+                weeks: RampRate.weeklySeries(points: pmc.endurancePoints, weeks: weeks),
                 planned: RampRate.weeklySeries(points: plan?.planCurve ?? [], weeks: weeks),
                 maxRampRate: plan?.maxRampRate
             )

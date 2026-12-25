@@ -207,7 +207,11 @@ struct PlannedWorkoutDetailView: View {
         }
         // Where the planned TSS came from: a structured session is estimated from
         // its steps' intensity, otherwise from duration × typical intensity (`PlannedTSS`).
-        if targetTSS > 0 {
+        let points = workout.plannedLoad.strengthPoints
+        if points > 0 {
+            metrics.append(HeroMetric(value: "\(Int(points.rounded()))", label: "Points",
+                                      note: "\(Int(StrengthPoints.perHardSet)) points per planned hard set; warm-ups and stretches don't count"))
+        } else if targetTSS > 0 {
             let basis = isEstimatedTSS
                 ? "estimated from duration × typical intensity"
                 : "computed from the planned structure & intensity targets"
@@ -249,7 +253,7 @@ struct PlannedWorkoutDetailView: View {
             rows.append(.init(label: "Time of day", value: segment.label, icon: "clock"))
         }
         if let context = weeklyContext {
-            let percent = Int((context.tssShare * 100).rounded())
+            let percent = Int((context.loadShare * 100).rounded())
             rows.append(.init(label: "This week",
                               value: "Session \(context.index) of \(context.count) · \(percent)% load",
                               icon: "calendar.badge.clock"))
@@ -258,9 +262,9 @@ struct PlannedWorkoutDetailView: View {
     }
 
     /// Where this session sits in its planned week: its order among the week's
-    /// sessions and its share of the week's planned TSS. Nil for a lone session,
+    /// sessions and its share of the week's planned load. Nil for a lone session,
     /// where the context adds nothing.
-    private var weeklyContext: (index: Int, count: Int, tssShare: Double)? {
+    private var weeklyContext: (index: Int, count: Int, loadShare: Double)? {
         let cal = Calendar.current
         let weekStart = TrainingVolume.weekStart(of: workout.date)
         guard let weekEnd = cal.date(byAdding: .day, value: 6, to: weekStart) else { return nil }
@@ -268,8 +272,8 @@ struct PlannedWorkoutDetailView: View {
         guard week.count > 1 else { return nil }
         let ordered = week.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
         guard let idx = ordered.firstIndex(where: { $0.id == workout.id }) else { return nil }
-        let totalTSS = week.reduce(0.0) { $0 + $1.resolvedTargetTSS }
-        let share = totalTSS > 0 ? workout.resolvedTargetTSS / totalTSS : 0
+        let total = week.reduce(0.0) { $0 + $1.plannedLoad.total }
+        let share = total > 0 ? workout.plannedLoad.total / total : 0
         return (idx + 1, week.count, share)
     }
 

@@ -81,12 +81,10 @@ struct SportLoadMetrics: Sendable {
 /// Acute vs chronic load — kept as separate numbers plus a week-over-week step
 /// change, never collapsed into one ratio.
 struct LoadBlock: Sendable {
-    let ctl: Double          // Fitness, 42-day EWMA
-    let atl: Double          // Fatigue, 7-day EWMA
-    let tsb: Double          // Form
-    let currentWeekTSS: Double
-    let priorWeekTSS: Double
-    var weekOverWeekTSSDelta: Double { currentWeekTSS - priorWeekTSS }
+    /// Today's Fitness, Fatigue and Form with their endurance and strength parts.
+    let today: PMCPoint
+    let currentWeek: TrainingLoad
+    let priorWeek: TrainingLoad
 }
 
 struct TrainingLoadSummary: Sendable {
@@ -104,7 +102,7 @@ enum TrainingLoadAnalytics {
     @MainActor
     static func summary(
         store: TrainingDataStore? = nil,
-        snapshot: PMCSnapshot? = nil,
+        snapshot: PMCPoint? = nil,
         today: Date = Date(),
         weeks: Int = 6
     ) -> TrainingLoadSummary {
@@ -118,7 +116,7 @@ enum TrainingLoadAnalytics {
 
     /// The summary of `records`, which must reach back 37 days and `weeks` weeks.
     @MainActor
-    static func summary(records: [WorkoutRecord], snapshot: PMCSnapshot?, today: Date,
+    static func summary(records: [WorkoutRecord], snapshot: PMCPoint?, today: Date,
                         weeks: Int = 6) -> TrainingLoadSummary {
         let cal = Calendar.current
         let buckets = TrainingVolume.weeklyBuckets(records: records, weeks: weeks, today: today)
@@ -177,13 +175,17 @@ enum TrainingLoadAnalytics {
             )
         }
 
-        // Acute vs chronic + weekly TSS step change.
+        // Acute vs chronic + the weekly step change.
         let load: LoadBlock? = snapshot.map { s in
-            let currentTSS = SportFamily.allCases.reduce(0.0) { $0 + currentBucket.totals(for: $1).tss }
-            let priorTSS: Double = completed.last.map { wk in
-                SportFamily.allCases.reduce(0.0) { $0 + wk.totals(for: $1).tss }
-            } ?? 0
-            return LoadBlock(ctl: s.ctl, atl: s.atl, tsb: s.tsb, currentWeekTSS: currentTSS, priorWeekTSS: priorTSS)
+            var current = TrainingLoad(), prior = TrainingLoad()
+            for record in records {
+                switch TrainingVolume.weekStart(of: record.date) {
+                case currentBucket.weekStart: current += record.trainingLoad
+                case completed.last?.weekStart: prior += record.trainingLoad
+                default: break
+                }
+            }
+            return LoadBlock(today: s, currentWeek: current, priorWeek: prior)
         }
 
         return TrainingLoadSummary(weeks: weeks, perSport: perSport, load: load)

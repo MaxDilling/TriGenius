@@ -5,7 +5,8 @@ import Charts
 //
 // The PMC on one time axis, like the ATP chart: Fitness and Fatigue as lines on the
 // load scale, Form on its own scale on the right, centred so zero sits mid-plot,
-// filled from zero and drawn beneath the load lines. The weekly ramp rate follows as
+// filled from zero and drawn beneath the load lines. With strength training the area
+// under Fitness stacks its two parts, endurance below and strength on top. The weekly ramp rate follows as
 // its own chart. Dashed tails are the projection from planned workouts. Scrubbing the
 // PMC moves the header readout.
 
@@ -14,14 +15,23 @@ struct PMCDetailView: View {
     @State var range: TimeRange
     @State private var plan: ATPPlan?
 
+    private var showsStrength: Bool { result.snapshot?.showsStrength == true }
+
+    private static let aboutStrength = """
+        Fitness adds up two parts. Endurance comes from TL. Strength comes from points, 3 for every hard set — a set that is neither a warm-up nor a stretch — so an hour of around 18 sets earns about 54. Points are a convention, not a measurement, and not TL: they replace a strength session's heart-rate TL, never add to it. A strength session without recorded sets keeps its TL and counts as endurance.
+
+        A part holds when a week's training is seven times its value. The season plan, race-day fitness, your weekly targets and the ramp rate look at endurance alone, because strength work doesn't make you a faster marathoner by itself.
+        """
+
     var body: some View {
         let weeks = range.weeks(first: result.points.first?.date)
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 PMCPanel(result: result, range: range)
-                SectionHeading("Ramp rate")
+                if showsStrength, let hold = WeeklyHold(result) { WeeklyHoldCard(hold: hold) }
+                SectionHeading(showsStrength ? "Endurance ramp rate" : "Ramp rate")
                 RampRateChart(model: RampRateModel(
-                    weeks: RampRate.weeklySeries(points: result.points, weeks: weeks),
+                    weeks: RampRate.weeklySeries(points: result.endurancePoints, weeks: weeks),
                     planned: RampRate.weeklySeries(points: plan?.planCurve ?? [], weeks: weeks),
                     maxRampRate: plan?.maxRampRate))
                 SectionHeading("About Fitness & Form")
@@ -34,7 +44,7 @@ struct PMCDetailView: View {
 
                     Form (TSB, training stress balance) is fitness minus fatigue. Negative form is normal while you build — you are tired, but getting fitter; positive form means you are fresh, which is what you want on race day. Dashed lines are projected from your planned workouts.
 
-                    The ramp rate is how much your fitness changes per week. With a season plan, the shaded band runs up to your plan's maximum ramp rate, and weeks above it turn red: building faster raises the risk of injury and overtraining.
+                    \(showsStrength ? Self.aboutStrength + "\n\n" : "")The ramp rate is how much your fitness changes per week. With a season plan, the shaded band runs up to your plan's maximum ramp rate, and weeks above it turn red: building faster raises the risk of injury and overtraining.
                     """)
                     .font(.subheadline).foregroundStyle(.secondary)
                     .contentCard()
@@ -64,6 +74,8 @@ private struct PMCPanel: View {
     /// Largest |TSB| the Form scale spans each way from its middle zero, floored so a
     /// near-flat curve isn't blown up.
     let formMax: Double
+    /// Whether the plot stacks the two parts under Fitness.
+    let stacked: Bool
 
     @State private var scrubDate: Date?
 
@@ -71,6 +83,7 @@ private struct PMCPanel: View {
         points = result.points.filter { range.contains($0.date) }
         forecastLine = result.forecast.isEmpty ? [] : points.last.map { [$0] + result.forecast } ?? []
         allPoints = points + result.forecast
+        stacked = result.snapshot?.showsStrength == true
         let loadPeak = allPoints.map { max($0.ctl, $0.atl) }.max() ?? 0
         loadMax = max((loadPeak * 1.1 / 10).rounded(.up) * 10, 10)
         let formPeak = allPoints.map { abs($0.tsb) }.max() ?? 0
@@ -95,22 +108,49 @@ private struct PMCPanel: View {
     private func readout(_ p: PMCPoint) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             HStack(spacing: Theme.Spacing.m) {
-                value("Fitness", Theme.Palette.fitness, p.ctl)
+                value("Fitness", Theme.Palette.fitness, p, \.ctl)
                 Divider()
-                value("Fatigue", Theme.Palette.fatigue, p.atl)
+                value("Fatigue", Theme.Palette.fatigue, p, \.atl)
                 Divider()
-                value("Form", Theme.Palette.form, p.tsb)
+                value("Form", Theme.Palette.form, p, \.tsb)
             }
             .fixedSize(horizontal: false, vertical: true)
-            Text(p.date.formatted(.dateTime.day().month(.abbreviated).year()) + (isForecast(p) ? " · projected" : ""))
-                .font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing: Theme.Spacing.m) {
+                Text(p.date.formatted(.dateTime.day().month(.abbreviated).year()) + (isForecast(p) ? " · projected" : ""))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                if stacked {
+                    legend("Endurance", Theme.Palette.fitness)
+                    legend("Strength", Theme.Palette.strength)
+                }
+            }
         }
     }
 
-    private func value(_ label: String, _ color: Color, _ value: Double) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    /// A total, and under it the endurance and strength parts it adds up from.
+    private func value(_ label: String, _ color: Color, _ p: PMCPoint, _ metric: (PMCValues) -> Double) -> some View {
+        let shown = p.shown(metric)
+        return VStack(alignment: .leading, spacing: 0) {
             Text(label).font(.caption.weight(.semibold)).foregroundStyle(color)
-            Text("\(Int(value.rounded()))").font(.largeTitle.bold()).monospacedDigit()
+            Text("\(shown.total)").font(.largeTitle.bold()).monospacedDigit()
+            if stacked {
+                part(shown.endurance, Theme.Palette.fitness)
+                part(shown.strength, Theme.Palette.strength)
+            }
+        }
+    }
+
+    private func part(_ value: Int, _ color: Color) -> some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text("\(value)").font(.subheadline.weight(.semibold)).monospacedDigit()
+        }
+    }
+
+    private func legend(_ label: String, _ color: Color) -> some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            Circle().fill(color).frame(width: 7, height: 7)
+            Text(label).font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -120,6 +160,18 @@ private struct PMCPanel: View {
     private var chart: some View {
         let form = Theme.Palette.form.opacity(0.6)
         return Chart {
+            if stacked {
+                ForEach(allPoints) { p in
+                    AreaMark(x: .value("Date", p.date), yStart: .value("Zero", 0), yEnd: .value("Endurance", p.endurance.ctl),
+                             series: .value("Series", "Endurance"))
+                        .foregroundStyle(Theme.Palette.fitness.opacity(0.18))
+                }
+                ForEach(allPoints) { p in
+                    AreaMark(x: .value("Date", p.date), yStart: .value("Endurance", p.endurance.ctl), yEnd: .value("Fitness", p.ctl),
+                             series: .value("Series", "Strength"))
+                        .foregroundStyle(Theme.Palette.strength.opacity(0.45))
+                }
+            }
             RuleMark(y: .value("Form zero", formY(0)))
                 .foregroundStyle(form.opacity(0.4))
                 .lineStyle(StrokeStyle(lineWidth: 0.5, dash: [2, 3]))

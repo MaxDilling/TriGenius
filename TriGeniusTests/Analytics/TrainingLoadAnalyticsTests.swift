@@ -51,3 +51,15 @@ private func history() -> [WorkoutRecord] {
     let summary = TrainingLoadAnalytics.summary(records: history(), snapshot: nil, today: today)
     #expect(!summary.perSport.contains { $0.family == .strength })
 }
+
+@MainActor
+@Test func trainingLoad_weeksKeepTSSAndPointsApart() {
+    // Tuesday: a gym session with 3 recorded sets, 9 points in place of its 20 TSS.
+    let gym = WorkoutRecord(id: "test:gym", source: "test", date: day("2026-06-09"), sport: "strength_training", name: "Gym",
+                            isCompleted: true, durationMinutes: 30, tss: 20,
+                            detailsJSON: #"{"strength":{"exercises":[{"exercise_id":"back_squat","sets":[{"reps":5},{"reps":5},{"reps":5}]}]}}"#)
+    let summary = TrainingLoadAnalytics.summary(records: history() + [gym],
+                                                snapshot: PMCPoint(date: today, ctl: 40, atl: 45, tsb: -5), today: today)
+    #expect(summary.load?.currentWeek == TrainingLoad(tss: 55, strengthPoints: 9))
+    #expect(summary.load?.priorWeek == TrainingLoad(tss: 40))
+}

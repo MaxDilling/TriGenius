@@ -74,7 +74,9 @@ CTL for this distance):
 
 Identity worth knowing for explaining the numbers: at steady state **weekly TSS ÷ 7 ≈ CTL** (CTL is
 a 42-day EWMA of daily TSS) — this is why the two columns above line up, and why the two ATP
-methodologies (§7) are two views of the same thing.
+methodologies (§7) are two views of the same thing. Every CTL in this document is the **endurance
+part** of Fitness, from TSS alone; the strength part of an athlete who lifts comes on top and never
+counts toward a target here.
 
 ---
 

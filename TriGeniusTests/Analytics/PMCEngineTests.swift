@@ -12,7 +12,7 @@ private let today = cal.startOfDay(for: Date(timeIntervalSince1970: 1_700_000_00
 private func daysAgo(_ n: Int) -> Date { cal.date(byAdding: .day, value: -n, to: today)! }
 
 @Test func emptyHistory_hasNoPoints() {
-    let r = PMCEngine.compute(dailyTSS: [], today: today)
+    let r = PMCEngine.compute(dailyLoad: [], today: today)
     #expect(r.points.isEmpty)
     #expect(r.snapshot == nil)
 }
@@ -20,7 +20,7 @@ private func daysAgo(_ n: Int) -> Date { cal.date(byAdding: .day, value: -n, to:
 @Test func firstDay_appliesOneEWMAStep() {
     // Single 100-TSS day from zero: CTL = 100·(1−e^(−1/42)) ≈ 2.353,
     // ATL = 100·(1−e^(−1/7)) ≈ 13.312, TSB (yesterday's) = 0.
-    let r = PMCEngine.compute(dailyTSS: [DailyTSS(date: today, totalTSS: 100)], today: today)
+    let r = PMCEngine.compute(dailyLoad: [DailyLoad(date: today, load: .init(tss: 100))], today: today)
     let s = try! #require(r.snapshot)
     #expect(abs(s.ctl - 2.353) < 0.01)
     #expect(abs(s.atl - 13.312) < 0.01)
@@ -29,8 +29,8 @@ private func daysAgo(_ n: Int) -> Date { cal.date(byAdding: .day, value: -n, to:
 
 @Test func steadyLoad_convergesToConstant() {
     // 100 TSS/day for long enough that both EWMAs settle: CTL ≈ ATL ≈ 100, TSB ≈ 0.
-    let history = (0..<400).map { DailyTSS(date: daysAgo($0), totalTSS: 100) }
-    let s = try! #require(PMCEngine.compute(dailyTSS: history, today: today).snapshot)
+    let history = (0..<400).map { DailyLoad(date: daysAgo($0), load: .init(tss: 100)) }
+    let s = try! #require(PMCEngine.compute(dailyLoad: history, today: today).snapshot)
     #expect(abs(s.ctl - 100) < 0.5)
     #expect(abs(s.atl - 100) < 0.5)
     #expect(abs(s.tsb) < 0.5)
@@ -38,16 +38,16 @@ private func daysAgo(_ n: Int) -> Date { cal.date(byAdding: .day, value: -n, to:
 
 @Test func bigSingleDay_drivesFormNegative() {
     // Fatigue (fast EWMA) outruns fitness after a hard day → next-day TSB < 0.
-    let history = [DailyTSS(date: daysAgo(1), totalTSS: 0), DailyTSS(date: today, totalTSS: 200)]
-    let s = try! #require(PMCEngine.compute(dailyTSS: history, today: today).snapshot)
+    let history = [DailyLoad(date: daysAgo(1), load: .init(tss: 0)), DailyLoad(date: today, load: .init(tss: 200))]
+    let s = try! #require(PMCEngine.compute(dailyLoad: history, today: today).snapshot)
     #expect(s.atl > s.ctl)
 }
 
 @Test func project_continuesFromPlannedFutureTSS() {
-    let history = PMCEngine.compute(dailyTSS: [DailyTSS(date: today, totalTSS: 100)], today: today).points
+    let history = PMCEngine.compute(dailyLoad: [DailyLoad(date: today, load: .init(tss: 100))], today: today).points
     let forecast = PMCEngine.project(
         history: history,
-        plannedByDay: [cal.date(byAdding: .day, value: 1, to: today)!: 80],
+        plannedByDay: [cal.date(byAdding: .day, value: 1, to: today)!: TrainingLoad(tss: 80)],
         today: today
     )
     #expect(forecast.count == 1)
@@ -55,7 +55,7 @@ private func daysAgo(_ n: Int) -> Date { cal.date(byAdding: .day, value: -n, to:
 }
 
 @Test func project_emptyWhenNothingPlannedAhead() {
-    let history = PMCEngine.compute(dailyTSS: [DailyTSS(date: today, totalTSS: 100)], today: today).points
+    let history = PMCEngine.compute(dailyLoad: [DailyLoad(date: today, load: .init(tss: 100))], today: today).points
     #expect(PMCEngine.project(history: history, plannedByDay: [:], today: today).isEmpty)
 }
 
@@ -74,4 +74,78 @@ private func daysAgo(_ n: Int) -> Date { cal.date(byAdding: .day, value: -n, to:
     let b = PMCEngine.simulate(anchorDate: today, ctl0: 80, dailyTSS: [:], through: end)
     #expect(a.count == b.count)
     #expect(a.last!.ctl == b.last!.ctl)
+}
+
+// MARK: Endurance and strength
+
+/// 60 days of 70 TSS, plus 54 points every third day.
+private func mixedLoad(strength: Bool = true) -> [DailyLoad] {
+    (0..<60).map { DailyLoad(date: daysAgo($0), load: .init(tss: 70, strengthPoints: strength && $0 % 3 == 0 ? 54 : 0)) }
+}
+
+@Test func parts_areTheSameEWMASideBySideAndSumToTheTotal() {
+    let split = PMCEngine.compute(dailyLoad: mixedLoad(), today: today).points
+    // The total equals the EWMA of the day's two loads added up.
+    let summed = PMCEngine.compute(dailyLoad: mixedLoad().map { DailyLoad(date: $0.date, load: .init(tss: $0.load.total)) },
+                                   today: today).points
+    #expect(split.count == 60)
+    for (a, b) in zip(split, summed) {
+        #expect(abs(a.ctl - b.ctl) < 1e-9)
+        #expect(abs(a.atl - b.atl) < 1e-9)
+        #expect(abs(a.tsb - b.tsb) < 1e-9)
+    }
+}
+
+@Test func strengthPart_oneStep() {
+    // 54 points on one day: CTL 54·(1−e^(−1/42)) = 1.2705, ATL 54·(1−e^(−1/7)) = 7.1888.
+    let s = PMCEngine.compute(dailyLoad: [DailyLoad(date: today, load: .init(strengthPoints: 54))], today: today).snapshot!
+    #expect(abs(s.strength.ctl - 1.2705) < 0.001)
+    #expect(abs(s.strength.atl - 7.1888) < 0.001)
+    #expect(s.endurance.ctl == 0)
+    #expect(s.showsStrength)
+}
+
+@Test func enduranceIsUntouchedByStrength() {
+    // Bit-identical: strength changes neither the endurance part nor, absent, the total.
+    let with = PMCEngine.compute(dailyLoad: mixedLoad(), today: today)
+    let without = PMCEngine.compute(dailyLoad: mixedLoad(strength: false), today: today)
+    #expect(with.endurancePoints.map(\.ctl) == without.points.map(\.ctl))
+    #expect(with.endurancePoints.map(\.atl) == without.points.map(\.atl))
+    #expect(with.endurancePoints.map(\.tsb) == without.points.map(\.tsb))
+    #expect(without.snapshot?.showsStrength == false)
+}
+
+@Test func shownParts_addUpToTheShownTotal() {
+    // 50.4 + 14.4 = 64.8: shown 65 = 50 + 15, never 50 + 14.
+    let p = PMCPoint(date: today, endurance: .init(ctl: 50.4), strength: .init(ctl: 14.4))
+    let shown = p.shown(\.ctl)
+    #expect(shown.total == 65)
+    #expect(shown.endurance == 50)
+    #expect(shown.strength == 15)
+}
+
+@Test func project_carriesBothPartsForward() {
+    let history = PMCEngine.compute(dailyLoad: mixedLoad(), today: today).points
+    let tomorrow = cal.date(byAdding: .day, value: 1, to: today)!
+    let p = PMCEngine.project(history: history, plannedByDay: [tomorrow: .init(strengthPoints: 54)], today: today).first!
+    let last = history.last!
+    #expect(abs(p.endurance.ctl - last.endurance.ctl * exp(-1.0 / 42)) < 1e-9)
+    #expect(abs(p.strength.ctl - (54 + (last.strength.ctl - 54) * exp(-1.0 / 42))) < 1e-9)
+}
+
+@MainActor
+@Test func seasonPlan_isTheSameWithAndWithoutStrength() {
+    func plan(_ load: [DailyLoad]) -> ATPPlan? {
+        let race = ATPEventInput(id: "a", name: "A", date: cal.date(byAdding: .day, value: 90, to: today)!,
+                                 eventType: .triOlympic, priority: .a, targetCTL: 60, notes: "")
+        // No starting CTL: the plan takes it from the history it is given.
+        let params = ATPParams(startDate: TrainingVolume.weekStart(of: daysAgo(30)), startingCTL: nil,
+                               methodology: .targetCTL, recoveryCycle: 4, maxRampRate: 7, weeklyAverageTSS: 0)
+        return ATPEngine.build(params: params, events: [race], overrides: [],
+                               history: PMCEngine.compute(dailyLoad: load, today: today).endurancePoints, today: today)
+    }
+    let with = plan(mixedLoad()), without = plan(mixedLoad(strength: false))
+    #expect(with != nil)
+    #expect(with?.weeks.map(\.plannedTSS) == without?.weeks.map(\.plannedTSS))
+    #expect(with?.planCurve.map(\.ctl) == without?.planCurve.map(\.ctl))
 }

@@ -4,8 +4,13 @@ Grounding document for planning strength sessions. Read this before writing a
 strength workout with `add_workouts`. It overrides general training knowledge.
 
 Strength is planned as exercises, sets and reps — never as a duration with an
-intensity target. A completed session recorded with heart rate scores TL from it
-and counts toward CL like any other session. What strength also costs the athlete
+intensity target. A completed session with recorded sets earns **strength points**,
+3 per hard set (warm-ups and stretches excluded), in place of a TL from heart rate.
+Points feed the strength part of Fitness, Fatigue and Form; they are not TSS and not
+part of the season plan. A session without recorded sets scores TL from heart rate
+like any other. Holding the strength part takes the same number of hard sets every
+week; the training-load section says how many are left this week. Points count sets,
+not quality: never add sets only to raise the number. What strength also costs the athlete
 is structural: tissue that needs to be clear again before the next hard swim,
 bike or run.
 

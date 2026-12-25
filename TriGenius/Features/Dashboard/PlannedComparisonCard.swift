@@ -40,6 +40,15 @@ struct PlannedComparisonCard: View {
                               delta: signedKm(record.distanceKm - plannedKm)))
         }
 
+        let target = record.plannedLoad.strengthPoints, actual = record.trainingLoad.strengthPoints
+        if target > 0, actual > 0 {
+            rows.append(.init(label: "Points",
+                              planned: "\(Int(target.rounded()))",
+                              completed: "\(Int(actual.rounded()))",
+                              delta: signedInt(actual - target)))
+            return rows
+        }
+
         let targetTSS = record.resolvedTargetTSS
         if targetTSS > 0, let actualTSS = record.tss {
             let prefix = record.isEstimatedTSS ? "~" : ""

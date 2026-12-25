@@ -19,7 +19,7 @@ final class ATPToolHandler: CoachToolHandler {
         return [
             ToolDefinition(
                 name: "get_atp",
-                description: "Read the Annual Training Plan (ATP) as JSON: methodology, events (with ids), pinned weeks, the current period + this week's TSS target, and the next A race's projected fitness (CTL) — enough to discuss or adjust the season plan. Pass `detail: true` only when you need the full week-by-week upcoming schedule.",
+                description: "Read the Annual Training Plan (ATP) as JSON: methodology, events (with ids), pinned weeks, the current period + this week's TSS target, and the next A race's projected fitness (CTL) — enough to discuss or adjust the season plan. Every CTL and TSS in the plan is endurance only: strength training is not in it. Pass `detail: true` only when you need the full week-by-week upcoming schedule.",
                 parameters: [
                     "type": "object",
                     "properties": [
@@ -40,7 +40,7 @@ final class ATPToolHandler: CoachToolHandler {
                         "recovery_cycle": ["type": "integer", "description": "An easier recovery week every N weeks (3 or 4)."],
                         "weekly_average_tss": ["type": "number", "description": "Season average weekly TSS (weekly_tss methodology)."],
                         "max_ramp_rate": ["type": "number", "description": "Max sustainable weekly CTL increase (target_ctl methodology)."],
-                        "starting_ctl": ["type": "number", "description": "Seed CTL at the start date. Omit to derive it from the athlete's actual fitness."]
+                        "starting_ctl": ["type": "number", "description": "Seed CTL at the start date, endurance part only. Omit to derive it from the athlete's actual fitness."]
                     ],
                     "required": []
                 ]
@@ -58,7 +58,7 @@ final class ATPToolHandler: CoachToolHandler {
                                        "description": "Discipline-scoped event type (e.g. marathon, tri_olympic, road_race)."],
                         "priority": ["type": "string", "enum": ["A", "B", "C"],
                                      "description": "A = goal race (anchors periodization + taper), B = secondary, C = training race (ignored by the engine). The engine doesn't validate A-race spacing — read_knowledge('trainingplan') before adding a second A event close to an existing one."],
-                        "target_ctl": ["type": "number", "description": "Target fitness (CTL) on race day (target_ctl methodology)."],
+                        "target_ctl": ["type": "number", "description": "Target fitness (CTL) on race day (target_ctl methodology), endurance part only — without strength."],
                         "notes": ["type": "string", "description": "Optional free-text context for the coach."],
                         "start_time": ["type": "string", "description": "Race start time (HH:MM, 24 h)."],
                         "effort": ["type": "string", "enum": RaceEffort.allCases.map(\.rawValue),
