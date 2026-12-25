@@ -347,10 +347,32 @@ nonisolated struct StrengthSession: Codable, Hashable, Sendable {
         edited = nil
     }
 
-    /// Drop an upcoming unit.
-    mutating func remove(unit id: Int) {
-        guard upcoming.contains(where: { $0.id == id }) else { return }
-        units.removeAll { $0.id == id }
+    /// Whether the current unit can be dropped: nothing of it logged yet, and
+    /// not the session's only content.
+    var canRemoveCurrent: Bool {
+        guard let index = currentIndex else { return false }
+        return units[index].done == 0 && !(upcoming.isEmpty && log.isEmpty)
+    }
+
+    /// Drop an upcoming unit, or the current one while `canRemoveCurrent`. With
+    /// nothing left to do the session waits, untimed, as after its last set.
+    mutating func remove(unit id: Int, at now: Date) {
+        settle(at: now)
+        if let index = currentIndex, units[index].id == id {
+            guard canRemoveCurrent else { return }
+            units.remove(at: index)
+            edited = nil
+            if case .holding = phase { phase = .working(since: pausedAt ?? now) }
+            guard isComplete else { return }
+            switch phase {
+            case .resting(let since, _): phase = .resting(since: since, until: nil)
+            case .working(let since), .holding(let since):
+                // The rest before the dropped unit goes on from the last set's end.
+                phase = .resting(since: since.addingTimeInterval(-(log.last?.set.restSeconds ?? 0)), until: nil)
+            }
+        } else if upcoming.contains(where: { $0.id == id }) {
+            units.removeAll { $0.id == id }
+        }
     }
 
     /// Repeat the set just logged as the next one of its unit, prescription and

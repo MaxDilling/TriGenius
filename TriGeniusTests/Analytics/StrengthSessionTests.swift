@@ -210,11 +210,43 @@ private func done(_ s: inout StrengthSession, at time: TimeInterval, reps: Int? 
     #expect(s.units.map { "\($0.id):\($0.done)" } == ["1:0", "0:1"])
 }
 
-@Test func removingDropsAnUpcomingUnitButNeverTheCurrentOne() {
+@Test func removingDropsAnUpcomingUnitOrTheCurrentOneBeforeItsFirstSet() {
     var s = session([exercise("back_squat", reps: [5]), exercise("push_up", reps: [10]), exercise("plank_row", reps: [8])])
-    s.remove(unit: 0)
-    s.remove(unit: 2)
+    s.remove(unit: 2, at: at(5))
     #expect(s.units.map(\.id) == [0, 1])
+    s.remove(unit: 0, at: at(10))
+    #expect(s.units.map(\.id) == [1])
+    #expect(!s.canRemoveCurrent)
+    s.remove(unit: 1, at: at(15))
+    #expect(s.units.map(\.id) == [1])
+}
+
+@Test func theCurrentUnitStaysOnceASetIsLogged() {
+    var s = session([exercise("back_squat", reps: [5, 5]), exercise("push_up", reps: [10])])
+    done(&s, at: 30)
+    s.remove(unit: 0, at: at(40))
+    #expect(s.units.map(\.id) == [0, 1])
+}
+
+@Test func removingARunningHoldMovesOnToTheNextUnit() {
+    var s = session([["type": "exercise", "exercise_id": "plank", "sets": [["duration_seconds": 30]]],
+                     exercise("push_up", reps: [10])])
+    s.startHold(at: at(5))
+    s.remove(unit: 0, at: at(20))
+    #expect(s.phase == .working(since: at(20)))
+    #expect(s.current?.exerciseId == "push_up")
+}
+
+@Test func removingTheLastUnitLeftWaitsForTheEndFromTheLastSet() {
+    var squat = exercise("back_squat", reps: [5])
+    squat["rest_after"] = "timed"
+    squat["rest_after_seconds"] = 60
+    var s = session([squat, exercise("push_up", reps: [10])])
+    done(&s, at: 30)
+    // The rest ran out at 90.
+    s.remove(unit: 1, at: at(100))
+    #expect(s.isComplete)
+    #expect(s.phase == .resting(since: at(30), until: nil))
 }
 
 @Test func oneMoreSetAfterAnExercisesLastSetReopensIt() {

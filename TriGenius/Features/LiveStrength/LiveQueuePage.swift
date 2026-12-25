@@ -4,7 +4,8 @@ import TipKit
 // MARK: - Live queue page
 //
 // The second page of a live session: the units already done, the unit being
-// worked on (swap it, or push it to the end when its station is taken),
+// worked on (swap it, push it to the end when its station is taken, or delete it
+// before its first set),
 // everything still to do (drag to reorder, pull one forward, swap or delete it),
 // and adding an exercise or ending the workout. All of it reshapes this session
 // only — the plan stays as written.
@@ -82,6 +83,9 @@ struct LiveQueuePage: View {
                     live.update { s, _ in s.moveCurrentToEnd() }
                 }
             }
+            if session.canRemoveCurrent {
+                iconButton("Delete", systemImage: "trash") { live.update { s, now in s.remove(unit: unit.id, at: now) } }
+            }
         }
         .cardSurface(tint: .accentColor)
     }
@@ -131,7 +135,7 @@ struct LiveQueuePage: View {
                             if let set = unit.current {
                                 Button("Swap", systemImage: "arrow.left.arrow.right") { swapping = LiveSwapTarget(unit: unit.id, set: set) }
                             }
-                            Button("Delete", systemImage: "trash", role: .destructive) { live.update { s, _ in s.remove(unit: unit.id) } }
+                            Button("Delete", systemImage: "trash", role: .destructive) { live.update { s, now in s.remove(unit: unit.id, at: now) } }
                         }
                 }
             }
