@@ -87,7 +87,8 @@ struct ExerciseEditorRow<Actions: View>: View {
 
     private var uniformSets: some View {
         HStack(spacing: Theme.Spacing.s) {
-            if !isMember || step.setCount > 1 {
+            // Typing "12" passes through a single set.
+            if !isMember || step.setCount > 1 || focus.wrappedValue == SetField(step: step.id, kind: .sets) {
                 PrescriptionField("Sets") { field(.sets) }
             }
             PrescriptionField(workTitle) { field(workKind) }

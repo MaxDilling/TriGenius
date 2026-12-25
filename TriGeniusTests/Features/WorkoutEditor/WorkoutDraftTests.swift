@@ -67,6 +67,19 @@ private func work(_ step: StepDraft?) -> [String] { (step?.sets ?? []).map { "\(
     #expect(work(step) == ["12@70", "6@70"])
 }
 
+@Test func aCountTypedDigitByDigitKeepsTheOtherSetsRests() {
+    var step = exercise("back_squat", [(8, 60), (8, 60), (8, 60), (8, 60)])
+    step.sets[1].rest = .timed(seconds: 180)
+    let opened = step, sets = SetField(step: step.id, kind: .sets)
+    step.type(1, sets, over: opened)
+    #expect(step.setCount == 1)
+    step.type(12, sets, over: opened)
+    #expect(step.setCount == 12)
+    #expect(step.sets.prefix(3).map(\.rest) == [.timed(seconds: 90), .timed(seconds: 180), .timed(seconds: 90)])
+    step.type(nil, sets, over: opened)
+    #expect(step.sets.map(\.rest) == opened.sets.map(\.rest))
+}
+
 @Test func aHoldsTimeReadsAsTypedOnANumberPad() {
     #expect(SetField.Kind.time.parse("45") == .some(45))
     #expect(SetField.Kind.time.parse("130") == .some(90))

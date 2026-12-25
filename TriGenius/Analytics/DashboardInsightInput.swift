@@ -282,12 +282,13 @@ enum DashboardInsightInput {
     // MARK: Week stage
 
     /// Driven by cumulative completed vs. planned weekly volume (total TSS across
-    /// the three disciplines), NOT by weekday — a fresh Monday reads as "start".
+    /// the disciplines with a target), NOT by weekday — a fresh Monday reads as "start".
     private static func weekStage(
         currentWeek: TrainingVolume.WeekBucket?, targets: [SportFamily: WeeklyTarget]
     ) -> WeekStage {
-        let done = SportFamily.triathlon.reduce(0.0) { $0 + (currentWeek?.totals(for: $1).tss ?? 0) }
-        let target = SportFamily.triathlon.reduce(0.0) { $0 + (targets[$1]?.tss ?? 0) }
+        let sports = SportFamily.triathlon.filter { (targets[$0]?.tss ?? 0) > 0 }
+        let done = sports.reduce(0.0) { $0 + (currentWeek?.totals(for: $1).tss ?? 0) }
+        let target = sports.reduce(0.0) { $0 + (targets[$1]?.tss ?? 0) }
         guard target > 0 else { return .start }
         let progress = done / target
         if progress < startProgress { return .start }

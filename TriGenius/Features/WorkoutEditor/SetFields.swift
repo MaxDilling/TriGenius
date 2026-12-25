@@ -66,6 +66,13 @@ extension StepDraft {
         }
     }
 
+    /// Set a value typed over `opened`, the step as the field was entered: "12" passes
+    /// through "1", which must not cost the other sets. An emptied field is as it was.
+    mutating func type(_ value: Double?, _ field: SetField, over opened: StepDraft) {
+        if field.kind == .sets { sets = opened.sets }
+        setValue(field.kind == .weight ? value : value ?? opened.value(field), field)
+    }
+
     /// How far − and + move a value: a weight by what its equipment allows.
     func stepSize(_ field: SetField) -> Double {
         switch field.kind {
@@ -109,8 +116,9 @@ extension SetField.Kind {
     }
 }
 
-/// One number, typed or stepped. It writes on every keystroke and shows its text
-/// as typed until it is left.
+/// One number, typed or stepped. It writes on every keystroke, so saving needs no
+/// leaving it first, and shows its text as typed until it is left or stepped: a value
+/// kept within bounds never rewrites the digits before the last one is in.
 struct SetValueField: View {
     let field: SetField
     @Binding var step: StepDraft
@@ -118,6 +126,10 @@ struct SetValueField: View {
 
     @State private var text = ""
     @State private var selection: TextSelection?
+    /// The step as it was when the field was entered or last stepped.
+    @State private var opened: StepDraft?
+    /// Whether the value's next change is the typed one.
+    @State private var isTyping = false
 
     private var value: Double? { step.value(field) }
     private var isFocused: Bool { focus.wrappedValue == field }
@@ -127,13 +139,22 @@ struct SetValueField: View {
             .focused(focus, equals: field)
             .keyboard(for: field.kind, signed: step.allowsAssistance)
             .onChange(of: value, initial: true) {
-                // Typed "62,": the same number, so the comma stays.
-                if !isFocused || field.kind.parse(text) != .some(value) { text = field.kind.format(value) }
+                if !isTyping {
+                    text = field.kind.format(value)
+                    opened = step
+                }
+                isTyping = false
             }
             .onChange(of: text) {
-                if isFocused, let typed = field.kind.parse(text), typed != value { step.setValue(typed, field) }
+                guard isFocused, let typed = field.kind.parse(text), typed != value else { return }
+                var next = step
+                next.type(typed, field, over: opened ?? step)
+                guard next.value(field) != value else { return }
+                isTyping = true
+                step = next
             }
             .onChange(of: isFocused) {
+                opened = step
                 text = field.kind.format(value)
                 if isFocused { selection = TextSelection(range: text.startIndex..<text.endIndex) }
             }

@@ -57,7 +57,9 @@ struct RootTabView: View {
                     NavigationStack { areaView(area) }
                 }
                 .customizationID(area.rawValue)
+                #if os(iOS)
                 .customizationBehavior(AppArea.fixedTabs.contains(area) ? .disabled : .automatic, for: .sidebar, .tabBar)
+                #endif
                 .defaultVisibility(AppArea.defaultTabBar.contains(area) ? .automatic : .hidden, for: .tabBar)
             }
 

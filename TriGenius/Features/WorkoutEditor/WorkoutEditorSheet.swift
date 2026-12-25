@@ -300,11 +300,10 @@ struct WorkoutEditorSheet: View {
                         .lineLimit(2)
                 }
                 .reorderable(step.id, in: $draft.steps)
-                // The Mac has no swipe-to-delete; a right-click here deletes without
-                // touching navigation/dismiss state — unlike a delete button inside
-                // the pushed detail view, which crashed AppKit's window layout on
-                // open (see git history). Not on iOS: the menu takes the long press
-                // that lifts the row, and puts Delete under the dragging finger.
+                // The Mac has no swipe-to-delete, so a right-click deletes. Never a delete
+                // button inside the pushed detail view: it crashes AppKit's window layout.
+                // Not on iOS: the menu takes the long press that lifts the row, and puts
+                // Delete under the dragging finger.
                 #if os(macOS)
                 .contextMenu {
                     Button("Delete", role: .destructive) {
