@@ -45,7 +45,7 @@ struct SettingsView: View {
                 row("Performance", icon: "gauge.with.dots.needle.67percent") {
                     PerformanceSettingsView(settings: settings)
                 }
-                row("Weekly targets", icon: "chart.pie", value: sportSplitValue) {
+                row("Sports & targets", icon: "chart.pie", value: sportsValue) {
                     WeeklyTargetsView(memory: memory, settings: settings)
                 }
                 row("Strength profile", icon: "dumbbell",
@@ -266,11 +266,9 @@ struct SettingsView: View {
         }
     }
 
-    private var sportSplitValue: String? {
-        let ratio = WeeklyTargetsView.normalized(memory.weeklyStructure.sportRatio)
-        guard !ratio.isEmpty else { return nil }
-        return SportFamily.triathlon.map { String(Int(((ratio[$0] ?? 0) * 100).rounded())) }
-            .joined(separator: " / ") + " %"
+    private var sportsValue: String {
+        let sports = SportFamily.selectable.filter(memory.weeklyStructure.trains)
+        return sports == SportFamily.selectable ? "All sports" : sports.map(\.displayName).joined(separator: ", ")
     }
 
     /// What still keeps the selected backend from answering, if anything.

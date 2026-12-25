@@ -385,6 +385,11 @@ private struct ATPEventEditSheet: View {
                                 .font(.caption2).buttonStyle(.borderless)
                         }
                     }
+                } footer: {
+                    let off = TrainingDataStore.shared.coachWeeklyStructure().switchedOff(in: draft.legs)
+                    if !off.isEmpty {
+                        Text("No weekly target for \(off.map(\.coachName).formatted(.list(type: .and))): switched off in Settings → Sports & targets.")
+                    }
                 }
                 Section {
                     Picker("Effort", selection: $draft.effort) {

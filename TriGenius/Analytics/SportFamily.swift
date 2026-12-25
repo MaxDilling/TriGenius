@@ -20,6 +20,9 @@ nonisolated enum SportFamily: String, CaseIterable, Identifiable, Sendable, Coda
     /// The triathlon disciplines, in display order (Swim → Bike → Run).
     static let triathlon: [SportFamily] = [.swim, .bike, .run]
 
+    /// What the athlete can choose as their sports, in display order.
+    static let selectable: [SportFamily] = triathlon + [.strength]
+
     var displayName: String {
         switch self {
         case .swim: return "Swim"
@@ -27,6 +30,17 @@ nonisolated enum SportFamily: String, CaseIterable, Identifiable, Sendable, Coda
         case .run: return "Run"
         case .strength: return "Strength"
         case .other: return "Other"
+        }
+    }
+
+    /// The coach's name for a selectable sport, as in `update_sport_profile`.
+    var coachName: String {
+        switch self {
+        case .swim: return "swimming"
+        case .bike: return "cycling"
+        case .run: return "running"
+        case .strength: return "strength"
+        case .other: return "other"
         }
     }
 

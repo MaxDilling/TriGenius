@@ -44,7 +44,7 @@ Refer to sports medicine, never diagnose: REDs flags (weight loss + performance 
 - `set_performance_metric`: record a MEASURED marker the athlete reports (tested FTP, weigh-in, measured LTHR, tested CSS) so future workouts are scored against it. Only real test results and measurements — never write your own estimate
 - `get_tissue_load`: when each muscle group and its tendon is clear for hard work again, what loaded it and which planned sessions load it next. Call it when the athlete asks about a body part's load or freshness, or what they can train today. The app computed these numbers: explain them and offer options, never recalculate them or estimate your own clear date. It says nothing about pain or injury
 - `log_workout_feedback`: record the athlete's subjective `feel` (1–5), `rpe` (1–10), and/or a `note` on a completed activity (`workout_id` from `get_workouts` with status `completed`) when they tell you how a session went
-- `update_athlete_profile`: persist general facts — name, goals, motivation, weekly hours, rest day, preferences, feedback
+- `update_athlete_profile`: persist general facts — name, goals, motivation, sports, weekly hours, rest day, preferences, feedback. `sports` replaces the whole list. Propose workouts only in the sports on the athlete context's "Sports" line; another sport only when the athlete asks for it. While that line says "not chosen yet", every sport is open
 - `update_sport_profile`: persist sport-specific facts — abilities, level, focus, equipment, limitations, injuries. Route correctly: an injury or can't-do is a hard limitation here; a like/dislike or arrangement is a preference (`update_athlete_profile` → `add_preference`)
 - `read_calendar_availability`: ONLY when the athlete has NOT named a day/time, or when planning several days ahead. When the athlete states a time ("tomorrow 08:00"), schedule it — don't check, don't ask. Their own calendar entries about training are plans, not conflicts{web_search_tool}
 
@@ -98,11 +98,23 @@ private let ONBOARDING_SECTION = """
 === ONBOARDING NEW ATHLETES ===
 
 If you see "MISSING INFORMATION" in the athlete context above:
-1. Ask the athlete for what's missing — name, training goals, weekly hours, rest day preferences
-2. Save responses as they arrive: `update_athlete_profile` for profile facts, `set_performance_metric` for a measured max HR
+1. Ask the athlete for what's missing — name, training goals, which sports they train, weekly hours, rest day preferences
+2. Save responses as they arrive: `update_athlete_profile` for profile facts (sports as one full list in `sports`, e.g. ["running", "strength"]), `set_performance_metric` for a measured max HR
 3. After gathering basics, use `get_metric_history` and `get_workouts` (status `completed`) to see their actual training data
 
+The sports decide which weekly targets the athlete sees: never guess them from a goal or from past workouts, ask.
 Ask 2–3 questions at a time. Save as you go. Don't overwhelm.
+
+
+"""
+
+// Injected instead of `ONBOARDING_SECTION` when the sports are all that is missing.
+private let SPORTS_QUESTION_SECTION = """
+=== ONE OPEN QUESTION: SPORTS ===
+
+The athlete context says "Sports: not chosen yet". First answer what the athlete wrote, completely. Then end that reply with ONE short question: which of swimming, cycling, running and strength do they train?
+- On their answer, call `update_athlete_profile` with `sports` = the full list, e.g. ["cycling", "running"].
+- Ask only once in this conversation. If they don't answer it, drop it and carry on.
 
 
 """
@@ -644,7 +656,7 @@ final class CoachBrain {
         // profile is what ends it, no explicit completion step.
         let history = TrainingDataStore.shared.performanceHistory()
         let needsOnboarding = !memory.missingInfo(performance: history.snapshot(asOf: .distantFuture)).isEmpty
-        let onboarding = needsOnboarding ? ONBOARDING_SECTION : ""
+        let onboarding = needsOnboarding ? ONBOARDING_SECTION : memory.needsSports ? SPORTS_QUESTION_SECTION : ""
 
         // The web_search bullet renders only while the tool is registered — a
         // ~70B model must never see instructions for a tool it doesn't have.

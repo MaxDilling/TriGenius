@@ -49,6 +49,8 @@ final class WeeklyStructureRecord {
     var sportRatio: [String: Double] = [:]
     /// `SportFamily` raw value → minimum weekly TSS floor.
     var sportFloors: [String: Double] = [:]
+    /// `SportFamily` raw values of the athlete's sports; empty = never asked.
+    var sports: [String] = []
 
     init() {}
 }

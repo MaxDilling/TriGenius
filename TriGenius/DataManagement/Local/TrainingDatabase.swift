@@ -190,7 +190,8 @@ final class TrainingDataStore {
         dedupe(ATPEvent.self) { $0.id }
         dedupe(ATPWeekOverride.self) { DateFormatter.ymd.string(from: $0.weekStart) }
         dedupe(ProfileRecord.self) { $0.id }
-        dedupe(WeeklyStructureRecord.self) { $0.id }
+        // An empty list means "never asked", so a row with an answer wins.
+        dedupe(WeeklyStructureRecord.self, preferring: { !$0.sports.isEmpty }) { $0.id }
         dedupe(PreferencesRecord.self) { $0.id }
         dedupe(SportProgressRecord.self) { $0.sport }
         dedupe(FeedbackRecord.self) { $0.id }
@@ -200,12 +201,13 @@ final class TrainingDataStore {
         markChanged()
     }
 
-    /// Delete all but the first row per natural `key` for a model type. The kept row
-    /// is arbitrary among equals — fine for the value-equivalent keys (a metric/day,
+    /// Delete all but the first row per natural `key` for a model type, a row that
+    /// satisfies `preferring` first. The kept row is arbitrary among equals — fine for the value-equivalent keys (a metric/day,
     /// an ATP input); workouts get their own ref-merging pass below. Does not save.
-    func dedupe<T: PersistentModel>(_ type: T.Type, key: (T) -> String) {
-        let all = (try? context.fetch(FetchDescriptor<T>())) ?? []
-        guard all.count > 1 else { return }
+    func dedupe<T: PersistentModel>(_ type: T.Type, preferring: (T) -> Bool = { _ in false }, key: (T) -> String) {
+        let rows = (try? context.fetch(FetchDescriptor<T>())) ?? []
+        guard rows.count > 1 else { return }
+        let all = rows.filter(preferring) + rows.filter { !preferring($0) }
         var seen = Set<String>()
         for row in all where !seen.insert(key(row)).inserted { context.delete(row) }
     }

@@ -78,7 +78,7 @@ enum WeeklyTargets {
         var projections = projection(store: store, today: today)
         applyCrossTrainingCredit(targets: targets, into: &projections, factor: creditFactor)
         return WeekTargets(weekStart: weekStart, targets: targets, projections: projections,
-                           visibleFamilies: visibleFamilies(sportRatio: weeklyStructure.sportRatio))
+                           visibleFamilies: visibleFamilies(sportRatio: weeklyStructure.effectiveRatio))
     }
 
     // MARK: TSS estimation
@@ -118,26 +118,16 @@ enum WeeklyTargets {
 
     // MARK: Heuristic fallback (no ATP yet)
 
-    /// Fraction of the weekly triathlon time budget that goes to each discipline
-    /// (a classic ~20/50/30 swim/bike/run split).
-    private static func split(_ family: SportFamily) -> Double {
-        switch family {
-        case .swim: return 0.20
-        case .bike: return 0.50
-        case .run:  return 0.30
-        default:    return 0
-        }
-    }
-
     /// Flat volume multiplier on the weekly hour budget when there's no ATP to
     /// shape the week — `maxHours` is a ceiling, so the everyday goal sits below it.
     private static let heuristicVolumeFactor = 0.90
     /// Default weekly hours when the athlete hasn't set a budget yet.
     private static let defaultWeeklyHours = 8.0
 
-    private static func heuristicTarget(for family: SportFamily, weeklyStructure: WeeklyStructure) -> WeeklyTarget {
+    /// `share` divides the time budget here, not TSS — the only weekly total without an ATP.
+    private static func heuristicTarget(for family: SportFamily, share: Double, weeklyStructure: WeeklyStructure) -> WeeklyTarget {
         let hours = Double(weeklyStructure.maxHours ?? Int(defaultWeeklyHours))
-        let minutes = hours * 60 * heuristicVolumeFactor * split(family)
+        let minutes = hours * 60 * heuristicVolumeFactor * share
         return WeeklyTarget(durationMinutes: minutes.rounded(),
                             tss: estimatedTSS(family: family, minutes: minutes).rounded(),
                             distanceKm: estimatedDistanceKm(family: family, minutes: minutes).rounded())
@@ -145,17 +135,19 @@ enum WeeklyTargets {
 
     // MARK: ATP-fed base goal
 
-    /// The week's base per-discipline goal. When the ATP sets a weekly TSS for the
-    /// week, divide it across swim/bike/run by the athlete's ratio + floors
-    /// (`ATPSportSplit`) and back-estimate each discipline's duration/distance from
-    /// its TSS; otherwise fall back to the hour-budget heuristic. Strength carries
-    /// no base goal — it is not part of the TSS budget, and a weekly strength
-    /// volume nothing derives would be a made-up number; scheduling sessions is
-    /// what gives the week its strength target.
+    /// The week's base per-discipline goal, for the athlete's endurance sports only
+    /// (`effectiveRatio`). When the ATP sets a weekly TSS for the week, divide it by
+    /// that ratio + floors (`ATPSportSplit`) and back-estimate each discipline's
+    /// duration/distance from its TSS; otherwise fall back to the hour-budget
+    /// heuristic. Strength carries no base goal — it is not part of the TSS budget, and
+    /// a weekly strength volume nothing derives would be a made-up number; scheduling
+    /// sessions is what gives the week its strength target.
     private static func baseTargets(weeklyStructure: WeeklyStructure, atpWeekTSS: Double?) -> [SportFamily: WeeklyTarget] {
         var out: [SportFamily: WeeklyTarget] = [.other: WeeklyTarget(durationMinutes: 0, tss: 0)]
+        let ratio = weeklyStructure.effectiveRatio
         if let total = atpWeekTSS, total > 0 {
-            let dist = ATPSportSplit.split(weeklyTSS: total, ratio: weeklyStructure.sportRatio, floors: weeklyStructure.sportFloors)
+            let dist = ATPSportSplit.split(weeklyTSS: total, ratio: ratio,
+                                           floors: weeklyStructure.sportFloors.filter { ratio[$0.key] != nil })
             for family in SportFamily.triathlon {
                 let tss = dist[family] ?? 0
                 let minutes = (tss / tssPerHour(family) * 60).rounded()
@@ -164,7 +156,7 @@ enum WeeklyTargets {
             }
         } else {
             for family in SportFamily.triathlon {
-                out[family] = heuristicTarget(for: family, weeklyStructure: weeklyStructure)
+                out[family] = heuristicTarget(for: family, share: ratio[family] ?? 0, weeklyStructure: weeklyStructure)
             }
         }
         return out
@@ -180,6 +172,7 @@ enum WeeklyTargets {
     /// scheduled week must NOT pull the goal below the plan, so the target is the
     /// per-metric max of (scheduled sum, plan target). This keeps the ring honest:
     /// planning a single 53-TSS run doesn't shrink a 90-TSS weekly goal down to 53.
+    /// An endurance sport the athlete doesn't train has no target, scheduled or not.
     @MainActor
     static func targets(
         scheduled: [WorkoutRecord],
@@ -204,7 +197,8 @@ enum WeeklyTargets {
         for family in SportFamily.allCases {
             let base = base[family] ?? WeeklyTarget(durationMinutes: 0, tss: 0)
 
-            guard let p = planned[family], p.durationMinutes > 0 || p.tss > 0 else {
+            let isOff = SportFamily.triathlon.contains(family) && !weeklyStructure.trains(family)
+            guard !isOff, let p = planned[family], p.durationMinutes > 0 || p.tss > 0 else {
                 out[family] = base
                 continue
             }
@@ -277,7 +271,7 @@ enum WeeklyTargets {
     // MARK: Ring visibility
 
     /// The triathlon disciplines that currently have a training goal — those the
-    /// athlete's weekly `sport_ratio` gives positive weight. A discipline the plan
+    /// athlete's `effectiveRatio` gives positive weight. A discipline the plan
     /// doesn't program (ratio 0 / absent) gets no ring, even if a one-off session
     /// touched it. Gates the dashboard rings and the widget snapshot.
     static func visibleFamilies(sportRatio: [SportFamily: Double]) -> [SportFamily] {

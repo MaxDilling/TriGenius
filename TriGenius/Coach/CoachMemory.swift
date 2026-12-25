@@ -153,6 +153,10 @@ final class CoachMemory: ObservableObject {
         return items
     }
 
+    /// The question every athlete is asked once. Apart from `missingInfo`: for an athlete
+    /// whose profile is otherwise complete it doesn't reopen the onboarding.
+    var needsSports: Bool { weeklyStructure.sports.isEmpty }
+
     /// Feedback older than this leaves the prompt (the rows stay in the DB) —
     /// the MEMORY prompt section tells the coach to promote anything durable to
     /// the profile before it ages out.
@@ -176,6 +180,7 @@ final class CoachMemory: ObservableObject {
         if !missing.isEmpty {
             parts.append("\n⚠️ MISSING INFORMATION (please ask the athlete):")
             missing.forEach { parts.append("  - \($0)") }
+            if needsSports { parts.append("  - which sports they train: swimming, cycling, running, strength") }
         }
 
         var identity: [String] = []
@@ -183,6 +188,7 @@ final class CoachMemory: ObservableObject {
         if let maxH = weeklyStructure.maxHours { identity.append("max \(maxH) h/wk") }
         if let rd = weeklyStructure.preferredRestDay { identity.append("rest day \(rd)") }
         if !identity.isEmpty { parts.append(identity.joined(separator: " · ")) }
+        parts.append(sportsLine)
         if !userProfile.goals.isEmpty {
             var goals = "Goals: \(userProfile.goals.map { "[\(MemoryRef.id($0))] \($0)" }.joined(separator: ", "))"
             if let m = userProfile.motivation { goals += " — motivation: \(m)" }
@@ -219,7 +225,7 @@ final class CoachMemory: ObservableObject {
             parts.append("Markers (current; \"was\" = 3 months ago): " + markers.joined(separator: " · "))
         }
 
-        let sports = ["swimming", "cycling", "running", "strength"]
+        let sports = SportFamily.selectable.map(\.coachName)
 
         // Hard limits: stated limitations + active injuries — the binding set.
         var limits: [String] = []
@@ -273,6 +279,18 @@ final class CoachMemory: ObservableObject {
         }
 
         return parts.joined(separator: "\n")
+    }
+
+    /// The athlete's sports and the split of the week's load, as the coach reads them.
+    var sportsLine: String {
+        guard !needsSports else { return "Sports: not chosen yet" }
+        let names = SportFamily.selectable.filter(weeklyStructure.sports.contains).map(\.coachName).joined(separator: ", ")
+        let ratio = weeklyStructure.effectiveRatio
+        guard !ratio.isEmpty else { return "Sports: \(names) — no weekly load target" }
+        let split = SportFamily.triathlon.compactMap { family in
+            ratio[family].map { "\(family.coachName) \(Int(($0 * 100).rounded())) %" }
+        }.joined(separator: ", ")
+        return "Sports: \(names) — weekly load target split: \(split)"
     }
 }
 
@@ -344,6 +362,9 @@ struct WeeklyStructure {
     /// Optional per-discipline minimum weekly TSS (e.g. a swim floor for a bike-heavy
     /// athlete who'd otherwise neglect it). Empty by default.
     var sportFloors: [SportFamily: Double] = [:]
+    /// The athlete's sports, strength included; empty = never asked. Chosen through
+    /// `chooseSports`. `sportRatio` keeps the share of a sport that is off.
+    var sports: Set<SportFamily> = []
 
     static let defaultSportRatio: [SportFamily: Double] = [.swim: 0.20, .bike: 0.50, .run: 0.30]
 
@@ -356,6 +377,7 @@ struct WeeklyStructure {
         longRideDay = d["long_ride_day"] as? String
         if let r = d["sport_ratio"] as? [String: Any] { sportRatio = WeeklyStructure.familyMap(r) }
         if let f = d["sport_floors"] as? [String: Any] { sportFloors = WeeklyStructure.familyMap(f) }
+        if let s = d["sports"] as? [String] { sports = Set(s.compactMap(SportFamily.init(rawValue:))) }
     }
 
     func toDict() -> [String: Any] {
@@ -366,7 +388,53 @@ struct WeeklyStructure {
         if let v = longRideDay { d["long_ride_day"] = v }
         if !sportRatio.isEmpty { d["sport_ratio"] = stringKeyed(sportRatio) }
         if !sportFloors.isEmpty { d["sport_floors"] = stringKeyed(sportFloors) }
+        if !sports.isEmpty { d["sports"] = sportKeys }
         return d
+    }
+
+    // MARK: Sports
+
+    /// `sports` as stored keys, in display order.
+    var sportKeys: [String] { SportFamily.selectable.filter(sports.contains).map(\.rawValue) }
+
+    /// Whether the athlete trains `family`. Until they were asked, an endurance sport
+    /// with a share of the week counts.
+    func trains(_ family: SportFamily) -> Bool {
+        sports.isEmpty ? (sportRatio[family] ?? 0) > 0 : sports.contains(family)
+    }
+
+    /// The week's split over the athlete's endurance sports, summing to 1 — the one rule
+    /// behind every weekly target. Strength never has a share. Empty without an
+    /// endurance sport.
+    var effectiveRatio: [SportFamily: Double] {
+        let shares = sportRatio.filter { SportFamily.triathlon.contains($0.key) && $0.value > 0 && trains($0.key) }
+        let total = shares.values.reduce(0, +)
+        return shares.mapValues { $0 / total }
+    }
+
+    /// Replace the athlete's sports. An endurance sport without a share starts at its
+    /// default one. No-op for an empty set, which would read as "never asked".
+    mutating func chooseSports(_ chosen: Set<SportFamily>) {
+        let chosen = chosen.intersection(SportFamily.selectable)
+        guard !chosen.isEmpty else { return }
+        sports = chosen
+        let total = sportRatio.values.reduce(0, +)
+        for (family, share) in Self.defaultSportRatio where chosen.contains(family) && (sportRatio[family] ?? 0) <= 0 {
+            sportRatio[family] = share * (total > 0 ? total : 1)
+        }
+    }
+
+    /// Set the split over the trained sports; a sport that is off keeps its share of the whole.
+    mutating func setEffectiveRatio(_ ratio: [SportFamily: Double]) {
+        let total = sportRatio.values.reduce(0, +)
+        let trained = sportRatio.filter { ratio[$0.key] != nil }.values.reduce(0, +)
+        for (family, share) in ratio { sportRatio[family] = share * trained / total }
+        for family in sportRatio.keys where ratio[family] == nil { sportRatio[family]! /= total }
+    }
+
+    /// The endurance sports a race includes that the athlete has switched off.
+    func switchedOff(in legs: [RaceLeg]) -> [SportFamily] {
+        SportFamily.triathlon.filter { family in !trains(family) && legs.contains { $0.sport == family } }
     }
 
     private static func familyMap(_ d: [String: Any]) -> [SportFamily: Double] {

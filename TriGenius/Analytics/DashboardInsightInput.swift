@@ -182,6 +182,7 @@ enum DashboardInsightInput {
         for fam in SportFamily.triathlon {
             let actual = lastWeek?.totals(for: fam).tss ?? 0
             let target = targets[fam]?.tss ?? 0
+            guard target > 0 || actual > 0 else { continue }
             let label: String
             if target <= 0 {
                 label = "no target"
@@ -229,6 +230,7 @@ enum DashboardInsightInput {
         for fam in SportFamily.triathlon {
             let actual = currentWeek?.totals(for: fam).tss ?? 0
             let target = targets[fam]?.tss ?? 0
+            guard target > 0 || actual > 0 || planned[fam] != nil else { continue }
             let rawPace = paceLabel(actual: actual, target: target, stage: stage, weekFraction: weekFraction)
             let gap = gapAfterPlan(target: target, projection: projections[fam])
             // A session scheduled for later in the week reads "behind" against the
@@ -242,12 +244,13 @@ enum DashboardInsightInput {
             rows.append("- \(fam.displayName): \(Int(actual.rounded()))/\(Int(target.rounded())) TSS · "
                 + "pace = \(pace) · gap_after_plan = \(gap) · planned: \(plannedDesc)")
         }
+        if rows.isEmpty { rows.append("- no weekly targets") }
         return rows
     }
 
     private static func paceLabel(actual: Double, target: Double, stage: WeekStage, weekFraction: Double) -> String {
+        guard target > 0 else { return "no target" }
         if stage == .start { return "week just started" }
-        guard target > 0 else { return "on track" }
         let expected = target * weekFraction
         return actual >= expected * paceTolerance ? "on track" : "behind"
     }

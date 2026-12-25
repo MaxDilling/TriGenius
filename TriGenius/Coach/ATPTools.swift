@@ -200,7 +200,12 @@ final class ATPToolHandler: CoachToolHandler {
             effort: RaceEffort(rawValue: effortToken) ?? existing?.effort ?? .race,
             legs: legs)
         store.upsertATPEvent(event)
-        return Self.reportJSON(message: "\(existing == nil ? "Event added" : "Event updated") (id \(event.id)).")
+        var message = "\(existing == nil ? "Event added" : "Event updated") (id \(event.id))."
+        let off = store.coachWeeklyStructure().switchedOff(in: legs).map(\.coachName)
+        if !off.isEmpty {
+            message += " This race includes sports the athlete has not chosen, so they get no weekly target: \(off.joined(separator: ", ")). Tell the athlete and ask whether to add them; only after a yes, call update_athlete_profile with the full `sports` list."
+        }
+        return Self.reportJSON(message: message)
     }
 
     private struct LegError: Error { let message: String }

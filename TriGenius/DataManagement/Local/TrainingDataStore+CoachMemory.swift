@@ -37,6 +37,7 @@ extension TrainingDataStore {
         w.longRideDay = r.longRideDay
         w.sportRatio = Self.familyMap(r.sportRatio)
         w.sportFloors = Self.familyMap(r.sportFloors)
+        w.sports = Set(r.sports.compactMap(SportFamily.init(rawValue:)))
         return w
     }
 
@@ -156,6 +157,7 @@ extension TrainingDataStore {
         r.longRideDay = w.longRideDay
         r.sportRatio = stringKeyed(w.sportRatio)
         r.sportFloors = stringKeyed(w.sportFloors)
+        r.sports = w.sportKeys
     }
 
     private static func apply(_ p: AthletePreferences, to r: PreferencesRecord) {

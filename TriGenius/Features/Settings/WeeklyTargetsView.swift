@@ -1,12 +1,11 @@
 import SwiftUI
 
-// MARK: - Weekly targets
+// MARK: - Sports & weekly targets
 //
-// Settings → Weekly targets: how the week's training load divides across
-// swim/bike/run, and how far surplus in one discipline counts toward the others. Writes `WeeklyStructure.sportRatio` — the only sport-aware input
-// to the otherwise sport-agnostic ATP (`ATPSportSplit`) and the gate on the
-// dashboard's weekly-target rings (`WeeklyTargets.visibleFamilies`): a discipline
-// at 0 % is not programmed and gets no ring.
+// Settings → Sports & targets: the athlete's sports, how the week's training load
+// divides across the endurance ones, and how far surplus in one discipline counts
+// toward the others. Writes `WeeklyStructure.sports` and `sportRatio`; every weekly
+// target reads both through `WeeklyStructure.effectiveRatio`.
 //
 // The sliders are seeded from the store in `init` (not `onAppear`, whose timing
 // let the page render an all-zero split) and edited as a local draft; the commit
@@ -18,35 +17,36 @@ struct WeeklyTargetsView: View {
 
     @State private var ratio: [SportFamily: Double]
 
+    /// The slider's step, and the least a trained sport gets: dropping one is the switch's job.
+    private static let step = 0.05
+
     init(memory: CoachMemory, settings: AppSettings) {
         _memory = ObservedObject(wrappedValue: memory)
         _settings = ObservedObject(wrappedValue: settings)
-        _ratio = State(initialValue: Self.normalized(memory.weeklyStructure.sportRatio))
+        _ratio = State(initialValue: memory.weeklyStructure.effectiveRatio)
     }
+
+    private var sports: Set<SportFamily> { Set(SportFamily.selectable.filter(memory.weeklyStructure.trains)) }
 
     var body: some View {
         List {
             Section {
-                ForEach(SportFamily.triathlon) { family in
-                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                        HStack {
-                            Label(family.displayName, systemImage: family.icon)
-                            Spacer()
-                            Text(ratio[family] ?? 0, format: .percent.precision(.fractionLength(0)))
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                        Slider(value: Binding(get: { ratio[family] ?? 0 },
-                                              set: { rebalance(family, to: $0) }),
-                               in: 0...1, step: 0.05,
-                               onEditingChanged: { editing in if !editing { commit() } })
-                            .tint(family.color)
-                    }
-                }
+                ForEach(SportFamily.selectable) { sportRow($0) }
             } header: {
-                Text("Weekly load split")
+                Text("Your sports")
             } footer: {
-                Text("Divides the week's planned load across the disciplines. Run balances the other two, so a swim or bike share you dial in stays put. A discipline set to 0 % is dropped from the plan and its ring disappears from the dashboard's weekly target.")
+                Text(sportsFooter)
+            }
+
+            if let race = raceWithSwitchedOffSport {
+                Section {
+                    Label {
+                        Text("\(race.name) includes \(race.sports). No weekly targets while switched off.")
+                    } icon: {
+                        Image(systemName: "flag.checkered").foregroundStyle(Theme.Palette.warning)
+                    }
+                    .font(.subheadline)
+                }
             }
 
             Section {
@@ -64,22 +64,86 @@ struct WeeklyTargetsView: View {
                 Text("Lets surplus in one discipline partly fill the other weekly rings — 0 % keeps each discipline strict, 100 % treats load as fully interchangeable.")
             }
         }
-        .navigationTitle("Weekly Targets")
+        .navigationTitle("Sports & Targets")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
     }
 
-    /// Set one discipline's share and take the difference out of the others, so the
-    /// three keep summing to 100 %. Run is the balance wheel: it absorbs the change
-    /// first, and only what run can't give (or take) spills to the third discipline
+    // MARK: Sports
+
+    private func sportRow(_ family: SportFamily) -> some View {
+        let isOn = sports.contains(family)
+        return VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Toggle(isOn: Binding(get: { isOn }, set: { setSport(family, on: $0) })) {
+                HStack {
+                    Label {
+                        Text(family.displayName)
+                    } icon: {
+                        Image(systemName: family.icon).foregroundStyle(family.color).frame(width: 28)
+                    }
+                    Spacer()
+                    if let share = ratio[family] {
+                        Text(share, format: .percent.precision(.fractionLength(0)))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
+            }
+            // An empty choice would read as "never asked".
+            .disabled(isOn && sports.count == 1)
+            if ratio.count > 1, ratio[family] != nil {
+                Slider(value: Binding(get: { ratio[family] ?? 0 },
+                                      set: { rebalance(family, to: $0) }),
+                       in: Self.step...(1 - Self.step * Double(ratio.count - 1)), step: Self.step,
+                       onEditingChanged: { editing in if !editing { commit() } })
+                    .tint(family.color)
+            }
+        }
+    }
+
+    private var sportsFooter: String {
+        if ratio.isEmpty {
+            return "Your coach plans for these sports. Strength gets no weekly load target, so there are no rings to fill."
+        }
+        let split = ratio.count > 1 ? "; the percentages split the week's load" : ""
+        return "Your coach plans for these sports. Each endurance sport gets a weekly target\(split). Switched off, a sport keeps its share for later, and its workouts still count toward your fitness."
+            + (sports.count == 1 ? " At least one sport stays on." : "")
+    }
+
+    private func setSport(_ family: SportFamily, on: Bool) {
+        var chosen = sports
+        if on { chosen.insert(family) } else { chosen.remove(family) }
+        withAnimation {
+            memory.updateWeeklyStructure { $0.chooseSports(chosen) }
+            ratio = memory.weeklyStructure.effectiveRatio
+        }
+    }
+
+    /// The next race that needs a sport the athlete has switched off.
+    private var raceWithSwitchedOffSport: (name: String, sports: String)? {
+        let today = Calendar.current.startOfDay(for: Date())
+        for event in TrainingDataStore.shared.atpEvents().filter({ $0.date >= today }).sorted(by: { $0.date < $1.date }) {
+            let off = memory.weeklyStructure.switchedOff(in: event.legs)
+            if !off.isEmpty {
+                return (event.name.isEmpty ? "Your next race" : event.name, off.map(\.coachName).formatted(.list(type: .and)))
+            }
+        }
+        return nil
+    }
+
+    // MARK: Split
+
+    /// Set one discipline's share and take the difference out of the others, so they
+    /// keep summing to 100 %. Run is the balance wheel: it absorbs the change first,
+    /// and only what run can't give (or take) spills to the third discipline
     /// — dialling in swim, then bike, leaves each where the athlete put it.
     private func rebalance(_ family: SportFamily, to value: Double) {
         var delta = value - (ratio[family] ?? 0)
         ratio[family] = value
         for other in Self.absorbers(for: family) {
-            let current = ratio[other] ?? 0
-            let next = min(max(current - delta, 0), 1)
+            guard let current = ratio[other] else { continue }
+            let next = max(current - delta, Self.step)
             delta -= current - next
             ratio[other] = next
         }
@@ -95,15 +159,6 @@ struct WeeklyTargetsView: View {
     }
 
     private func commit() {
-        memory.updateWeeklyStructure { $0.sportRatio = ratio }
-    }
-
-    /// Shares as fractions of the triathlon total — the stored weights needn't sum
-    /// to 1 (the coach may set raw weights), the sliders always show percentages.
-    static func normalized(_ stored: [SportFamily: Double]) -> [SportFamily: Double] {
-        let weights = SportFamily.triathlon.map { max(0, stored[$0] ?? 0) }
-        let total = weights.reduce(0, +)
-        guard total > 0 else { return [:] }
-        return Dictionary(uniqueKeysWithValues: zip(SportFamily.triathlon, weights.map { $0 / total }))
+        memory.updateWeeklyStructure { $0.setEffectiveRatio(ratio) }
     }
 }

@@ -14,7 +14,7 @@ final class ProfileToolHandler: CoachToolHandler {
         [
             ToolDefinition(
                 name: "update_athlete_profile",
-                description: "Persist general athlete facts in long-term memory: identity, goals, weekly structure, training preferences and feedback. Sport-specific facts (abilities, limitations, injuries, equipment) go through update_sport_profile instead. remove_* fields take the [xxxx] id shown next to the entry in your athlete context.",
+                description: "Persist general athlete facts in long-term memory: identity, goals, sports, weekly structure, training preferences and feedback. Sport-specific facts (abilities, limitations, injuries, equipment) go through update_sport_profile instead. remove_* fields take the [xxxx] id shown next to the entry in your athlete context.",
                 parameters: [
                     "type": "object",
                     "properties": [
@@ -23,6 +23,7 @@ final class ProfileToolHandler: CoachToolHandler {
                         "remove_goal": ["type": "string", "description": "Id ([xxxx] in the athlete context) of the goal to remove."],
                         "motivation": ["type": "string", "description": "The why behind the goals (e.g. \"first triathlon, racing with friends\"). Replaces the stored motivation."],
                         "max_weekly_hours": ["type": "integer", "description": "Maximum training hours per week."],
+                        "sports": ["type": "array", "items": ["type": "string", "enum": SportFamily.selectable.map(\.coachName)], "description": "EVERY sport the athlete trains, at least one. Replaces the stored list: to add or drop one sport, send the full new list. Weekly targets cover only the listed endurance sports; strength never gets a weekly load target. Only what the athlete said or confirmed."],
                         "preferred_rest_day": ["type": "string", "description": "Preferred rest day."],
                         "add_preference": ["type": "string", "description": "Training like/dislike or arrangement to honor by default, prefixed with the sport where relevant (e.g. \"Run: likes strides on easy runs\", \"prefers not to train in the morning\")."],
                         "remove_preference": ["type": "string", "description": "Id ([xxxx] in the athlete context) of the preference to remove."],
@@ -120,6 +121,16 @@ final class ProfileToolHandler: CoachToolHandler {
         if let hours = arguments["max_weekly_hours"] as? Int {
             memory.updateWeeklyStructure { $0.maxHours = hours }
             updates.append("max weekly hours → \(hours)")
+        }
+        if let raw = arguments["sports"] {
+            let names = raw as? [String] ?? []
+            let chosen = SportFamily.selectable.filter { names.contains($0.coachName) }
+            if !chosen.isEmpty, chosen.count == Set(names).count {
+                memory.updateWeeklyStructure { $0.chooseSports(Set(chosen)) }
+                updates.append(memory.sportsLine)
+            } else {
+                errors.append("sports: a list with at least one of \(SportFamily.selectable.map(\.coachName).joined(separator: ", ")) — not saved")
+            }
         }
         if let day = arguments["preferred_rest_day"] as? String {
             memory.updateWeeklyStructure { $0.preferredRestDay = day }
