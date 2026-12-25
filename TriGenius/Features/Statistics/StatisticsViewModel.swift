@@ -78,16 +78,22 @@ final class StatisticsViewModel {
     func loadMetrics() async {
         let perf = Perf.begin("Statistics.loadMetrics"); defer { Perf.end(perf) }
         let store = TrainingDataStore.shared
-        // Stored series first: they are one fetch each and must not wait for an estimate.
-        let estimated = Set(PerformanceHistory.estimatedKeys)
         let metrics = PerformanceMetric.all.filter { cards?.contains(.metric($0)) ?? true }
         // An estimated marker shows the value in force now until its series is resolved.
         for metric in metrics where histories[metric.key] == nil {
             histories[metric.key] = store.currentEstimate(metric.key).map { [$0] }
         }
-        for metric in metrics.sorted(by: { !estimated.contains($0.key) && estimated.contains($1.key) }) {
+        // All of them start before the first wait, which lasts until the frame is drawn.
+        for metric in metrics { store.prewarmSeries(metric.key) }
+        // Stored series come first, being one fetch each. The CP posterior's come last: they
+        // take a hundred times longer than any other estimate, and no card waits behind them.
+        func rank(_ key: String) -> Int {
+            PerformanceHistory.cpPosteriorKeys.contains(key) ? 2 : PerformanceHistory.estimatedKeys.contains(key) ? 1 : 0
+        }
+        for metric in metrics.sorted(by: { rank($0.key) < rank($1.key) }) {
             let points = await store.metricHistory(metric.key)
             histories[metric.key] = points.isEmpty ? nil : points
+            Perf.event("markerChart", metric.key)
         }
         metricsLoaded = true
     }

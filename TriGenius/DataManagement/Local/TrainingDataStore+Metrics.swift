@@ -248,7 +248,10 @@ extension TrainingDataStore {
         let history = performanceHistory()
         let family = PerformanceHistory.seriesFamily(of: key)
         if let task = resolved?.series[family[0]] { return task }
-        let task = Task.detached(priority: .utility) { history.estimatedSeries(family) }
+        let task = Task.detached(priority: .utility) {
+            let perf = Perf.begin("estimatedSeries", family[0]); defer { Perf.end(perf) }
+            return history.estimatedSeries(family)
+        }
         resolved?.series[family[0]] = task
         return task
     }
@@ -277,6 +280,12 @@ extension TrainingDataStore {
         let settings = resolvedUnder()
         guard settings.cp || settings.ftp else { return }
         _ = seriesTask(PerformanceHistory.cpPosteriorKeys[0])
+    }
+
+    /// Start resolving a marker's series; a stored one has nothing to resolve.
+    func prewarmSeries(_ key: String) {
+        guard PerformanceHistory.estimatedKeys.contains(key) else { return }
+        _ = seriesTask(key)
     }
 
     /// Ascending day-by-day history for one metric key — the progression the
