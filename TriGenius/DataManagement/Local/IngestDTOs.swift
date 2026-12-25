@@ -20,6 +20,8 @@ struct IngestedActivity: Sendable {
     /// Encoded max-mean power curve (`PowerCurve.encode`), "" when the source has
     /// no power stream for this activity.
     let powerCurveJSON: String
+    /// Encoded fastest times per distance (`PaceCurve.encode`), "" for anything but a run.
+    let paceCurveJSON: String
     /// 1 Hz metric streams (`WorkoutStreams.encode`), empty when the source
     /// delivered none.
     let streamsData: Data

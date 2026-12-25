@@ -319,7 +319,7 @@ struct SettingsView: View {
         PainReportStore.shared.deleteAll()
         ReminderStore.shared.deleteAll()
         await ReminderScheduler.shared.reconcile()
-        WorkoutCaches.clear()
+        RouteCache.clear()
         DashboardInsight.clearCache()
         WeeklyTargetSnapshotWriter.delete()
         MarkerMilestoneStore.shared.deleteAll()

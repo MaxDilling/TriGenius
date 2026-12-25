@@ -80,7 +80,7 @@ extension TrainingDataStore {
         let source: String, date: Date, startMinute: Int?, sport: String, name: String
         let durationMinutes: Double, distanceKm: Double
         let tss: Double?, tssBasis: String?
-        let detailsJSON: String, powerCurveJSON: String
+        let detailsJSON: String, powerCurveJSON: String, paceCurveJSON: String
         let streamsData: Data, zoneHistogramData: Data
         let segmentsJSON: String
         let steadyHR20: Double, peakHR: Double
@@ -95,7 +95,7 @@ extension TrainingDataStore {
             sport = a.sport; name = a.name
             durationMinutes = a.durationMinutes; distanceKm = scored.distanceKm
             tss = scored.tss; tssBasis = scored.basis
-            detailsJSON = scored.detailsJSON; powerCurveJSON = a.powerCurveJSON
+            detailsJSON = scored.detailsJSON; powerCurveJSON = a.powerCurveJSON; paceCurveJSON = a.paceCurveJSON
             streamsData = a.streamsData; zoneHistogramData = scored.zoneHistogramData
             segmentsJSON = scored.segmentsJSON
             steadyHR20 = scored.steadyHR20; peakHR = scored.peakHR
@@ -110,7 +110,7 @@ extension TrainingDataStore {
             sport = r.sport; name = r.name
             durationMinutes = r.durationMinutes; distanceKm = r.distanceKm
             tss = r.tss; tssBasis = r.tssBasis
-            detailsJSON = r.detailsJSON; powerCurveJSON = r.powerCurveJSON
+            detailsJSON = r.detailsJSON; powerCurveJSON = r.powerCurveJSON; paceCurveJSON = r.paceCurveJSON
             streamsData = r.streamsData; zoneHistogramData = r.zoneHistogramData
             segmentsJSON = r.segmentsJSON
             steadyHR20 = r.steadyHR20; peakHR = r.peakHR
@@ -142,10 +142,11 @@ extension TrainingDataStore {
         record.tssBasis = c.tssBasis
         record.detailsJSON = c.detailsJSON
         record.powerCurveJSON = c.powerCurveJSON
+        record.paceCurveJSON = c.paceCurveJSON
         record.streamsData = c.streamsData
         record.zoneHistogramData = c.zoneHistogramData
         record.segmentsJSON = c.segmentsJSON
-        WorkoutCaches.invalidate(record.id)
+        RouteCache.invalidate(record.id)
         record.submaxProfileJSON = c.submaxProfileJSON
         record.wPrimeFloorsJSON = c.wPrimeFloorsJSON
         record.steadyHR20 = c.steadyHR20
@@ -319,7 +320,7 @@ extension TrainingDataStore {
     /// folds the activity back in; plans and manual metrics stay.
     func deleteSourceData(_ source: String) {
         for (r, _) in completedActivities(of: source) {
-            WorkoutCaches.invalidate(r.id)
+            RouteCache.invalidate(r.id)
             if r.isPlanned { Self.clearCompleted(r) } else { context.delete(r) }
         }
         for m in (try? context.fetch(FetchDescriptor<PerformanceMetricRecord>(
@@ -515,6 +516,24 @@ extension TrainingDataStore {
             sortBy: [SortDescriptor(\.date, order: .reverse)]
         )
         return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// The fastest time per running distance within `[from, to]`, multisport run legs
+    /// included. Fetches only the columns it reads, never the streams.
+    func paceCurve(from: Date?, to: Date) -> PaceCurve.Curve {
+        let start = from.map(Calendar.current.startOfDay) ?? .distantPast
+        var descriptor = FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isCompleted && $0.date >= start && $0.date <= to },
+            sortBy: [SortDescriptor(\.date, order: .reverse)])
+        descriptor.propertiesToFetch = [\.id, \.date, \.sport, \.name, \.externalRefsJSON,
+                                        \.paceCurveJSON, \.segmentsJSON]
+        return PaceCurve.aggregate(((try? context.fetch(descriptor)) ?? []).compactMap { r in
+            let efforts = PaceCurve.decode(r.paceCurveJSON)
+            guard efforts != nil || r.sportContributions.contains(where: { $0.family == .run }) else { return nil }
+            let source = r.completedActivityId.prefix { $0 != ":" }
+            return PaceCurve.Run(id: r.id, name: r.name, date: r.date,
+                                 source: DataSource(storedSource: String(source)), efforts: efforts)
+        })
     }
 
     /// Every completed activity as an activity-list row, newest first, or only those with

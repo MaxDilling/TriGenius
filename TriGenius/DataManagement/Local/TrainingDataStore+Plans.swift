@@ -135,6 +135,7 @@ extension TrainingDataStore {
         plan.tssBasis = nil
         plan.detailsJSON = ""
         plan.powerCurveJSON = ""
+        plan.paceCurveJSON = ""
         plan.streamsData = Data()
         plan.zoneHistogramData = Data()
         plan.segmentsJSON = ""

@@ -760,8 +760,8 @@ final class DataSyncCoordinator {
         store.ingest([IngestedActivity(
             id: id, source: "app", date: Calendar.current.startOfDay(for: start),
             sport: session.sport, name: session.planName, durationMinutes: minutes, distanceKm: 0,
-            detailsJSON: String(compactJSON: details), powerCurveJSON: "", streamsData: streamsData,
-            segmentsJSON: "", zoneSamples: zoneSamples, legZoneSamples: [:]
+            detailsJSON: String(compactJSON: details), powerCurveJSON: "", paceCurveJSON: "",
+            streamsData: streamsData, segmentsJSON: "", zoneSamples: zoneSamples, legZoneSamples: [:]
         )])
     }
 

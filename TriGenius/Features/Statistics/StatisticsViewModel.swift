@@ -33,9 +33,8 @@ final class StatisticsViewModel {
     private(set) var cpModel: PowerCurve.Model?
     /// This week's, whatever the range; nil without strength sets.
     private(set) var muscleVolume: MuscleVolume?
-    /// The range's fastest runs; nil until `WorkoutCache` has delivered them.
-    private(set) var paceCurve: PaceCurve.Curve?
-    /// The range's GPS tracks; nil until `WorkoutCache` has delivered them.
+    private(set) var paceCurve = PaceCurve.Curve()
+    /// The range's GPS tracks; nil until `RouteCache` has delivered them.
     private(set) var routes: [RouteLine]?
     /// Each marker's whole history by key; a marker without data has no entry.
     private(set) var histories: [String: [MetricPoint]] = [:]
@@ -44,7 +43,6 @@ final class StatisticsViewModel {
     private var records: [WorkoutRecord] = []
     private var weeks = 0
     private var routeLoad: Task<Void, Never>?
-    private var paceLoad: Task<Void, Never>?
 
     init(weeklyStructure: WeeklyStructure, range: TimeRange = .threeMonths) {
         self.weeklyStructure = weeklyStructure
@@ -65,16 +63,12 @@ final class StatisticsViewModel {
         if cards?.contains(.routes) ?? true {
             routeLoad?.cancel()
             routeLoad = Task {
-                let lines = await WorkoutCache.routes.entries(since: range.start(now: now)).flatMap(\.values)
+                let lines = await RouteCache.lines(since: range.start(now: now))
                 if !Task.isCancelled, lines != routes { routes = lines }
             }
         }
         if cards?.contains(.paceCurve) ?? true {
-            paceLoad?.cancel()
-            paceLoad = Task {
-                let curve = await PaceCurve.load(since: range.start(now: now))
-                if !Task.isCancelled, curve != paceCurve { paceCurve = curve }
-            }
+            paceCurve = TrainingDataStore.shared.paceCurve(from: range.start(now: now), to: now)
         }
         guard cards?.contains(where: StatCard.workoutCards.contains) ?? true,
               let windowStart = TrainingVolume.recentWeekStarts(weeks: weeks, today: now).first

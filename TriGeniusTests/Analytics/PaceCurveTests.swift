@@ -2,116 +2,130 @@ import Foundation
 import Testing
 @testable import TriGenius
 
-// Pins `Analytics/PaceCurve.swift`: hand-computed windows over metres per second.
+// Pins `Analytics/PaceCurve.swift`: hand-computed windows over cumulative distance.
 // Update alongside it.
 
-private let gps: [Double?] = [48.1]
+/// Readings from stretches of (seconds, m/s), one a second.
+private func run(_ stretches: (seconds: Int, speed: Double)...) -> [PaceCurve.Reading] {
+    var readings: [PaceCurve.Reading] = [(0, 0)]
+    for stretch in stretches {
+        for _ in 0..<stretch.seconds {
+            let last = readings[readings.count - 1]
+            readings.append((last.seconds + 1, last.meters + stretch.speed))
+        }
+    }
+    return readings
+}
 
-private func efforts(_ speed: [Double?], km: Double) -> PaceCurve.Efforts {
-    PaceCurve.efforts(streams: [.speed: speed, .latitude: gps], distanceKm: km)
+private func best(_ times: (Double, Double)...) -> PaceCurve.Efforts {
+    PaceCurve.Efforts(best: times.map { .init(meters: $0.0, seconds: $0.1) })
 }
 
 // MARK: The window
 
 /// 200 s at 3 m/s, 100 s at 5 m/s, 200 s at 3 m/s: 400 m fit into the fast part.
 @Test func theFastestStretchIsFound() {
-    let steps = Array(repeating: 3.0, count: 200) + Array(repeating: 5.0, count: 100) + Array(repeating: 3.0, count: 200)
-    #expect(PaceCurve.fastest(400, over: steps) == 80)
+    let readings = run((200, 3), (100, 5), (200, 3))
+    #expect(PaceCurve.fastest(400, over: readings) == 80)
     // 500 m at 5 m/s take 100 s, the other 300 m 100 s at 3 m/s.
-    #expect(PaceCurve.fastest(800, over: steps) == 200)
+    #expect(PaceCurve.fastest(800, over: readings) == 200)
 }
 
 /// 10 m at 4 m/s: two and a half seconds.
 @Test func theLastSecondCountsInPart() {
-    #expect(PaceCurve.fastest(10, over: [4, 4, 4]) == 2.5)
+    #expect(PaceCurve.fastest(10, over: run((3, 4))) == 2.5)
 }
 
 /// 9 m end with the two full seconds of 4 and take 1 m of the 2 before them.
 @Test func theFirstSecondCountsInPartToo() {
-    #expect(PaceCurve.fastest(9, over: [1, 2, 4, 4]) == 2.5)
+    #expect(PaceCurve.fastest(9, over: run((1, 1), (1, 2), (2, 4))) == 2.5)
 }
 
 @Test func aRunShorterThanTheDistanceHasNoTime() {
-    #expect(PaceCurve.fastest(13, over: [4, 4, 4]) == nil)
+    #expect(PaceCurve.fastest(13, over: run((3, 4))) == nil)
 }
 
-/// The clock runs on through a standstill: 20 m are 5 + 10 + 0 s.
+/// The clock runs on through a standstill: 20 m are 2 + 10 + 3 s, whether the watch
+/// recorded the stop or paused.
 @Test func aStopCountsAsTime() {
-    let steps = [4.0, 4] + Array(repeating: 0.0, count: 10) + [4.0, 4, 4]
-    #expect(PaceCurve.fastest(20, over: steps) == 15)
+    #expect(PaceCurve.fastest(20, over: run((2, 4), (10, 0), (3, 4))) == 15)
+    #expect(PaceCurve.fastest(20, over: [(0, 0), (2, 8), (12, 8), (15, 20)]) == 15)
 }
 
-// MARK: Holes
-
-/// In a per-second recording two seconds are a dropout, three a pause.
-@Test func onlyADropoutIsReadAcross() {
-    let steady = [Double?](repeating: 3, count: 40)
-    #expect(PaceCurve.metersPerSecond(steady + [nil, nil] + steady).reduce(0, +) == 246)
-    #expect(PaceCurve.metersPerSecond(steady + [nil, nil, nil] + steady).reduce(0, +) == 240)
-}
-
-/// A reading every five seconds: the speed holds until the next one, a minute's hole
-/// stays a pause.
-@Test func aSparseRecordingHoldsItsSpeed() {
-    let sparse = (0..<10).flatMap { _ in [3.0, nil, nil, nil, nil] as [Double?] }
-    #expect(PaceCurve.metersPerSecond(sparse + [3]).reduce(0, +) == 153)
-    // 46 s up to the tenth reading and the last one; the 64 s between them are a pause.
-    #expect(PaceCurve.metersPerSecond(sparse + Array(repeating: nil, count: 60) + [3]).reduce(0, +) == 141)
-}
-
-/// 30 m/s is a GPS jump: the second is a dropout like any other.
-@Test func aGPSJumpIsNoReading() {
-    #expect(PaceCurve.metersPerSecond([3, 3, 30, 3]) == [3, 3, 3, 3])
+/// 10 km at 3.35 m/s, a stop of 15 s, then 830 m: the stop lies behind the distance.
+@Test func aStopRightAfterTheDistanceStaysOutside() throws {
+    let time = try #require(PaceCurve.fastest(10_000, over: run((2990, 3.35), (15, 0), (248, 3.35))))
+    #expect(abs(time - 10_000 / 3.35) < 0.001)
 }
 
 // MARK: One run
 
-/// 1200 m at 4 m/s: 400, 800 and 1000 m, not the mile.
+/// 1200 m at 4 m/s: up to 1 km, not 1500 m.
 @Test func aRunHasTimesAsFarAsItWent() {
-    #expect(efforts(Array(repeating: 4, count: 300), km: 1.2) == PaceCurve.Efforts(seconds: [100, 200, 250]))
+    #expect(PaceCurve.efforts(run((300, 4)), hasTrack: true) == best((400, 100), (800, 200), (1000, 250)))
 }
 
-/// 1012 m of speed, but 995 m recorded: no 1 km.
-@Test func theRecordedDistanceIsTheLimit() {
-    #expect(efforts(Array(repeating: 4, count: 253), km: 0.995) == PaceCurve.Efforts(seconds: [100, 200]))
+/// A reading that falls back or repeats its second is dropped: still 4 m/s.
+@Test func onlyAdvancingReadingsCount() {
+    let readings: [PaceCurve.Reading] = [(0, 0), (50, 200), (50, 210), (60, 190), (125, 500)]
+    #expect(PaceCurve.efforts(readings, hasTrack: true) == best((400, 100)))
 }
 
-/// 1200 m of speed against 1.18 km recorded (1.7 % off) and 1.17 km (2.6 %).
-@Test func aRunOffItsDistanceIsLeftOut() {
-    let speed = [Double?](repeating: 4, count: 300)
-    #expect(efforts(speed, km: 1.18).leftOut == nil)
-    #expect(efforts(speed, km: 1.17) == PaceCurve.Efforts(leftOut: .implausible))
+@Test func aRunWithoutTrackOrDistanceIsLeftOut() {
+    #expect(PaceCurve.efforts(run((300, 4)), hasTrack: false) == PaceCurve.Efforts(leftOut: .unrecorded))
+    #expect(PaceCurve.efforts([], hasTrack: true) == PaceCurve.Efforts(leftOut: .unrecorded))
 }
 
-@Test func aRunWithoutGPSIsLeftOut() {
-    let streams: [WorkoutStreams.Metric: [Double?]] = [.speed: Array(repeating: 4, count: 300)]
-    #expect(PaceCurve.efforts(streams: streams, distanceKm: 1.2) == PaceCurve.Efforts(leftOut: .unrecorded))
+/// 400 m in 40 s is a car, 100 m in one second a GPS jump.
+@Test func aRecordingFasterThanAWorldRecordIsLeftOut() {
+    #expect(PaceCurve.efforts(run((100, 10)), hasTrack: true) == PaceCurve.Efforts(leftOut: .implausible))
+    #expect(PaceCurve.efforts(run((200, 3), (1, 100), (200, 3)), hasTrack: true) == PaceCurve.Efforts(leftOut: .implausible))
 }
 
-/// 400 m in 40 s at 10 m/s: a car.
-@Test func aRecordingFasterThanTheWorldRecordIsLeftOut() {
-    #expect(efforts(Array(repeating: 10, count: 100), km: 1) == PaceCurve.Efforts(leftOut: .implausible))
+// MARK: Codec
+
+@Test func paceCurveRoundTrips() {
+    let efforts = best((400, 95.2), (1609.344, 401))
+    #expect(PaceCurve.encode(efforts) == #"{"best":[{"m":400,"s":95.2},{"m":1609.344,"s":401}]}"#)
+    #expect(PaceCurve.decode(PaceCurve.encode(efforts)) == efforts)
+    #expect(PaceCurve.encode(.init(leftOut: .unrecorded)) == #"{"best":[],"left_out":"unrecorded"}"#)
+    #expect(PaceCurve.decode("") == nil)
+}
+
+/// A duathlon's two runs are one curve; a leg without times does not hide the other's.
+@Test func runLegsMergeToTheFastest() {
+    let first = best((400, 90), (800, 200)), second = best((400, 95), (800, 190), (1000, 240))
+    #expect(PaceCurve.decode(PaceCurve.encode(legs: [first, second])) == best((400, 90), (800, 190), (1000, 240)))
+    #expect(PaceCurve.decode(PaceCurve.encode(legs: [.init(leftOut: .unrecorded), first])) == first)
+    #expect(PaceCurve.encode(legs: []) == "")
 }
 
 // MARK: The range
 
 @Test func theFastestRunSetsEachDistance() {
     let day1 = Date(timeIntervalSince1970: 0), day2 = Date(timeIntervalSince1970: 86_400)
+    func run(_ id: String, _ date: Date, _ efforts: PaceCurve.Efforts?, source: DataSource? = .garmin) -> PaceCurve.Run {
+        .init(id: id, name: "Run \(id)", date: date, source: source, efforts: efforts)
+    }
     let curve = PaceCurve.aggregate([
-        ("a", "Run A", day1, [PaceCurve.Efforts(seconds: [90, 190, 240])]),
-        ("b", "Run B", day2, [PaceCurve.Efforts(seconds: [80, 200])]),
-        ("c", "Treadmill", day2, [PaceCurve.Efforts(leftOut: .unrecorded)]),
+        run("a", day1, best((400, 90), (800, 190), (1000, 240), (1500, 380))),
+        run("b", day2, best((400, 80), (800, 200))),
+        run("treadmill", day2, .init(leftOut: .unrecorded)),
+        run("old", day1, nil),
+        run("sourceless", day1, nil, source: nil),
     ])
+    // 1500 m are stored but not shown.
     #expect(curve == PaceCurve.Curve(points: [
-        PaceCurve.Point(meters: 400, seconds: 80, activityId: "b", activityName: "Run B", date: day2),
-        PaceCurve.Point(meters: 800, seconds: 190, activityId: "a", activityName: "Run A", date: day1),
-        PaceCurve.Point(meters: 1000, seconds: 240, activityId: "a", activityName: "Run A", date: day1),
-    ], leftOut: [.unrecorded: 1]))
+        PaceCurve.Point(meters: 400, seconds: 80, activityId: "b", activityName: "Run b", date: day2),
+        PaceCurve.Point(meters: 800, seconds: 190, activityId: "a", activityName: "Run a", date: day1),
+        PaceCurve.Point(meters: 1000, seconds: 240, activityId: "a", activityName: "Run a", date: day1),
+    ], leftOut: [.unrecorded: 2], notLoaded: [.garmin: 1]))
     #expect(curve.points[0].secondsPerKm == 200)
 }
 
 @Test func distanceLabels() {
-    #expect(PaceCurve.distances.map(PaceCurve.distanceLabel) == [
-        "400 m", "800 m", "1 km", "1 mile", "3 km", "5 km", "10 km", "15 km", "Half marathon", "30 km", "Marathon",
+    #expect(PaceCurve.shown.isSubset(of: PaceCurve.distances))
+    #expect(PaceCurve.shown.sorted().map(PaceCurve.distanceLabel) == [
+        "400 m", "800 m", "1 km", "1 mile", "2 km", "3 km", "5 km", "10 km", "15 km", "Half marathon", "30 km", "Marathon",
     ])
 }

@@ -103,6 +103,11 @@ final class WorkoutRecord {
     /// Max-mean power per grid duration, computed at ingest from the source's raw
     /// power stream (`PowerCurve.encode`). "" when the activity has no power stream.
     var powerCurveJSON: String = ""
+    /// A run's fastest time per distance, computed at ingest from the source's recorded
+    /// distance (`PaceCurve.encode`), or why it has none; the fastest over the run legs
+    /// of a multisport session. "" for anything that isn't a run, and for a run stored
+    /// before the times were.
+    var paceCurveJSON: String = ""
     /// Best *steady* 20-minute mean HR in this activity (`LTHREstimate.steadyWindow`),
     /// 0 when none qualified. Stored raw and unfiltered: rejection against HRmax
     /// happens at read time, so correcting a wrong HRmax re-filters the whole history
@@ -163,6 +168,7 @@ final class WorkoutRecord {
         tssBasis: String? = nil,
         detailsJSON: String = "",
         powerCurveJSON: String = "",
+        paceCurveJSON: String = "",
         steadyHR20: Double = 0,
         peakHR: Double = 0,
         paceHRProfileJSON: String = "",
@@ -193,6 +199,7 @@ final class WorkoutRecord {
         self.tssBasis = tssBasis
         self.detailsJSON = detailsJSON
         self.powerCurveJSON = powerCurveJSON
+        self.paceCurveJSON = paceCurveJSON
         self.steadyHR20 = steadyHR20
         self.peakHR = peakHR
         self.paceHRProfileJSON = paceHRProfileJSON

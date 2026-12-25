@@ -96,25 +96,28 @@ nonisolated final class GarminService: Sendable {
     /// child runs through `formatActivityRecord` unchanged, so a leg produces the
     /// same record it would as a standalone activity, keeps its own streams and
     /// scores the same TSS. Returns the segments plus the bike leg's power curve
-    /// (the only leg whose power belongs under the cycling key) and each leg's zone
-    /// streams, keyed by its `sourceId`. Empty when not a multisport parent.
+    /// (the only leg whose power belongs under the cycling key), the run legs' pace
+    /// curve and each leg's zone streams, keyed by its `sourceId`. Empty when not a
+    /// multisport parent.
     private func multisportSegments(_ activity: [String: Any], dto: [String: Any]?) async throws
-        -> (segmentsJSON: String, powerCurveJSON: String, legZoneSamples: [String: ZoneSamples]) {
+        -> (segmentsJSON: String, powerCurveJSON: String, paceCurveJSON: String, legZoneSamples: [String: ZoneSamples]) {
         // The list entry only *flags* a multisport parent (`parent: true`); the
         // child ids live in the activity's own DTO.
         guard activity["parent"] as? Bool == true, let dto,
               let metadata = dto["metadataDTO"] as? [String: Any],
               let childIds = metadata["childIds"] as? [Any], !childIds.isEmpty,
               let parentStart = GarminTransform.timestamp((dto["summaryDTO"] as? [String: Any])?["startTimeGMT"])
-        else { return ("", "", [:]) }
+        else { return ("", "", "", [:]) }
 
         var segments: [WorkoutSegment] = []
         var powerCurveJSON = ""
+        var paceCurves: [PaceCurve.Efforts] = []
         var legZoneSamples: [String: ZoneSamples] = [:]
         for child in childIds {
             guard let dto = try await ifPresent({ try await client.getActivity(id: "\(child)") }) else { continue }
             let leg = try await formatActivityRecord(GarminTransform.flattenActivity(dto), dto: dto)
             if leg.record["cycling"] != nil, !leg.powerCurveJSON.isEmpty { powerCurveJSON = leg.powerCurveJSON }
+            if let pace = PaceCurve.decode(leg.paceCurveJSON) { paceCurves.append(pace) }
             let start = GarminTransform.timestamp((dto["summaryDTO"] as? [String: Any])?["startTimeGMT"]) ?? parentStart
             let sourceId = "garmin:\(child)"
             legZoneSamples[sourceId] = leg.zoneSamples
@@ -123,7 +126,7 @@ nonisolated final class GarminService: Sendable {
                 sourceId: sourceId, details: leg.record, streamsData: leg.streamsData))
         }
         return (WorkoutSegments.encode(segments.sorted { $0.offsetSeconds < $1.offsetSeconds }),
-                powerCurveJSON, legZoneSamples)
+                powerCurveJSON, PaceCurve.encode(legs: paceCurves), legZoneSamples)
     }
 
     /// One activity shaped into the ingest schema: the normalized record plus the
@@ -132,6 +135,7 @@ nonisolated final class GarminService: Sendable {
     private struct FormattedActivity {
         var record: [String: Any] = [:]
         var powerCurveJSON = ""
+        var paceCurveJSON = ""
         var streamsData = Data()
         var segmentsJSON = ""
         var zoneSamples: ZoneSamples = [:]
@@ -147,15 +151,17 @@ nonisolated final class GarminService: Sendable {
         let activityId = activity["activityId"].map { "\($0)" }
 
         // A multisport parent carries no per-discipline data of its own — its legs
-        // do, as segments. The bike leg's power curve becomes the row's.
+        // do, as segments. The bike leg's power curve and the run legs' pace curve
+        // become the row's.
         var dto = dto
         if dto == nil, let activityId { dto = try await ifPresent { try await client.getActivity(id: activityId) } }
-        let (segmentsJSON, legPowerCurve, legZoneSamples) = try await multisportSegments(activity, dto: dto)
+        let (segmentsJSON, legPowerCurve, legPaceCurve, legZoneSamples) = try await multisportSegments(activity, dto: dto)
         var powerCurveJSON = legPowerCurve
+        var paceCurveJSON = legPaceCurve
 
-        // One full-details fetch feeds NGP, the power curve and the metric streams
-        // (callers gate this function to new/forced activities only). A parent needs
-        // none of the three — each leg fetched its own — so it skips the fetch.
+        // One full-details fetch feeds NGP, the power and pace curve and the metric
+        // streams (callers gate this function to new/forced activities only). A parent
+        // needs none of them — each leg fetched its own — so it skips the fetch.
         var details: [String: Any]?
         if let activityId, segmentsJSON.isEmpty { details = try await ifPresent { try await fetchFullDetails(id: activityId) } }
 
@@ -212,6 +218,7 @@ nonisolated final class GarminService: Sendable {
             }
             running["normalized_pace_s_per_km"] = normPaceSecPerKm.map { round1($0) } ?? NSNull()
             data["running"] = running
+            paceCurveJSON = PaceCurve.encode(GarminTransform.paceEfforts(details ?? [:]))
         } else if family == .bike {
             let avgSpeed = Coerce.double(activity["averageSpeed"]) ?? 0
             let cycling: [String: Any] = [
@@ -302,7 +309,8 @@ nonisolated final class GarminService: Sendable {
                 if !graded.isEmpty { zoneSamples[.pace] = graded }
             }
         }
-        return FormattedActivity(record: data, powerCurveJSON: powerCurveJSON, streamsData: streamsData,
+        return FormattedActivity(record: data, powerCurveJSON: powerCurveJSON, paceCurveJSON: paceCurveJSON,
+                                 streamsData: streamsData,
                                  segmentsJSON: segmentsJSON, zoneSamples: zoneSamples,
                                  legZoneSamples: legZoneSamples)
     }
@@ -341,6 +349,7 @@ nonisolated final class GarminService: Sendable {
             distanceKm: (rec["distance_km"] as? NSNumber)?.doubleValue ?? 0,
             detailsJSON: detailsJSON,
             powerCurveJSON: formatted.powerCurveJSON,
+            paceCurveJSON: formatted.paceCurveJSON,
             streamsData: formatted.streamsData,
             segmentsJSON: formatted.segmentsJSON,
             zoneSamples: formatted.zoneSamples,
@@ -355,7 +364,7 @@ nonisolated final class GarminService: Sendable {
     /// change there that stored rows have to be re-fetched for — the next sync then
     /// refreshes each older row. A change derivable from the stored streams is a
     /// local recompute instead.
-    static let ingestVersion = 1
+    static let ingestVersion = 2
 
     /// Activities per store write. The batches run oldest first, so each scores
     /// against the threshold evidence of every earlier activity, exactly as one

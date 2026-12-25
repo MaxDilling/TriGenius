@@ -7,32 +7,31 @@ import SwiftUI
 
 struct PaceCurveDetailView: View {
     @State var range: TimeRange
-    @State private var curve: PaceCurve.Curve?
+    @State private var curve = PaceCurve.Curve()
     @State private var scale = CurveScale.log
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                if let curve {
-                    if curve.points.isEmpty {
-                        Text(PaceCurveDetailView.emptyText)
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    } else {
-                        PaceCurveChart(points: curve.points, scale: scale, height: 260)
-                        SectionHeading("Best times")
-                        bestTimes(curve.points)
-                    }
-                    if !curve.leftOut.isEmpty { leftOutNote(curve.leftOut) }
+                if curve.points.isEmpty {
+                    Text(PaceCurveDetailView.emptyText(curve))
+                        .font(.subheadline).foregroundStyle(.secondary)
                 } else {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 260)
+                    PaceCurveChart(points: curve.points, scale: scale, height: 260)
                 }
+                if !curve.notLoaded.isEmpty { notLoadedCard(curve.notLoaded) }
+                if !curve.points.isEmpty {
+                    SectionHeading("Best times")
+                    bestTimes(curve.points)
+                }
+                if !curve.leftOut.isEmpty { leftOutNote(curve.leftOut) }
                 SectionHeading("About the pace curve")
                 Text("""
                     The pace curve shows your fastest time over each distance, taken from any part of any run in the selected range: your best 5 km can sit in the middle of a 12 km run. Each distance is its own best, so neighbouring points often come from different runs. The longer the distance, the slower the pace you can hold. Where the curve drops steeply, you have most likely not yet run that distance all-out.
 
                     It is the pace you actually ran, not adjusted for hills. The clock keeps running when you stop or pause, as in a race, so you can hold the times against your race results.
 
-                    The times are worked out from the speed recorded every second. From 1 km up they are usually within 1–2% of the best times your watch shows. Over 400 m and 800 m they can be further off, because GPS speed is less precise over short stretches.
+                    The times come from the distance your watch recorded along the way, so they should match its own best times to within a second or so. Over 400 m and 800 m they are less certain, because GPS is less precise over short stretches.
                     """)
                     .font(.subheadline).foregroundStyle(.secondary)
                     .contentCard()
@@ -48,13 +47,42 @@ struct PaceCurveDetailView: View {
         .toolbar {
             SegmentedToolbarItem("Scale", selection: $scale, options: CurveScale.allCases, label: \.label)
         }
-        .task(id: range) {
-            let loaded = await PaceCurve.load(since: range.start())
-            if !Task.isCancelled { curve = loaded }
-        }
+        .task(id: range) { load() }
+        .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in load() }
     }
 
-    static let emptyText = "No runs with GPS in this range."
+    private func load() { curve = TrainingDataStore.shared.paceCurve(from: range.start(), to: .now) }
+
+    static func emptyText(_ curve: PaceCurve.Curve) -> String {
+        curve.notLoaded.isEmpty ? "No runs with GPS in this range."
+            : "The best times of your runs in this range are not loaded yet."
+    }
+
+    static func runs(_ count: Int) -> String { count == 1 ? "1 run" : "\(count) runs" }
+
+    /// What is still missing from the curve and what brings it.
+    private func notLoadedCard(_ counts: [DataSource: Int]) -> some View {
+        let sync = DataSyncCoordinator.shared.progress
+        return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            Label("Best times may still improve", systemImage: "arrow.trianglehead.2.clockwise.rotate.90")
+                .font(.subheadline.weight(.semibold))
+            if let count = counts[.garmin] {
+                if let sync, sync.source == .garmin, sync.total > 0 {
+                    ProgressView(value: Double(sync.done), total: Double(sync.total)) {
+                        Text("\(Self.runs(count)) from Garmin not loaded yet. Syncing workout \(min(sync.done + 1, sync.total)) of \(sync.total)…")
+                    }
+                } else {
+                    Text("\(Self.runs(count)) from Garmin not loaded yet, coming with the next sync.")
+                }
+            }
+            if let count = counts[.appleHealth] {
+                Text("\(Self.runs(count)) from Apple Health not loaded yet. Use \u{201C}Re-sync Apple Health\u{201D} in Settings.")
+            }
+        }
+        .font(.footnote).foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentCard()
+    }
 
     private func bestTimes(_ points: [PaceCurve.Point]) -> some View {
         VStack(spacing: 0) {
@@ -89,14 +117,11 @@ struct PaceCurveDetailView: View {
     }
 
     private func leftOutNote(_ counts: [PaceCurve.LeftOut: Int]) -> some View {
-        func runs(_ count: Int) -> String { count == 1 ? "1 run" : "\(count) runs" }
         let reasons = [
-            counts[.implausible].map { "\(runs($0)) whose recorded speed doesn't match the recorded distance" },
-            counts[.unrecorded].map { "\(runs($0)) without GPS or a recorded speed, such as on a treadmill" },
+            counts[.implausible].map { "\(Self.runs($0)) with a stretch faster than the world record" },
+            counts[.unrecorded].map { "\(Self.runs($0)) without GPS or a recorded distance, such as on a treadmill" },
         ].compactMap { $0 }
-        let hint = counts[.unrecorded] == nil ? ""
-            : " Older Apple Health runs may get theirs through \u{201C}Re-sync Apple Health\u{201D} in Settings."
-        return Text("Not counted: \(reasons.joined(separator: ", and ")).\(hint)")
+        return Text("Not counted: \(reasons.joined(separator: ", and ")).")
             .font(.footnote).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }

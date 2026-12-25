@@ -99,13 +99,7 @@ final class HealthKitService {
         var out: [IngestedActivity] = []
         for (i, workout) in workouts.enumerated() {
             await progress?(i, workouts.count)
-            let (rec, powerCurveJSON, streamsData, zones) = try await normalizedRecord(for: workout)
-            let (segments, legZones) = await segmentsJSON(for: workout)
-            if let dto = Self.ingestDTO(from: rec, powerCurveJSON: powerCurveJSON,
-                                        streamsData: streamsData, segmentsJSON: segments,
-                                        zoneSamples: zones, legZoneSamples: legZones) {
-                out.append(dto)
-            }
+            if let dto = try await ingestDTO(for: workout) { out.append(dto) }
         }
         await progress?(workouts.count, workouts.count)
         return out
@@ -127,18 +121,15 @@ final class HealthKitService {
             store.execute(query)
         }
         guard let workout else { return nil }
-        let (rec, powerCurveJSON, streamsData, zones) = try await normalizedRecord(for: workout)
-        let (segments, legZones) = await segmentsJSON(for: workout)
-        return Self.ingestDTO(from: rec, powerCurveJSON: powerCurveJSON, streamsData: streamsData,
-                              segmentsJSON: segments, zoneSamples: zones, legZoneSamples: legZones)
+        return try await ingestDTO(for: workout)
     }
 
-    /// Wrap a normalized record into an unscored `IngestedActivity` (mirrors
-    /// `GarminService.ingestDTO`); the store computes TSS + effective distance from
-    /// `detailsJSON` at ingest. Nil without an id/date.
-    private static func ingestDTO(from rec: [String: Any], powerCurveJSON: String, streamsData: Data,
-                                  segmentsJSON: String, zoneSamples: ZoneSamples,
-                                  legZoneSamples: [String: ZoneSamples]) -> IngestedActivity? {
+    /// One workout as an unscored `IngestedActivity` (mirrors `GarminService.ingestDTO`);
+    /// the store computes TSS + effective distance from `detailsJSON` at ingest. Nil
+    /// without an id/date.
+    private func ingestDTO(for workout: HKWorkout) async throws -> IngestedActivity? {
+        let (rec, powerCurveJSON, paceCurveJSON, streamsData, zoneSamples) = try await normalizedRecord(for: workout)
+        let legs = await segmentsJSON(for: workout)
         guard let id = rec["id"] as? String,
               let dateStr = rec["date"] as? String, let date = DateFormatter.ymd.date(from: dateStr) else { return nil }
         let detailsJSON = (try? JSONSerialization.data(withJSONObject: rec))
@@ -153,10 +144,11 @@ final class HealthKitService {
             distanceKm: (rec["distance_km"] as? NSNumber)?.doubleValue ?? 0,
             detailsJSON: detailsJSON,
             powerCurveJSON: powerCurveJSON,
+            paceCurveJSON: legs.json.isEmpty ? paceCurveJSON : legs.paceCurveJSON,
             streamsData: streamsData,
-            segmentsJSON: segmentsJSON,
+            segmentsJSON: legs.json,
             zoneSamples: zoneSamples,
-            legZoneSamples: legZoneSamples
+            legZoneSamples: legs.zoneSamples
         )
     }
 
@@ -192,8 +184,9 @@ final class HealthKitService {
     }
 
     func normalizedRecord(for workout: HKWorkout, activity: HKWorkoutActivity? = nil) async throws
-        -> (record: [String: Any], powerCurveJSON: String, streamsData: Data, zoneSamples: ZoneSamples) {
+        -> (record: [String: Any], powerCurveJSON: String, paceCurveJSON: String, streamsData: Data, zoneSamples: ZoneSamples) {
         var powerCurveJSON = ""
+        var paceCurveJSON = ""
         var zoneSamples: ZoneSamples = [:]
         let scope = SampleScope(workout: workout, activity: activity)
         let sport = Self.sportName(for: scope.activityType)
@@ -331,7 +324,11 @@ final class HealthKitService {
             metrics[.latitude] = zip(offsets, route).map { ($0, $1.coordinate.latitude) }
             metrics[.longitude] = zip(offsets, route).map { ($0, $1.coordinate.longitude) }
         }
-        return (data, powerCurveJSON,
+        if family == .run {
+            let distance = (try? await distanceReadings(during: scope)) ?? []
+            paceCurveJSON = PaceCurve.encode(PaceCurve.efforts(distance, hasTrack: metrics[.latitude] != nil))
+        }
+        return (data, powerCurveJSON, paceCurveJSON,
                 WorkoutStreams.encode(spanSeconds: scope.duration, metrics: metrics), zoneSamples)
     }
 
@@ -339,26 +336,30 @@ final class HealthKitService {
     /// between), each shaped by `normalizedRecord` exactly like a standalone
     /// workout — so a leg scores the same TSS it would on its own. "" when this
     /// workout isn't multisport; a single-activity workout is not a session.
-    /// Returns the encoded legs plus each leg's own zone streams, keyed by its
-    /// `sourceId` — the key `TSSScoring.scoreSegments` looks the samples up by.
-    private func segmentsJSON(for workout: HKWorkout) async -> (json: String, zoneSamples: [String: ZoneSamples]) {
+    /// Returns the encoded legs, the run legs' pace curve and each leg's own zone
+    /// streams, keyed by its `sourceId` — the key `TSSScoring.scoreSegments` looks the
+    /// samples up by.
+    private func segmentsJSON(for workout: HKWorkout) async
+        -> (json: String, paceCurveJSON: String, zoneSamples: [String: ZoneSamples]) {
         let activities = workout.workoutActivities
-        guard activities.count > 1 else { return ("", [:]) }
+        guard activities.count > 1 else { return ("", "", [:]) }
         var segments: [WorkoutSegment] = []
+        var paceCurves: [PaceCurve.Efforts] = []
         var zones: [String: ZoneSamples] = [:]
         for (index, activity) in activities.enumerated() {
-            guard let (rec, _, _, legZones) = try? await normalizedRecord(
+            guard let (rec, _, legPace, _, legZones) = try? await normalizedRecord(
                 for: workout, activity: activity) else { continue }
             var details = rec
             let id = "\(workout.uuid.uuidString)#\(index)"
             details["id"] = id
             zones[id] = legZones
+            if let pace = PaceCurve.decode(legPace) { paceCurves.append(pace) }
             segments.append(WorkoutSegment(
                 offsetSeconds: activity.startDate.timeIntervalSince(workout.startDate),
                 sourceId: id,
                 details: details))
         }
-        return (WorkoutSegments.encode(segments), zones)
+        return (WorkoutSegments.encode(segments), PaceCurve.encode(legs: paceCurves), zones)
     }
 
     /// Offset samples for `WorkoutStreams`: each interval reading repeated once per
@@ -506,6 +507,29 @@ final class HealthKitService {
         }
         return try await intervalSeries(id, unit: unit,
                                         predicate: HKQuery.predicateForSamples(withStart: scope.start, end: scope.end))
+    }
+
+    /// How far a run had come at both ends of every recorded stretch, s and m from its
+    /// start. Only samples of the workout or its own source count: a phone in the pocket
+    /// records the same metres a second time.
+    private func distanceReadings(during scope: SampleScope) async throws -> [PaceCurve.Reading] {
+        let own = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForSamples(withStart: scope.start, end: scope.end, options: .strictStartDate),
+            HKQuery.predicateForObjects(from: scope.workout.sourceRevision.source),
+        ])
+        var series: [(start: Date, duration: TimeInterval, value: Double)] = []
+        if let objects = scope.objectPredicate {
+            series = try await intervalSeries(.distanceWalkingRunning, unit: .meter(), predicate: objects)
+        }
+        if series.isEmpty {
+            series = try await intervalSeries(.distanceWalkingRunning, unit: .meter(), predicate: own)
+        }
+        var meters = 0.0
+        return series.sorted { $0.start < $1.start }.flatMap { stretch -> [PaceCurve.Reading] in
+            let start = stretch.start.timeIntervalSince(scope.start)
+            defer { meters += stretch.value }
+            return [(start, meters), (start + stretch.duration, meters + stretch.value)]
+        }
     }
 
     private func intervalSeries(_ id: HKQuantityTypeIdentifier, unit: HKUnit,

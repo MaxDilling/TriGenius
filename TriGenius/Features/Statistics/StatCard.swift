@@ -182,16 +182,17 @@ struct StatCardView: View {
 
     private var paceCurveCard: some View {
         NavigationLink { PaceCurveDetailView(range: stats.range) } label: {
-            Group {
-                if let points = stats.paceCurve?.points {
-                    if points.isEmpty {
-                        Text(PaceCurveDetailView.emptyText)
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    } else {
-                        PaceCurveChart(points: points)
-                    }
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                if stats.paceCurve.points.isEmpty {
+                    Text(PaceCurveDetailView.emptyText(stats.paceCurve))
+                        .font(.subheadline).foregroundStyle(.secondary)
                 } else {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 240)
+                    PaceCurveChart(points: stats.paceCurve.points)
+                    let waiting = stats.paceCurve.notLoaded.values.reduce(0, +)
+                    if waiting > 0 {
+                        Text("\(PaceCurveDetailView.runs(waiting)) not loaded yet")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
             }
             .cardTitle(card.title) { Chevron() }

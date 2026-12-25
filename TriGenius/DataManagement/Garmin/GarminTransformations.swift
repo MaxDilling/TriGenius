@@ -152,6 +152,13 @@ nonisolated enum GarminTransform {
         return samples
     }
 
+    /// A run's fastest times from the distance Garmin adds up itself (`sumDistance`) —
+    /// `directSpeed` summed comes out a few metres off.
+    static func paceEfforts(_ details: [String: Any]) -> PaceCurve.Efforts {
+        PaceCurve.efforts(metricSamples(details, key: "sumDistance").map { (seconds: $0.offset, meters: $0.value) },
+                          hasTrack: !metricSamples(details, key: "directLatitude").isEmpty)
+    }
+
     /// 1 Hz HR samples from `heartRateDTOs` — where Garmin carries the HR stream
     /// for pool swims (their detail grid is per-length, not per-second).
     static func heartRateSamples(_ details: [String: Any]) -> [(offset: Double, value: Double)] {
