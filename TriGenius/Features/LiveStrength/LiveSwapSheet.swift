@@ -48,11 +48,8 @@ struct LiveSwapSheet: View {
         _sameMuscles = State(initialValue: !(replaced?.primaryGroups.isEmpty ?? true))
     }
 
-    /// 2 = the same primary groups, 1 = a shared primary group, 0 = none.
     private func rank(_ exercise: Exercise) -> Int {
-        guard let replaced else { return 0 }
-        if Set(exercise.primaryGroups) == Set(replaced.primaryGroups) { return 2 }
-        return Set(exercise.primaryGroups).isDisjoint(with: replaced.primaryGroups) ? 0 : 1
+        replaced.map(exercise.similarity(to:)) ?? 0
     }
 
     /// Candidates by rank, best first, each section in the profile's order.
@@ -156,15 +153,7 @@ struct LiveSwapSheet: View {
     }
 
     private func chip(_ title: String, isOn: Binding<Bool>) -> some View {
-        Button { isOn.wrappedValue.toggle() } label: {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-                .padding(.horizontal, Theme.Spacing.m)
-                .padding(.vertical, Theme.Spacing.s)
-                .foregroundStyle(isOn.wrappedValue ? Color.white : Color.primary)
-                .background(isOn.wrappedValue ? Color.accentColor : Color.appTertiaryBackground, in: Capsule())
-        }
+        Button { isOn.wrappedValue.toggle() } label: { Text(title).filterChip(isOn: isOn.wrappedValue) }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
     }

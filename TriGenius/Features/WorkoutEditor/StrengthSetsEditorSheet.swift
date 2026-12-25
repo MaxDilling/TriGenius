@@ -14,6 +14,7 @@ struct StrengthSetsEditorSheet: View {
     /// The first set of the exercise being re-matched; nil while adding.
     @State private var rematching: UUID?
     @State private var picking = false
+    @State private var history = StrengthHistory()
     @Environment(\.dismiss) private var dismiss
 
     private struct EditableSet: Identifiable {
@@ -88,8 +89,10 @@ struct StrengthSetsEditorSheet: View {
                     Button("Cancel") { dismiss() }
                 }
             }
-            .exercisePicker(isPresented: $picking, multiple: rematching == nil, query: rematchQuery, onPick: picked)
+            .exercisePicker(isPresented: $picking, options: .init(multiple: rematching == nil, query: rematchQuery),
+                            history: history) { choices, _ in picked(choices) }
         }
+        .onAppear { history = TrainingDataStore.shared.strengthHistory() }
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 560)
         #endif

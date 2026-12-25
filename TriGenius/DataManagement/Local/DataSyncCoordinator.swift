@@ -603,9 +603,9 @@ final class DataSyncCoordinator {
     /// `prepared` — the one normalization path) and push it to the active write
     /// target, unless its automatic values wait to be set. `templateId` links it
     /// to the library template it came from. Rejected (implausible) input is
-    /// never written.
+    /// never written. `onStored` gets the plan's id once it is stored, before the push.
     func addPlan(workoutData raw: [String: Any], date: Date, startMinute: Int? = nil,
-                 templateId: String? = nil) async -> PlanWriteResult {
+                 templateId: String? = nil, onStored: (String) -> Void = { _ in }) async -> PlanWriteResult {
         let writeTarget = AppSettings.storedWriteTarget()
         let (workoutData, notes, errors) = prepared(raw, on: date)
         guard errors.isEmpty else { return .rejected(errors) }
@@ -613,6 +613,7 @@ final class DataSyncCoordinator {
         store.ingestScheduled([makePlan(id: id, workoutData: workoutData, date: date)])
         if let startMinute { store.setScheduledStartMinute(id: id, minute: startMinute) }
         if let templateId { store.linkTemplate(planId: id, templateId: templateId) }
+        onStored(id)
         let name = workoutData["name"] as? String ?? "Workout"
         if PlanResolution.isRelative(workoutData["steps"] as? [[String: Any]] ?? []) {
             return .success(.held(planId: id, name: name, notes: notes, target: writeTarget, date: date))

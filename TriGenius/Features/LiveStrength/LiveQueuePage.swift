@@ -203,17 +203,19 @@ struct LiveAddExerciseSheet: View {
     @State private var steps: [StepDraft] = []
     @State private var picking = true
     @State private var replacing: UUID?
-    @State private var expanded: UUID?
+    @State private var history = StrengthHistory()
+    @FocusState private var focus: SetField?
 
     var body: some View {
         NavigationStack {
             Form {
                 ForEach($steps) { $step in
-                    ExerciseEditorRow(step: $step,
-                                      isExpanded: Binding(get: { expanded == step.id }, set: { expanded = $0 ? step.id : nil }),
-                                      pausesAfter: true) {
+                    ExerciseEditorRow(step: $step, isMember: false, history: history, focus: $focus, onReplace: {
+                        focus = nil
                         replacing = step.id
                         picking = true
+                    }) {
+                        Button("Delete", systemImage: "trash", role: .destructive) { withAnimation { steps.remove(id: step.id) } }
                     }
                 }
                 .onDelete { steps.remove(atOffsets: $0) }
@@ -237,12 +239,13 @@ struct LiveAddExerciseSheet: View {
                     .disabled(steps.isEmpty)
                 }
             }
-            .exercisePicker(isPresented: $picking, multiple: replacing == nil) { choices in
+            .strengthFields($steps, history: history, focus: $focus)
+            .exercisePicker(isPresented: $picking, options: .init(multiple: replacing == nil, replacing: replacing.flatMap(steps.step(id:))?.choice),
+                            history: history) { choices, _ in
                 if let replacing, let choice = choices.first {
-                    steps.update(id: replacing) { $0.choose(choice) }
+                    steps.update(id: replacing) { $0.choose(choice, history: history) }
                 } else {
-                    steps += choices.map(StepDraft.exercise)
-                    if steps.count == 1 { expanded = steps.first?.id }
+                    steps += choices.map { StepDraft.exercise($0, history: history) }
                 }
             }
             .onChange(of: picking) {
@@ -251,6 +254,7 @@ struct LiveAddExerciseSheet: View {
                 if steps.isEmpty { dismiss() }
             }
         }
+        .onAppear { history = TrainingDataStore.shared.strengthHistory() }
         #if os(macOS)
         .frame(minWidth: 420, minHeight: 560)
         #endif

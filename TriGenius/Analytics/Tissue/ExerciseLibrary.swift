@@ -59,6 +59,13 @@ nonisolated struct Exercise: Codable, Identifiable, Hashable, Sendable {
     /// negative weight.
     var allowsAssistance: Bool { equipment == .bodyweight }
 
+    /// How well it stands in for `other`: 2 = the same primary groups, 1 = a shared
+    /// one, 0 = none.
+    func similarity(to other: Exercise) -> Int {
+        if Set(primaryGroups) == Set(other.primaryGroups) { return primaryGroups.isEmpty ? 0 : 2 }
+        return Set(primaryGroups).isDisjoint(with: other.primaryGroups) ? 0 : 1
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, name, category, equipment
         case isTimeBased = "is_time_based"

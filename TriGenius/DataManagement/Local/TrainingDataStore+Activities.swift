@@ -478,15 +478,6 @@ extension TrainingDataStore {
         return StrengthProgression.progressing(steps) { recent[$0] ?? [] }
     }
 
-    /// The weight an auto-load exercise step gets today; nil when it was never recorded.
-    func autoWeightKg(_ step: [String: Any]) -> Double? {
-        let keys = StrengthProgression.autoKeys([step])
-        guard !keys.isEmpty else { return nil }
-        let recent = recentSessions(keys: keys, count: StrengthProgression.sessionsConsidered)
-        guard !recent.isEmpty else { return nil }
-        return StrengthSets.plannedSets(StrengthProgression.progressing([step]) { recent[$0] ?? [] }).first?.weightKg
-    }
-
     /// The sets of the latest session that has this exercise; empty when it was never recorded.
     func lastLiftedSets(key: String) -> [StrengthSets.SetRow] {
         recentSessions(keys: [key], count: 1)[key]?.first?.sets ?? []
@@ -500,30 +491,6 @@ extension TrainingDataStore {
 
     func lastLiftedSets(for exercise: Exercise) -> [StrengthSets.SetRow] {
         lastLiftedSets(key: StrengthSets.SetRow(exerciseId: exercise.id, exerciseName: exercise.name).garminKey ?? exercise.name)
-    }
-
-    /// The library exercises of the athlete's strength sessions from 90 days back
-    /// to two weeks ahead, done or planned, the latest session's first.
-    func recentExercises(limit: Int = 8) -> [Exercise] {
-        let from = Calendar.current.date(byAdding: .day, value: -90, to: .now) ?? .now
-        let to = Calendar.current.date(byAdding: .day, value: 14, to: .now) ?? .now
-        let records = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
-            predicate: #Predicate { $0.date >= from && $0.date <= to },
-            sortBy: [SortDescriptor(\.date, order: .reverse)]))) ?? []
-        var out: [Exercise] = []
-        for record in records where record.family == .strength {
-            let performed = (record.detailsJSON.jsonObject?["strength"] as? [String: Any])?["exercises"] as? [[String: Any]]
-            let rows = StrengthSets.rows(performed: performed ?? [])
-                + StrengthSets.plannedSets(WorkoutPayloadBuilder.parseSteps(record.stepsJSON) ?? [])
-            for row in rows {
-                guard let exercise = row.exerciseId.flatMap(ExerciseLibrary.find(id:))
-                        ?? row.exerciseName.flatMap(ExerciseLibrary.find(garminName:)),
-                      !out.contains(exercise) else { continue }
-                out.append(exercise)
-                if out.count == limit { return out }
-            }
-        }
-        return out
     }
 
     /// Depth-first through circuits: the first set of the named exercise that

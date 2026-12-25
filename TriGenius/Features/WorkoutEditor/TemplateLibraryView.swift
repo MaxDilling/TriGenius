@@ -72,7 +72,8 @@ struct TemplateLibraryView: View {
                                        description: Text("Create one here, or save a workout as a template from its editor."))
             }
         }
-        .sheet(item: $editor) { WorkoutEditorSheet(context: $0) }
+        // On iPhone the library is a sheet itself, still there when the editor is gone.
+        .sheet(item: $editor) { WorkoutEditorSheet(context: $0, offersStart: false) }
     }
 
     /// Tap plans it, drag drops it on a day — a tap gesture, not a `Button`,

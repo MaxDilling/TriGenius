@@ -8,8 +8,9 @@ import UniformTypeIdentifiers
 // and a workout page. A full-state form over `WorkoutDraft`; saving a plan routes
 // through `DataSyncCoordinator`'s shared plan CRUD — the exact write path the
 // coach's scheduling tools use — and a template through `saveTemplate`, the same
-// normalization. A strength session is edited in place: each exercise a row
-// that expands (`ExerciseEditorRow`), each circuit its own section.
+// normalization. A strength session puts its exercises first, each a row edited in
+// place (`ExerciseEditorRow`), each superset a section of its own; a new one opens
+// on the exercise picker, and one for today can start live right away.
 
 /// What the sheet edits.
 enum WorkoutEditorContext: Identifiable {
@@ -57,31 +58,46 @@ extension PlanSeed {
 
 struct WorkoutEditorSheet: View {
     private let context: WorkoutEditorContext
+    /// Whether "Start Workout" may appear: the live workout opens over the root, so
+    /// nothing but this sheet may be presented on it.
+    private let offersStart: Bool
     @State private var draft: WorkoutDraft
+    /// The template a new plan stays linked to.
+    @State private var templateId: String?
+    /// The draft as it opened, to tell whether there is something to lose.
+    @State private var opened: Data?
+    @State private var history = StrengthHistory()
     @State private var saving = false
+    @State private var confirmsDiscard = false
     @State private var validationError: String?
     @State private var templateSave: [String]?
-    /// The exercise row shown expanded — one at a time.
-    @State private var expanded: UUID?
     @State private var picking: PickTarget?
+    /// The stored plan to start live once the sheet is gone.
+    @State private var starting: String?
+    @FocusState private var focus: SetField?
     @Environment(\.dismiss) private var dismiss
 
     private enum PickTarget: Equatable {
-        /// New exercises, at the end or into the circuit with this id.
+        /// New exercises, at the end or into the superset with this id.
         case add(into: UUID?)
         case replace(UUID)
     }
 
     @MainActor
-    init(context: WorkoutEditorContext) {
+    init(context: WorkoutEditorContext, offersStart: Bool = true) {
         self.context = context
+        self.offersStart = offersStart
         var draft = switch context {
         case .create(let seed, let date): WorkoutDraft(workoutData: seed.workoutData, date: date)
         case .edit(let record): WorkoutDraft(record: record)
         case .template(let template?): WorkoutDraft(workoutData: template.workoutData, date: .now)
         case .template(nil): WorkoutDraft(date: .now, sport: .strength)
         }
-        if case .create(let seed, _) = context { draft.startMinute = seed.startMinute }
+        if case .create(let seed, _) = context {
+            draft.startMinute = seed.startMinute
+            _templateId = State(initialValue: seed.templateId)
+            if draft.sport == .strength, draft.steps.isEmpty { _picking = State(initialValue: .add(into: nil)) }
+        }
         _draft = State(initialValue: draft)
     }
 
@@ -98,13 +114,26 @@ struct WorkoutEditorSheet: View {
         }
     }
 
+    /// A strength session's date, exercises and values come first; what is rarely
+    /// touched goes below them.
+    private var isStrength: Bool { draft.sport == .strength }
+
     var body: some View {
         NavigationStack {
-            Form {
-                basicsSection
-                if draft.sport == .strength {
+            EditorForm {
+                if isStrength {
+                    Section {
+                        nameField
+                        if !isTemplate { whenRow }
+                    }
                     strengthSections
+                    Section("Details") {
+                        sportPicker
+                        durationField
+                        notesField
+                    }
                 } else {
+                    basicsSection
                     stepsSection
                 }
                 if !isTemplate {
@@ -115,11 +144,21 @@ struct WorkoutEditorSheet: View {
                     }
                 }
             }
-            .formStyle(.grouped)
+            .reorderContainer(for: StepDraft.self, in: StepPlace.self) { difference in
+                focus = nil
+                for id in difference.sources {
+                    var target: UUID?
+                    if case .before(let id) = difference.destination.position { target = id }
+                    draft.steps.move(id, to: difference.destination.collectionID, before: target)
+                }
+            }
             .navigationTitle(title)
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            .scrollDismissesKeyboard(.interactively)
             #endif
+            .strengthFields($draft.steps, history: history, focus: $focus)
+            .safeAreaBar(edge: .bottom) { if canStart { startButton } }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     if saving {
@@ -129,15 +168,23 @@ struct WorkoutEditorSheet: View {
                     }
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { if hasChanges { confirmsDiscard = true } else { dismiss() } }
+                        .confirmationDialog("Discard your changes?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
+                            Button("Discard Changes", role: .destructive) { dismiss() }
+                        }
                 }
             }
             .exercisePicker(isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }),
-                            multiple: !isReplacing, onPick: picked)
+                            options: pickerOptions, history: history, onPick: picked)
         }
         #if os(macOS)
         .frame(minWidth: 480, minHeight: 560)
         #endif
+        .interactiveDismissDisabled(hasChanges)
+        .onAppear(perform: load)
+        .onDisappear {
+            if let plan = starting.flatMap(TrainingDataStore.shared.scheduledWorkout(id:)) { LiveStrengthController.shared.start(plan) }
+        }
         .alert("Can't Save Workout", isPresented: Binding(get: { validationError != nil }, set: { if !$0 { validationError = nil } })) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -146,22 +193,21 @@ struct WorkoutEditorSheet: View {
         .templateSaveAlert($templateSave)
     }
 
+    private func load() {
+        guard opened == nil else { return }
+        history = TrainingDataStore.shared.strengthHistory()
+        draft.steps.applyAutoWeights(history)
+        opened = draft.fingerprint
+    }
+
+    private var hasChanges: Bool { opened != nil && draft.fingerprint != opened }
+
     // MARK: Basics
 
     private var basicsSection: some View {
         Section("Workout") {
-            TextField("Name", text: $draft.name, prompt: Text(WorkoutNormalizer.defaultName(draft.workoutData())))
-            // A plan's sport is fixed once it exists — the title names it.
-            switch context {
-            case .create, .template(nil):
-                Picker("Sport", selection: $draft.sport) {
-                    ForEach(EditorSport.allCases) { sport in
-                        Label(sport.label, systemImage: sport.family.icon).tag(sport)
-                    }
-                }
-            case .edit, .template:
-                EmptyView()
-            }
+            nameField
+            sportPicker
             if !isTemplate {
                 DatePicker("Date", selection: $draft.date, displayedComponents: .date)
                 LabeledContent("Time") {
@@ -175,17 +221,55 @@ struct WorkoutEditorSheet: View {
                     }
                 }
             }
-            numberField("Duration (min)", value: $draft.durationMinutes, format: .number)
-            // Strength is the one sport with no meaningful distance — yoga,
-            // cardio and other share strength's SportFamily.other bucket but
-            // can still carry one (e.g. a hike logged as "other").
-            if draft.sport != .strength {
-                numberField(draft.sport == .swimming ? "Distance (m)" : "Distance (km)", value: distance, format: .number)
-            }
+            durationField
+            // Yoga, cardio and other can carry a distance (e.g. a hike logged as
+            // "other"); strength, which has none, never gets here.
+            numberField(draft.sport == .swimming ? "Distance (m)" : "Distance (km)", value: distance, format: .number)
             if draft.sport == .swimming {
                 numberField("Pool length (m)", value: $draft.poolLength, format: .number, prompt: "50")
             }
-            TextField("Notes", text: $draft.notes, axis: .vertical)
+            notesField
+        }
+    }
+
+    private var nameField: some View {
+        TextField("Name", text: $draft.name, prompt: Text(WorkoutNormalizer.defaultName(draft.workoutData())))
+    }
+
+    private var durationField: some View { numberField("Duration (min)", value: $draft.durationMinutes, format: .number) }
+
+    private var notesField: some View { TextField("Notes", text: $draft.notes, axis: .vertical) }
+
+    /// A plan's sport is fixed once it exists — the title names it.
+    @ViewBuilder
+    private var sportPicker: some View {
+        switch context {
+        case .create, .template(nil):
+            Picker("Sport", selection: $draft.sport) {
+                ForEach(EditorSport.allCases) { sport in
+                    Label(sport.label, systemImage: sport.family.icon).tag(sport)
+                }
+            }
+        case .edit, .template:
+            EmptyView()
+        }
+    }
+
+    /// The day, and the time if there is one, in one row.
+    private var whenRow: some View {
+        HStack {
+            DatePicker("Date", selection: $draft.date, displayedComponents: .date).labelsHidden()
+            Spacer()
+            if draft.startMinute == nil {
+                Button("Add Time") { draft.startMinute = min((MinuteOfDay.of(.now) / 15 + 1) * 15, 23 * 60 + 45) }
+                    .buttonStyle(.borderless)
+            } else {
+                DatePicker("Time", selection: startTime, displayedComponents: .hourAndMinute).labelsHidden()
+                Button("Remove Time", systemImage: "xmark.circle.fill") { draft.startMinute = nil }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.tertiary)
+            }
         }
     }
 
@@ -241,160 +325,113 @@ struct WorkoutEditorSheet: View {
 
     // MARK: Exercises (strength)
 
-    /// Top-level steps in sections: each circuit its own, the steps between
-    /// circuits together.
-    private var strengthGroups: [[StepDraft]] {
-        draft.steps.reduce(into: []) { groups, step in
-            if step.isRepeat || groups.last?.last?.isRepeat ?? true {
-                groups.append([step])
-            } else {
-                groups[groups.count - 1].append(step)
-            }
-        }
-    }
-
     @ViewBuilder
     private var strengthSections: some View {
-        ForEach(strengthGroups, id: \.first?.id) { group in
-            if let circuit = group.first, circuit.isRepeat {
-                circuitSection(circuit)
-            } else {
-                Section {
-                    ForEach(group) { strengthRow($0, in: nil) }
-                        .onDelete { offsets in offsets.forEach { draft.steps.remove(id: group[$0].id) } }
-                        .movable { offsets, destination in
-                            guard let base = draft.steps.firstIndex(where: { $0.id == group[0].id }) else { return }
-                            draft.steps.move(fromOffsets: IndexSet(offsets.map { $0 + base }), toOffset: destination + base)
-                        }
+        ForEach(draft.steps.groups) { group in
+            Section {
+                if case .superset(let id) = group.id, let superset = draft.steps.step(id: id) {
+                    SupersetHeader(superset: superset, steps: $draft.steps, focus: $focus) { pick(.add(into: id)) }
                 }
+                ForEach(group.steps) { step in
+                    StrengthRow(id: step.id, steps: $draft.steps, history: history, focus: $focus) { pick(.replace(step.id)) }
+                }
+                .reorderable(collectionID: group.id)
             }
         }
         Section {
-            Button("Add Exercises", systemImage: "plus") { picking = .add(into: nil) }
+            if draft.steps.isEmpty {
+                ContentUnavailableView("No Exercises Yet", systemImage: SportFamily.strength.icon,
+                                       description: Text("Pick exercises, or start from a workout you've done."))
+            }
+            Button("Add Exercises", systemImage: "plus") { pick(.add(into: nil)) }
         } footer: {
-            Text(draft.steps.isEmpty
-                 ? "Leave empty for an unstructured, duration-only session."
-                 : "Long-press an exercise to group it with the next into a circuit.")
-        }
-    }
-
-    private func circuitSection(_ circuit: StepDraft) -> some View {
-        Section("Circuit") {
-            Stepper(value: binding(circuit.id).repeatCount, in: 2...50) {
-                LabeledContent("Rounds", value: "\(circuit.repeatCount)")
-            }
-            RestMenu(title: "Rest between rounds", rest: binding(circuit.id).roundRest, allowsLap: false)
-            ForEach(circuit.children) { strengthRow($0, in: circuit.id) }
-                .onDelete { offsets in offsets.forEach { draft.steps.remove(id: circuit.children[$0].id) } }
-                .movable { offsets, destination in
-                    draft.steps.update(id: circuit.id) { $0.children.move(fromOffsets: offsets, toOffset: destination) }
-                }
-            addButtons {
-                Button("Exercise", systemImage: "plus") { picking = .add(into: circuit.id) }
-                Button("Ungroup", systemImage: "rectangle.split.1x2") { ungroup(circuit.id) }
+            if draft.steps.isEmpty {
+                Text("Without exercises this is saved as a duration-only session.")
+            } else if draft.steps.contains(where: { $0.autoLoad || $0.children.contains(where: \.autoLoad) }) {
+                Text("Auto weights follow your last two sessions of an exercise and are set for good 4 days before the workout.")
             }
         }
     }
 
-    /// An exercise row — or a rest step that follows no exercise. Reorders
-    /// within its list; macOS has no swipe-to-delete, so the context menu
-    /// deletes too.
-    private func strengthRow(_ step: StepDraft, in circuit: UUID?) -> some View {
-        Group {
-            if step.isExercise {
-                ExerciseEditorRow(step: binding(step.id),
-                                  isExpanded: Binding(get: { expanded == step.id }, set: { expanded = $0 ? step.id : nil }),
-                                  pausesAfter: circuit == nil) { picking = .replace(step.id) }
-            } else {
-                RestMenu(title: "Rest", rest: binding(step.id).restStepPause)
-            }
-        }
-        .reorderable(step.id, in: circuit.map { id in binding(id).children } ?? $draft.steps)
-        .contextMenu {
-            if step.isExercise {
-                Button("Replace Exercise", systemImage: "arrow.triangle.2.circlepath") { picking = .replace(step.id) }
-                if circuit == nil, canGroup(step.id) {
-                    Button("Group with Next", systemImage: "rectangle.stack") { groupWithNext(step.id) }
-                }
-            }
-            Button("Delete", systemImage: "trash", role: .destructive) { draft.steps.remove(id: step.id) }
-        }
+    // MARK: Picking
+
+    /// Ends the keyboard session first: the picker's own field follows.
+    private func pick(_ target: PickTarget) {
+        focus = nil
+        picking = target
     }
 
-    /// The step with `id`, wherever it sits — rows bind by id, never by index,
-    /// so a deletion can't leave a row reading past the end.
-    private func binding(_ id: UUID) -> Binding<StepDraft> {
-        Binding(get: { draft.steps.step(id: id) ?? StepDraft() },
-                set: { new in draft.steps.update(id: id) { $0 = new } })
-    }
-
-    private var isReplacing: Bool {
-        if case .replace = picking { return true }
-        return false
-    }
-
-    private func picked(_ choices: [ExerciseChoice]) {
+    private var pickerOptions: ExercisePickerOptions {
         switch picking {
-        case .add(let circuit):
-            var added = choices.map(StepDraft.exercise)
-            if let circuit {
+        case .replace(let id):
+            return .init(multiple: false, replacing: draft.steps.step(id: id)?.choice)
+        case .add(let superset):
+            return .init(superset: superset == nil, onStart: draft.steps.isEmpty ? { start(from: $0) } : nil)
+        case nil:
+            return .init()
+        }
+    }
+
+    private func picked(_ choices: [ExerciseChoice], asSuperset: Bool) {
+        switch picking {
+        case .add(let superset):
+            var added = choices.map { StepDraft.exercise($0, history: history) }
+            if let superset {
                 for i in added.indices { added[i].joinCircuit() }
-                draft.steps.update(id: circuit) { $0.children += added }
+                draft.steps.update(id: superset) { $0.children += added }
             } else {
-                draft.steps += added
+                draft.steps += asSuperset ? [.superset(added)] : added
             }
-            if added.count == 1 { expanded = added[0].id }
         case .replace(let id):
             guard let choice = choices.first else { return }
-            draft.steps.update(id: id) { $0.choose(choice) }
+            let isMember = draft.steps.superset(of: id) != nil
+            draft.steps.update(id: id) {
+                $0.choose(choice, history: history)
+                if isMember { $0.joinCircuit() }
+            }
         case nil:
             break
         }
     }
 
-    private func canGroup(_ id: UUID) -> Bool {
-        guard let i = draft.steps.firstIndex(where: { $0.id == id }), draft.steps.indices.contains(i + 1) else { return false }
-        return draft.steps[i + 1].isExercise || draft.steps[i + 1].isRepeat
+    /// Fill the empty draft from a workout done before or a template; what was entered here stays.
+    private func start(from seed: PlanSeed) {
+        let entered = draft
+        draft = WorkoutDraft(workoutData: seed.workoutData, date: entered.date)
+        draft.startMinute = entered.startMinute ?? seed.startMinute
+        if !entered.name.isEmpty { draft.name = entered.name }
+        if !entered.notes.isEmpty { draft.notes = entered.notes }
+        draft.durationMinutes = entered.durationMinutes ?? draft.durationMinutes
+        draft.steps.applyAutoWeights(history)
+        templateId = seed.templateId
     }
 
-    /// Joins an exercise with the next step into a circuit — the next
-    /// exercise's, or the circuit it already starts. Each member does one set a
-    /// round, so a new circuit runs as many rounds as the members had sets.
-    private func groupWithNext(_ id: UUID) {
-        guard let i = draft.steps.firstIndex(where: { $0.id == id }), draft.steps.indices.contains(i + 1) else { return }
-        var member = draft.steps.remove(at: i)
-        var next = draft.steps[i]
-        if next.isRepeat {
-            member.joinCircuit()
-            next.children.insert(member, at: 0)
-        } else {
-            var circuit = StepDraft(isRepeat: true)
-            circuit.repeatCount = min(max(member.exerciseSets, next.exerciseSets, 2), 50)
-            member.joinCircuit()
-            next.joinCircuit()
-            circuit.children = [member, next]
-            next = circuit
-        }
-        draft.steps[i] = next
+    // MARK: Start
+
+    private var canStart: Bool {
+        guard offersStart, case .create = context else { return false }
+        return isStrength && draft.steps.contains { $0.isExercise || $0.isRepeat } && focus == nil
+            && Calendar.current.isDateInToday(draft.date) && LiveStrengthController.shared.session == nil
     }
 
-    /// Splits a circuit back into exercises, each doing all its rounds' sets.
-    private func ungroup(_ id: UUID) {
-        guard let i = draft.steps.firstIndex(where: { $0.id == id }) else { return }
-        let circuit = draft.steps.remove(at: i)
-        let members = circuit.children.map { member -> StepDraft in
-            var member = member
-            member.exerciseSets = min(member.exerciseSets * circuit.repeatCount, 20)
-            return member
+    private var startButton: some View {
+        Button { Task { await save(startingLive: true) } } label: {
+            Label("Start Workout", systemImage: "play.fill")
+                .font(.title3.weight(.semibold))
+                .frame(maxWidth: .infinity)
         }
-        draft.steps.insert(contentsOf: members, at: i)
+        .buttonStyle(.glassProminent)
+        .controlSize(.extraLarge)
+        .disabled(saving)
+        .padding(.horizontal)
     }
 
     // MARK: Save
 
     /// Local write first (source of truth); a failed target push is non-fatal —
     /// `reconcileWriteTarget` re-pushes, same contract as drag-to-reschedule.
-    private func save() async {
+    private func save(startingLive: Bool = false) async {
+        focus = nil
         saving = true
         let day = Calendar.current.startOfDay(for: draft.date)
         var errors: [String] = []
@@ -410,12 +447,14 @@ struct WorkoutEditorSheet: View {
                     _ = TrainingDataStore.shared.setScheduledStartMinute(id: record.id, minute: draft.startMinute)
                 }
             }
-        case .create(let seed, _):
-            if case .rejected(let rejected) = await DataSyncCoordinator.shared.addPlan(workoutData: draft.workoutData(), date: day,
-                                                                                    startMinute: draft.startMinute,
-                                                                                    templateId: seed.templateId) {
-                errors = rejected
+        case .create:
+            let result = await DataSyncCoordinator.shared.addPlan(workoutData: draft.workoutData(), date: day,
+                                                                  startMinute: draft.startMinute, templateId: templateId) { id in
+                if startingLive { starting = id }
+                dismiss()
             }
+            guard case .rejected(let rejected) = result else { return }
+            errors = rejected
         case .template(let template):
             errors = await DataSyncCoordinator.shared.saveTemplate(draft.workoutData(), replacing: template)
         }
@@ -425,6 +464,20 @@ struct WorkoutEditorSheet: View {
             return
         }
         dismiss()
+    }
+}
+
+/// A grouped form whose rows can be `reorderable`: on iOS only a `List` lifts them,
+/// a `Form` doesn't.
+private struct EditorForm<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        #if os(iOS)
+        List(content: content).listStyle(.insetGrouped)
+        #else
+        Form(content: content).formStyle(.grouped)
+        #endif
     }
 }
 

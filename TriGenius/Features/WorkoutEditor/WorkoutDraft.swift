@@ -103,6 +103,51 @@ enum SwimStroke: String, CaseIterable, Identifiable {
 
 // MARK: - Step draft
 
+/// One prescribed set of an exercise.
+struct SetDraft: Hashable {
+    var reps: Int?
+    /// A hold's time.
+    var seconds: Double?
+    /// Nil = bodyweight; negative = assistance.
+    var weightKg: Double?
+    /// The rest before the next set; nil where the plan names none.
+    var rest: StrengthSets.Rest?
+
+    /// Whether the two ask for the same work, whatever rest follows.
+    func sameWork(as other: SetDraft) -> Bool {
+        reps == other.reps && seconds == other.seconds && weightKg == other.weightKg
+    }
+}
+
+extension SetDraft {
+    init(dict: [String: Any]) {
+        reps = Coerce.int(dict["reps"])
+        seconds = Coerce.double(dict["duration_seconds"])
+        weightKg = Coerce.double(dict["weight_kg"])
+        rest = StrengthSets.rest(ofSet: dict)
+    }
+
+    init(row: StrengthSets.SetRow) {
+        reps = row.reps
+        seconds = row.reps == nil ? row.seconds : nil
+        weightKg = row.weightKg
+        rest = row.rest
+    }
+
+    var dict: [String: Any] {
+        var d: [String: Any] = [:]
+        if let reps { d["reps"] = reps }
+        if let seconds { d["duration_seconds"] = seconds }
+        if let weightKg { d["weight_kg"] = weightKg }
+        switch rest {
+        case .lapButton: d["rest_until_lap"] = true
+        case .timed(let seconds): d["rest_seconds"] = seconds
+        case nil: break
+        }
+        return d
+    }
+}
+
 /// One editable step: a leaf, a repeat block over child steps, or an exercise
 /// (strength only). Prefill keeps whatever nesting a stored plan carries; the
 /// editor only *offers* repeats at the top level (matching the display layer
@@ -133,23 +178,21 @@ struct StepDraft: Identifiable {
     /// own duration; a circuit's children are all exercises, so this is the
     /// only place that duration can live.
     var restBetweenRoundsSeconds = 60
-    // Exercise fields (strength only). The UI is uniform-per-exercise (one
-    // reps/weight/rest applied to every set); the stored schema is per-set
-    // (`sets: [...]`) so a coach- or Garmin-authored pyramid round-trips
-    // without a schema change, even though this editor always writes N
-    // identical entries.
+    // Exercise fields (strength only).
     var isExercise = false
-    /// Nil for a free-typed custom exercise (not in `ExerciseLibrary`).
+    /// Nil for an exercise `ExerciseLibrary` lacks.
     var exerciseId: String?
+    /// As stored: a display name, or Garmin's key when `exerciseCategory` is set.
     var exerciseName = ""
-    /// True for holds (plank, wall sit, carries): the editor asks for a
-    /// duration per set instead of a rep count.
+    var exerciseCategory: String?
+    /// True for holds (plank, wall sit, carries): a set has a time instead of a
+    /// rep count.
     var exerciseIsTimeBased = false
-    var exerciseSets = 3
-    var exerciseReps = 10
-    var exerciseSetSeconds = 30
-    /// Nil = bodyweight; negative = assistance.
-    var exerciseWeightKg: Double?
+    /// Never empty for an exercise.
+    var sets: [SetDraft] = []
+    /// Whether the editor shows each set with values of its own. Kept beside
+    /// `isVaried`, so typing one set equal to the rest doesn't fold the row.
+    var listsSets = false
     /// The weight is set from the last sessions (`StrengthProgression`).
     var autoLoad: Bool {
         get { load == "auto" }
@@ -157,8 +200,8 @@ struct StepDraft: Identifiable {
     }
     /// The stored marker; "set" (a frozen auto weight) survives an edit.
     private var load: String?
-    var exerciseRestSeconds = 60
-    var exerciseRestUntilLap = false
+    /// On auto, with sessions to go by: `sets` then carry today's weight.
+    private(set) var hasAutoWeight = false
     var restAfter: RestAfter = .lapButton
     var restAfterSeconds = 120
 
@@ -170,65 +213,130 @@ struct StepDraft: Identifiable {
         }
     }
 
-    /// A fresh exercise step for `choice`, prescribed as the athlete last did it
-    /// (sets, reps or hold time, weight), else 3 × 10 at bodyweight. Its pause
-    /// after waits for the lap button in a gym — the next station's wait can't
-    /// be known — and runs a minute elsewhere.
-    @MainActor
-    static func exercise(_ choice: ExerciseChoice) -> StepDraft {
+    /// A fresh exercise step for `choice` with the sets of the latest session that
+    /// had it, else 3 × 10 at the weight last planned for it. Its pause after waits
+    /// for the lap button in a gym — the next station's wait can't be known — and
+    /// runs a minute elsewhere.
+    static func exercise(_ choice: ExerciseChoice, history: StrengthHistory) -> StepDraft {
         var step = StepDraft()
         step.isExercise = true
         if let place = StrengthProfile.stored.place, place != .gym {
             step.restAfter = .timed
             step.restAfterSeconds = 60
         }
-        step.choose(choice)
-        if case .library(let exercise) = choice, case let last = TrainingDataStore.shared.lastLiftedSets(for: exercise),
-           let first = last.first {
-            step.exerciseSets = min(last.count, 20)
-            if let reps = first.reps { step.exerciseReps = reps }
-            if exercise.isTimeBased, let seconds = first.seconds { step.exerciseSetSeconds = Int(seconds.rounded()) }
-        }
+        step.choose(choice, history: history)
         return step
     }
 
-    /// Point this exercise step at `choice`; a library exercise starts from the
-    /// weight the athlete last lifted or planned for it (nil stays bodyweight
-    /// rather than inventing a load).
-    @MainActor
-    mutating func choose(_ choice: ExerciseChoice) {
+    static let defaultRest = StrengthSets.Rest.timed(seconds: 60)
+
+    /// Point this exercise step at `choice`: its sets are the ones last done on it,
+    /// reps and weight together. Never done, the prescription stays, at the weight
+    /// last planned for it. The rests are always kept.
+    mutating func choose(_ choice: ExerciseChoice, history: StrengthHistory) {
+        let rest = setRest
+        let last: StrengthHistory.Last?
         switch choice {
         case .library(let exercise):
             exerciseId = exercise.id
             exerciseName = exercise.name
             exerciseIsTimeBased = exercise.isTimeBased
-            exerciseWeightKg = TrainingDataStore.shared.startingWeightKg(for: exercise)
+            last = history.last[exercise.historyKey]
         case .custom(let name):
             exerciseId = nil
             exerciseName = name
             exerciseIsTimeBased = false
+            last = history.last[name]
         }
+        exerciseCategory = nil
+        if let last {
+            exerciseIsTimeBased = last.sets[0].isHold
+            sets = last.sets.prefix(Self.setRange.upperBound).map(SetDraft.init(row:))
+        } else {
+            let planned = history.plannedWeightKg[exerciseId ?? exerciseName]
+            sets = (sets.isEmpty ? Array(repeating: SetDraft(), count: 3) : sets).map {
+                SetDraft(reps: exerciseIsTimeBased ? nil : $0.reps ?? 10, seconds: exerciseIsTimeBased ? $0.seconds ?? 30 : nil,
+                         weightKg: planned, rest: $0.rest)
+            }
+        }
+        if let rest {
+            setRest = rest
+        } else {
+            for i in sets.indices where sets[i].rest == nil { sets[i].rest = Self.defaultRest }
+        }
+        listsSets = isVaried
+        hasAutoWeight = false
         autoLoad = canAutoLoad
     }
 
+    /// The library's exercise, also when the plan names it by Garmin's key.
+    var exercise: Exercise? {
+        exerciseId.flatMap(ExerciseLibrary.find(id:)) ?? (exerciseCategory == nil ? nil : ExerciseLibrary.find(garminName: exerciseName))
+    }
+
+    var choice: ExerciseChoice { exercise.map(ExerciseChoice.library) ?? .custom(exerciseTitle) }
+
+    private var row: StrengthSets.SetRow {
+        .init(exerciseId: exerciseId, exerciseName: exerciseName, exerciseCategory: exerciseCategory)
+    }
+    var exerciseTitle: String { row.title }
+    /// The key its recorded sessions are found by.
+    var garminKey: String { row.garminKey ?? exerciseName }
+
     var canAutoLoad: Bool { !exerciseIsTimeBased && StrengthProgression.canAuto(exerciseId: exerciseId) }
 
-    var allowsAssistance: Bool { exerciseId.flatMap(ExerciseLibrary.find(id:))?.allowsAssistance == true }
+    var allowsAssistance: Bool { exercise?.allowsAssistance == true }
 
-    /// Fit this exercise into a circuit: one set a round, straight on to the
-    /// next member.
+    /// Fit this exercise into a circuit: one set a round — its heaviest, so a
+    /// warm-up set doesn't stand for the rest — straight on to the next member.
     mutating func joinCircuit() {
-        exerciseSets = 1
+        if let top = sets.max(by: { ($0.weightKg ?? 0) < ($1.weightKg ?? 0) }) { sets = [top] }
+        listsSets = false
         restAfter = .lapButton
     }
 
-    /// The rest between this exercise's sets.
-    var setRest: StrengthSets.Rest? {
-        get { exerciseRestUntilLap ? .lapButton : .timed(seconds: Double(exerciseRestSeconds)) }
+    // MARK: Sets
+
+    static let setRange = 1...20
+
+    /// Whether its sets ask for different work.
+    var isVaried: Bool { sets.contains { !$0.sameWork(as: sets[0]) } }
+
+    /// More sets repeat the last one; fewer drop it.
+    var setCount: Int {
+        get { sets.count }
         set {
-            exerciseRestUntilLap = newValue == .lapButton
-            if case .timed(let seconds) = newValue { exerciseRestSeconds = Int(seconds) }
+            guard let last = sets.last else { return }
+            let count = min(max(newValue, Self.setRange.lowerBound), Self.setRange.upperBound)
+            if count > sets.count {
+                let rest = setRest
+                if last.rest == nil { sets[sets.count - 1].rest = rest }
+                sets += Array(repeating: sets[sets.count - 1], count: count - sets.count)
+            } else {
+                sets.removeLast(sets.count - count)
+            }
         }
+    }
+
+    /// The rest between this exercise's sets — the first where they differ.
+    var setRest: StrengthSets.Rest? {
+        get { sets.first?.rest }
+        set { for i in sets.indices { sets[i].rest = newValue } }
+    }
+
+    /// Whether the rests between its sets differ. The last set's is never taken.
+    var hasMixedRests: Bool { Set(sets.dropLast().map(\.rest)).count > 1 }
+
+    mutating func removeSet(at index: Int) {
+        guard sets.indices.contains(index), sets.count > 1 else { return }
+        sets.remove(at: index)
+        if sets.count == 1 { listsSets = false }
+    }
+
+    /// Give every set the work of the first.
+    mutating func makeUniform() {
+        listsSets = false
+        for i in sets.indices { (sets[i].reps, sets[i].seconds, sets[i].weightKg) = (sets[0].reps, sets[0].seconds, sets[0].weightKg) }
     }
 
     /// The pause after this exercise; nil runs straight into the next one.
@@ -270,22 +378,14 @@ struct StepDraft: Identifiable {
         if (dict["type"] as? String) == "exercise" {
             isExercise = true
             exerciseId = dict["exercise_id"] as? String
-            let sets = dict["sets"] as? [[String: Any]] ?? []
-            // Named like `StrengthSets.SetRow.title`: a plan may carry only the id.
+            // A plan may carry only the id.
             exerciseName = exerciseId.flatMap(ExerciseLibrary.find(id:))?.name ?? dict["exercise_name"] as? String ?? ""
+            exerciseCategory = exerciseId == nil ? dict["exercise_category"] as? String : nil
+            sets = (dict["sets"] as? [[String: Any]] ?? []).map(SetDraft.init(dict:))
             exerciseIsTimeBased = dict["is_time_based"] as? Bool
-                ?? (sets.first.map { $0["reps"] == nil && $0["duration_seconds"] != nil } ?? false)
-            exerciseSets = max(1, sets.count)
-            // Non-uniform (per-set) prescriptions collapse to the first set's
-            // values — this editor only offers a uniform UI; the stepped
-            // per-set schema exists for authors that vary sets (not this one).
-            if let firstSet = sets.first {
-                exerciseReps = Coerce.int(firstSet["reps"]) ?? exerciseReps
-                exerciseSetSeconds = Coerce.int(firstSet["duration_seconds"]) ?? exerciseSetSeconds
-                exerciseWeightKg = Coerce.double(firstSet["weight_kg"])
-                exerciseRestSeconds = Coerce.int(firstSet["rest_seconds"]) ?? exerciseRestSeconds
-                exerciseRestUntilLap = firstSet["rest_until_lap"] as? Bool ?? false
-            }
+                ?? (sets.first.map { $0.reps == nil && $0.seconds != nil } ?? false)
+            if sets.isEmpty { sets = [SetDraft()] }
+            listsSets = isVaried
             load = canAutoLoad ? dict["load"] as? String : nil
             restAfter = (dict["rest_after"] as? String).flatMap(RestAfter.init) ?? .lapButton
             restAfterSeconds = Coerce.int(dict["rest_after_seconds"]) ?? restAfterSeconds
@@ -316,15 +416,13 @@ struct StepDraft: Identifiable {
     /// Serialize back to the compact schema. Raw units, no conversion.
     func dict(swim: Bool) -> [String: Any] {
         if isExercise {
-            var setDict: [String: Any] = exerciseRestUntilLap ? ["rest_until_lap": true] : ["rest_seconds": exerciseRestSeconds]
-            if exerciseIsTimeBased { setDict["duration_seconds"] = exerciseSetSeconds } else { setDict["reps"] = exerciseReps }
-            if let exerciseWeightKg { setDict["weight_kg"] = exerciseWeightKg }
             var d: [String: Any] = [
                 "type": "exercise",
                 "exercise_name": exerciseName,
                 "is_time_based": exerciseIsTimeBased,
-                "sets": Array(repeating: setDict, count: max(1, exerciseSets)),
+                "sets": sets.map(\.dict),
             ]
+            if let exerciseCategory { d["exercise_category"] = exerciseCategory }
             if let exerciseId { d["exercise_id"] = exerciseId }
             if let load { d["load"] = load }
             if restAfter != .lapButton { d["rest_after"] = restAfter.rawValue }
@@ -363,6 +461,40 @@ struct StepDraft: Identifiable {
             }
         }
         return d
+    }
+}
+
+extension Array where Element == StepDraft {
+    /// Set every auto-load exercise's weight to the one its last sessions call for
+    /// today (`StrengthProgression`) — the same steps the freeze resolves, so a
+    /// circuit member is judged over all its rounds.
+    mutating func applyAutoWeights(_ history: StrengthHistory) {
+        let resolved = StrengthProgression.progressing(map { $0.dict(swim: false) }) { history.sessions[$0] ?? [] }
+        for (i, dict) in zip(indices, resolved) { self[i].takeAutoWeights(from: dict, history) }
+    }
+
+    /// What the auto weights depend on.
+    var autoInput: [StepDraft.AutoInput] { flatMap(\.autoInput) }
+}
+
+extension StepDraft {
+    struct AutoInput: Hashable {
+        let id: UUID, exerciseId: String?, isAuto: Bool, reps: [Int?], rounds: Int
+    }
+
+    fileprivate var autoInput: [AutoInput] {
+        isRepeat ? children.autoInput + [.init(id: id, exerciseId: nil, isAuto: false, reps: [], rounds: repeatCount)]
+            : [.init(id: id, exerciseId: exerciseId, isAuto: autoLoad, reps: sets.map(\.reps), rounds: 1)]
+    }
+
+    fileprivate mutating func takeAutoWeights(from dict: [String: Any], _ history: StrengthHistory) {
+        if let childDicts = dict["repeat_steps"] as? [[String: Any]] {
+            for (i, child) in zip(children.indices, childDicts) { children[i].takeAutoWeights(from: child, history) }
+            return
+        }
+        hasAutoWeight = autoLoad && history.sessions[garminKey]?.first?.sets.contains { $0.weightKg != nil } == true
+        guard hasAutoWeight else { return }
+        for (i, set) in zip(sets.indices, dict["sets"] as? [[String: Any]] ?? []) { sets[i].weightKg = Coerce.double(set["weight_kg"]) }
     }
 }
 
@@ -418,5 +550,12 @@ struct WorkoutDraft {
         d["description"] = notes
         d["steps"] = steps.map { $0.dict(swim: sport == .swimming) }
         return d
+    }
+    /// Everything the form edits, comparable.
+    var fingerprint: Data? {
+        var data = workoutData()
+        data["date"] = date.timeIntervalSince1970
+        data["start_minute"] = startMinute
+        return try? JSONSerialization.data(withJSONObject: data, options: .sortedKeys)
     }
 }
