@@ -34,13 +34,13 @@ struct MarkerMilestoneTests {
         #expect(verdict("vo2max_cycling", from: 55, to: 50) == .wait)
     }
 
-    /// Stored as speed, judged in seconds: 4:50 to 4:40 /km counts, 4:50 to 4:41 does not,
+    /// Stored as speed, judged in seconds: 4:50 to 4:45 /km counts, 4:50 to 4:46 does not,
     /// and slower never does.
     @Test func aPaceImprovesBySeconds() {
         let from = 1000.0 / 290
-        #expect(verdict("lactate_threshold_speed", from: from, to: 1000.0 / 279.9)
-                == .improved(from: from, to: 1000.0 / 279.9))
-        #expect(verdict("lactate_threshold_speed", from: from, to: 1000.0 / 281) == .wait)
+        #expect(verdict("lactate_threshold_speed", from: from, to: 1000.0 / 284.9)
+                == .improved(from: from, to: 1000.0 / 284.9))
+        #expect(verdict("lactate_threshold_speed", from: from, to: 1000.0 / 286) == .wait)
         #expect(verdict("lactate_threshold_speed", from: from, to: 1000.0 / 310) == .wait)
         #expect(verdict("swim_css_speed", from: 100.0 / 110, to: 100.0 / 107.9, basis: .synced(rank: 2))
                 == .improved(from: 100.0 / 110, to: 100.0 / 107.9))
@@ -52,12 +52,12 @@ struct MarkerMilestoneTests {
         }
     }
 
-    /// 4:50 to 4:30 is two steps, 250 to 255 W one.
+    /// 4:50 to 4:40 is two steps, 250 to 255 W one.
     @Test func stepsCompareAcrossMarkers() {
         func steps(_ key: String, _ from: Double, _ to: Double) -> Double {
             MarkerMilestone(key: key, from: from, to: to, isEstimate: true, since: now).steps
         }
-        #expect(abs(steps("lactate_threshold_speed", 1000.0 / 290, 1000.0 / 270) - 2) < 1e-9)
+        #expect(abs(steps("lactate_threshold_speed", 1000.0 / 290, 1000.0 / 280) - 2) < 1e-9)
         #expect(steps("cycling_ftp", 250, 255) == 1)
     }
 

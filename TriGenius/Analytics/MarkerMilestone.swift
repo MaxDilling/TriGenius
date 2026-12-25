@@ -75,7 +75,7 @@ nonisolated extension MarkerMilestone {
         "cycling_ftp": Rule(step: 5),
         "critical_power": Rule(step: 5),
         "running_ftp": Rule(step: 10),
-        "lactate_threshold_speed": Rule(step: 10, paceMeters: 1000),
+        "lactate_threshold_speed": Rule(step: 5, paceMeters: 1000),
         "swim_css_speed": Rule(step: 2, paceMeters: 100),
     ]
 
