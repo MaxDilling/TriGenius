@@ -160,15 +160,15 @@ struct StepEditorView: View {
                     Text(child.summary(sport: sport)).lineLimit(2)
                 }
                 .reorderable(child.id, in: $step.children)
-                // macOS has no swipe-to-delete; a right-click here deletes without
-                // ever touching navigation/dismiss state — unlike a delete button
-                // inside the pushed detail view, which crashed AppKit's window
-                // layout on open (see git history).
+                // As in the workout editor's step list: on iOS the menu would take
+                // the long press that lifts the row.
+                #if os(macOS)
                 .contextMenu {
                     Button("Delete", role: .destructive) {
                         step.children.removeAll { $0.id == child.id }
                     }
                 }
+                #endif
             }
             .onDelete { step.children.remove(atOffsets: $0) }
             .movable { step.children.move(fromOffsets: $0, toOffset: $1) }
