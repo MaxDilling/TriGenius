@@ -220,6 +220,8 @@ nonisolated enum StrengthSets {
     /// Unplanned, a rest is the recorded one rounded to 15 s — none when that
     /// leaves 0, a skipped rest — and the pause after an exercise its default
     /// (until lap).
+    ///
+    /// A circuit of the plan done for two rounds or more stays one (`rounds(of:)`).
     static func plannedSteps(performed rows: [SetRow], plan: [[String: Any]] = []) -> [[String: Any]] {
         let prescribed = StrengthSession.units(planned: plan).flatMap(\.sets)
         let auto = StrengthProgression.autoKeys(plan)
@@ -229,14 +231,23 @@ nonisolated enum StrengthSets {
             index + 1 < prescribed.count && prescribed[index + 1].sameExercise(as: prescribed[index])
         }
         var out: [[String: Any]] = []
+        var circuits = plan.filter { $0["repeat_steps"] != nil }
+        /// The first row after the last circuit.
+        var start = 0
         // Within a run: the rest between its sets, and its last matched set.
         var setRest: Rest?
         var lastMatch: Int?
-        for (index, row) in rows.enumerated() {
+        for (index, row) in rows.enumerated() where index >= start {
+            if let found = circuits.indices.lazy.compactMap({ i in rounds(of: circuits[i], in: rows[index...]).map { (i, $0) } }).first {
+                out.append(found.1.step)
+                start = index + found.1.count
+                circuits.remove(at: found.0)
+                continue
+            }
             let match = matches[index]
             let target = match.map { prescribed[$0] }
             let isAuto = target?.garminKey.map(auto.contains) == true
-            let isFirst = index == 0 || !rows[index - 1].sameExercise(as: row)
+            let isFirst = index == start || !rows[index - 1].sameExercise(as: row)
             let isLast = index + 1 == rows.count || !rows[index + 1].sameExercise(as: row)
             let reps = isAuto ? target?.reps ?? row.reps : row.reps
             if isFirst { (setRest, lastMatch) = (nil, nil) }
@@ -276,6 +287,46 @@ nonisolated enum StrengthSets {
             }
         }
         return out
+    }
+
+    /// `circuit`, a plan's repeat block, as `rows` begin with it: as many rounds as
+    /// were done in full, and how many rows those are. Nil below two rounds.
+    ///
+    /// A block prescribes the same set every round. Where the rounds differed, a
+    /// member takes the set it did most often, of equally frequent ones the latest —
+    /// always reps and weight that were done together. On auto weight the plan's reps stay.
+    private static func rounds(of circuit: [String: Any], in rows: ArraySlice<SetRow>) -> (step: [String: Any], count: Int)? {
+        var children = circuit["repeat_steps"] as? [[String: Any]] ?? []
+        let members = children.indices.flatMap { child in
+            (item(children[child])?.lines ?? []).indices.map { (child: child, set: $0) }
+        }
+        let keys = children.compactMap(item).flatMap(\.lines).map { $0.set?.garminKey }
+        guard !keys.isEmpty else { return nil }
+        let done = zip(rows, rows.indices).prefix { row, index in
+            row.garminKey != nil && row.garminKey == keys[(index - rows.startIndex) % keys.count]
+        }.map(\.0)
+        let rounds = done.count / keys.count
+        guard rounds >= 2 else { return nil }
+        for (position, member) in members.enumerated() {
+            guard var sets = children[member.child]["sets"] as? [[String: Any]] else { continue }
+            var work = (0..<rounds).map { round in
+                let row = done[round * keys.count + position]
+                return SetRow(reps: row.reps, seconds: row.reps == nil ? row.seconds?.rounded() : nil, weightKg: row.weightKg)
+            }
+            if StrengthProgression.isAuto(children[member.child]) {
+                for i in work.indices { work[i].reps = Coerce.int(sets[member.set]["reps"]) ?? work[i].reps }
+            }
+            let counts = Dictionary(work.map { ($0, 1) }, uniquingKeysWith: +)
+            guard let most = counts.values.max(), let typical = work.last(where: { counts[$0] == most }) else { continue }
+            sets[member.set]["reps"] = typical.reps
+            sets[member.set]["duration_seconds"] = typical.reps == nil ? typical.seconds : nil
+            sets[member.set]["weight_kg"] = typical.weightKg
+            children[member.child]["sets"] = sets
+        }
+        var step = circuit
+        step["repeat_count"] = rounds
+        step["repeat_steps"] = children
+        return (step, rounds * keys.count)
     }
 
     /// A recorded session's `strength.exercises` as rows.

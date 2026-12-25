@@ -118,12 +118,54 @@ private func compare(_ planned: [[String: Any]], _ performed: [[String: Any]]) -
     #expect(StrengthSets.plannedSets(steps).map { $0.reps } == [8, 8])
 }
 
-@Test func aRepeatedCircuitKeepsItsRoundRest() {
-    let circuit: [String: Any] = ["type": "repeat", "repeat_count": 2, "rest_between_rounds_seconds": 90,
-                                  "repeat_steps": [plannedExercise("push_up", reps: [12]),
-                                                   plannedExercise("russian_twist", reps: [20])]]
-    let steps = StrengthSets.plannedSteps(performed: StrengthSets.plannedSets([circuit]), plan: [circuit])
-    #expect(steps.indices.map { StrengthSets.restAfter(steps, at: $0) } == [nil, .timed(seconds: 90), nil, nil])
+/// Two members, two rounds with 90 s between them.
+private func plannedCircuit(rounds: Int = 2) -> [String: Any] {
+    ["type": "repeat", "repeat_count": rounds, "rest_between_rounds_seconds": 90,
+     "repeat_steps": [plannedExercise("push_up", reps: [12]), plannedExercise("russian_twist", reps: [20])]]
+}
+
+private func performedRounds(_ rounds: [(reps: Int, kg: Double?)]) -> [StrengthSets.SetRow] {
+    rounds.flatMap { [StrengthSets.SetRow(exerciseId: "push_up", reps: $0.reps, weightKg: $0.kg),
+                      StrengthSets.SetRow(exerciseId: "russian_twist", reps: 20)] }
+}
+
+@Test func aRepeatedCircuitStaysOne() {
+    let circuit = plannedCircuit()
+    let blocks = StrengthSets.blocks(planned: StrengthSets.plannedSteps(performed: StrengthSets.plannedSets([circuit]), plan: [circuit]))
+    #expect(blocks == StrengthSets.blocks(planned: [circuit]))
+    #expect(blocks.map(\.rounds) == [2])
+    #expect(blocks.map(\.roundRestSeconds) == [90])
+}
+
+@Test func aRepeatedCircuitHasTheRoundsDone() {
+    let steps = StrengthSets.plannedSteps(performed: performedRounds([(12, nil), (12, nil), (12, nil)]), plan: [plannedCircuit()])
+    #expect(StrengthSets.blocks(planned: steps).map(\.rounds) == [3])
+}
+
+/// 8 × 20 kg twice and 10 × 15 kg once: the most frequent set, never 10 × 20. Of three
+/// different ones, the latest.
+@Test func aCircuitMemberWithUnequalRoundsRepeatsASetItDid() {
+    func member(_ rounds: [(reps: Int, kg: Double?)]) -> StrengthSets.SetRow? {
+        StrengthSets.plannedSets(StrengthSets.plannedSteps(performed: performedRounds(rounds), plan: [plannedCircuit()])).first
+    }
+    let frequent = member([(8, 20), (8, 20), (10, 15)])
+    #expect(frequent?.reps == 8 && frequent?.weightKg == 20)
+    let latest = member([(12, 10), (10, 15), (8, 20)])
+    #expect(latest?.reps == 8 && latest?.weightKg == 20)
+}
+
+@Test func anUnfinishedRoundFollowsItsCircuit() {
+    let rows = performedRounds([(12, nil), (12, nil), (12, nil)]).dropLast()
+        + [StrengthSets.SetRow(exerciseId: "back_squat", reps: 5, weightKg: 60)]
+    let steps = StrengthSets.plannedSteps(performed: Array(rows), plan: [plannedCircuit(rounds: 3), plannedExercise("back_squat", reps: [5])])
+    #expect(steps.map { $0["type"] as? String } == ["repeat", "exercise", "exercise"])
+    #expect(steps[0]["repeat_count"] as? Int == 2)
+    #expect(steps.dropFirst().map { $0["exercise_id"] as? String } == ["push_up", "back_squat"])
+}
+
+@Test func aCircuitDoneOnceIsRepeatedAsItsExercises() {
+    let steps = StrengthSets.plannedSteps(performed: performedRounds([(12, nil)]), plan: [plannedCircuit()])
+    #expect(steps.map { $0["exercise_id"] as? String } == ["push_up", "russian_twist"])
 }
 
 @Test func onlyABodyweightExerciseGoesBelowZero() {
