@@ -467,25 +467,25 @@ struct TrainingDetailView: View {
     /// Decoding a long ride's 1 Hz streams costs tens of ms — too much for a
     /// `body` pass — so it runs once per source, off the main actor.
     private func loadCharts() async {
-        let decoded = await Self.decode([record.streamsData] + legs.map(\.segment.streamsData))
+        let decoded = await Self.decode([(record.streamsData, family)] + legs.map { ($0.segment.streamsData, $0.segment.family) })
         let snapshot = await Self.resolve(
             TrainingDataStore.shared.performanceHistory(), asOf: record.date,
             keys: PerformanceHistory.scoringKeys(sport: record.sport, multisport: !legs.isEmpty))
         guard !Task.isCancelled else { return }
         let wPrime = Self.wPrime(snapshot)
         let legStreams = Array(zip(legs, decoded.dropFirst()))
-        let route = [RouteTrack(id: -1, streams: decoded[0], startingAt: 0, color: family.color)]
+        let route = [RouteTrack(id: -1, streams: decoded[0].streams, startingAt: 0, color: family.color)]
             + legStreams.map {
-                RouteTrack(id: $0.index, streams: $1, startingAt: $0.segment.offsetSeconds, color: $0.color)
+                RouteTrack(id: $0.index, streams: $1.streams, startingAt: $0.segment.offsetSeconds, color: $0.color)
             }
         charts = Charts(
-            whole: WorkoutStreamModel.models(from: decoded[0], details: details, family: family,
-                                             wPrime: wPrime),
+            whole: WorkoutStreamModel.models(from: decoded[0].streams, details: details, family: family,
+                                             wPrime: wPrime, kilometres: decoded[0].kilometres),
             legs: legStreams.map {
-                WorkoutStreamModel.models(from: $1, details: $0.segment.details, family: $0.segment.family,
-                                          wPrime: wPrime)
+                WorkoutStreamModel.models(from: $1.streams, details: $0.segment.details, family: $0.segment.family,
+                                          wPrime: wPrime, kilometres: $1.kilometres)
             },
-            race: WorkoutStreamModel.raceModels(legs: legStreams.map { ($0.segment.offsetSeconds, $1) }),
+            race: WorkoutStreamModel.raceModels(legs: legStreams.map { ($0.segment.offsetSeconds, $1.streams) }),
             route: route.compactMap { $0 },
             scoredAgainst: snapshot)
     }
@@ -506,8 +506,14 @@ struct TrainingDetailView: View {
         return (cp, kJ, String(format: "CP %d W, W′ %.1f kJ, %@", Int(cp.rounded()), kJ, source))
     }
 
-    @concurrent private static func decode(_ blobs: [Data]) async -> [[WorkoutStreams.Metric: [Double?]]] {
-        blobs.map { WorkoutStreams.decode($0) ?? [:] }
+    /// The streams of each source, and a run's kilometres.
+    @concurrent private static func decode(_ sources: [(blob: Data, family: SportFamily)]) async
+        -> [(streams: WorkoutAnalysis.Streams, kilometres: [WorkoutAnalysis.Stretch])] {
+        sources.map { source in
+            let streams = WorkoutStreams.decode(source.blob) ?? [:]
+            return (streams, source.family == .run
+                ? WorkoutAnalysis(streams, family: .run).splits(everyMeters: 1000) : [])
+        }
     }
 
     // MARK: Strength

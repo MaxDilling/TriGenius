@@ -2,8 +2,8 @@ import Foundation
 
 // MARK: - Workout analysis
 //
-// One session condensed for the coach from its stored 1 Hz streams: splits, the first
-// half against the second, and how far heart rate drifted from the output. Time is
+// One session condensed from its stored 1 Hz streams: splits, the first half against the
+// second, and how far heart rate drifted from the output. Time is
 // recorded time: a stretch without any reading for longer than `StreamPlot.holdSeconds`
 // is a pause and takes none.
 
@@ -38,7 +38,7 @@ nonisolated struct WorkoutAnalysis {
     static let minDriftSeconds = 20 * 60.0
 
     private(set) var halves: [Stretch] = []
-    /// Per distance for a run, per time for a ride.
+    /// Per distance for a run, per time for a ride — at most about 22, whatever the length.
     private(set) var splits: [Stretch] = []
     /// How much less speed (run) or power (ride) a heartbeat bought in the second half,
     /// in percent of the first.
@@ -67,7 +67,7 @@ nonisolated struct WorkoutAnalysis {
         case .run:
             if let last = distance.last {
                 let step = Self.step(last.meters, of: [1000, 2000, 5000])
-                splits = stretches(endingAt: Self.marks(step, upTo: last.meters, leastRest: 100).map(bin(meters:)))
+                splits = splits(everyMeters: step)
             }
         case .bike:
             let step = Self.step(total, of: [300, 600, 900, 1200, 1800])
@@ -86,6 +86,13 @@ nonisolated struct WorkoutAnalysis {
     }
 
     // MARK: Parts
+
+    /// The session cut every `step` metres of its recorded distance; what is left at the
+    /// end is a part of its own from 100 m on. Empty without a recorded distance.
+    func splits(everyMeters step: Double) -> [Stretch] {
+        guard let last = distance.last else { return [] }
+        return stretches(endingAt: Self.marks(step, upTo: last.meters, leastRest: 100).map(bin(meters:)))
+    }
 
     /// Consecutive parts from the start, each ending at one of the ascending bins.
     private func stretches(endingAt ends: [Double]) -> [Stretch] {

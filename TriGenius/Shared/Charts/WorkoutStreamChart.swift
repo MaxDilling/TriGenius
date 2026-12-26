@@ -36,6 +36,8 @@ struct WorkoutStreamModel: Equatable, Identifiable {
     /// Seconds in z1…z5 as bucketed at ingest — the exact figures, not a count
     /// of the buckets currently on screen.
     let zoneSeconds: [Double]?
+    /// A run's kilometres, on its pace trace only.
+    let kilometres: [WorkoutAnalysis.Stretch]
     /// What `StreamPlot` needs to lay this metric out.
     let plotMetric: StreamPlot.Metric
     /// The stream as the trace draws it (`StreamPlot.runs`), derived once: at
@@ -43,7 +45,8 @@ struct WorkoutStreamModel: Equatable, Identifiable {
     let runs: [[StreamPlot.Sample]]
 
     init(kind: Kind, binSeconds: Int, values: [Double?], reference: Reference? = nil,
-         basis: String? = nil, zones: [Double]? = nil, zoneSeconds: [Double]? = nil) {
+         basis: String? = nil, zones: [Double]? = nil, zoneSeconds: [Double]? = nil,
+         kilometres: [WorkoutAnalysis.Stretch] = []) {
         self.kind = kind
         self.basis = basis
         self.binSeconds = binSeconds
@@ -51,6 +54,7 @@ struct WorkoutStreamModel: Equatable, Identifiable {
         self.reference = reference
         self.zones = zones
         self.zoneSeconds = zoneSeconds
+        self.kilometres = kilometres
         self.plotMetric = .init(axis: kind.axis, framing: kind.framing, zones: zones,
                                 bridgesGaps: kind == .elevation, minSpan: kind.minSpan)
         self.runs = StreamPlot.runs(values: values, binSeconds: binSeconds, metric: plotMetric)
@@ -94,10 +98,12 @@ struct WorkoutStreamModel: Equatable, Identifiable {
     /// Chart models for a workout's decoded streams, in the sport's display order;
     /// pace sports render the speed stream as pace. `details` supplies the
     /// reference levels the source measured at full stream resolution. A ride with
-    /// `wPrime` — the (CP, W′) of its day and their provenance — also draws its W′ balance.
+    /// `wPrime` — the (CP, W′) of its day and their provenance — also draws its W′ balance;
+    /// a run's pace carries its `kilometres`.
     static func models(from decoded: [WorkoutStreams.Metric: [Double?]], details: [String: Any],
                        family: SportFamily,
-                       wPrime: (cp: Double, kJ: Double, basis: String)? = nil) -> [WorkoutStreamModel] {
+                       wPrime: (cp: Double, kJ: Double, basis: String)? = nil,
+                       kilometres: [WorkoutAnalysis.Stretch] = []) -> [WorkoutStreamModel] {
         let order: [(WorkoutStreams.Metric, Kind)] = switch family {
         case .bike:
             [(.speed, .speed), (.power, .power), (.heartRate, .heartRate),
@@ -128,7 +134,8 @@ struct WorkoutStreamModel: Equatable, Identifiable {
                                    },
                                    zoneSeconds: kind.zoneMetric.flatMap {
                                        ZoneDistribution.zoneSeconds(details: details, metric: $0)
-                                   })
+                                   },
+                                   kilometres: kind == .runPace ? kilometres : [])
             }
         }
         if family == .bike, let wPrime, let power = decoded[.power],

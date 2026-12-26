@@ -23,6 +23,20 @@ private func distance(_ speeds: [Double?]) -> [Double?] {
     #expect(analysis.splits.last?.endMeters == 5400)
 }
 
+@Test func everyKilometreOfALongRunWhereTheCoachGetsCoarserSplits() {
+    // 24.05 km at 4 m/s: over 22 km the coach's splits are 2 km long.
+    let run = WorkoutAnalysis([.distance: distance(Array(repeating: 4, count: 6013))], family: .run)
+    #expect(run.splits.count == 12)
+    let kilometres = run.splits(everyMeters: 1000)
+    #expect(kilometres.count == 24)
+    #expect(kilometres.allSatisfy { $0.meters!.rounded() == 1000 && $0.seconds.rounded() == 250 })
+    // 48 m are left, too few for a pace of their own; from 100 m on they are a part.
+    #expect(kilometres.last?.endMeters?.rounded() == 24000)
+    let longer = WorkoutAnalysis([.distance: distance(Array(repeating: 4, count: 6101))], family: .run)
+    #expect(longer.splits(everyMeters: 1000).last?.meters?.rounded() == 400)
+    #expect(WorkoutAnalysis([.speed: halves(4, 4, seconds: 600)], family: .run).splits(everyMeters: 1000).isEmpty)
+}
+
 @Test func aPauseTakesNoTime() {
     // 1000 m in 250 s, 120 s without any reading, 1000 m in 250 s.
     let first = (0...250).map { Double($0) * 4 as Double? }

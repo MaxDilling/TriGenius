@@ -81,6 +81,8 @@ struct WorkoutStreamDetail: View {
     }
 
     private static let minChartHeight: CGFloat = 240
+    /// How much of the kilometres shows below the chart, so they can be found.
+    private static let peek: CGFloat = 120
 
     init(title: String, model: WorkoutStreamModel, overlays: [WorkoutStreamModel] = [],
          bands: [WorkoutStreamChart.Band] = []) {
@@ -91,36 +93,45 @@ struct WorkoutStreamDetail: View {
         _zoom = State(initialValue: .init(full: model.spanSeconds, binSeconds: model.binSeconds))
     }
 
-    private var chartHeight: CGFloat { max(Self.minChartHeight, viewport - rest) }
+    private var chartHeight: CGFloat {
+        max(Self.minChartHeight, viewport - rest - (model.kilometres.count > 1 ? Self.peek : 0))
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                    HStack(alignment: .top) {
-                        readout
-                        Spacer(minLength: 0)
-                        controls
+                VStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                        HStack(alignment: .top) {
+                            readout
+                            Spacer(minLength: 0)
+                            controls
+                        }
+                        WorkoutStreamChart(model: model, overlay: overlay, bands: bands,
+                                           height: chartHeight, zoom: $zoom,
+                                           highlight: $hoveredZone, reading: $reading)
+                        let stats = summary
+                        if !stats.isEmpty {
+                            StatStrip(title: reading.map { "At " + model.timeLabel($0.vertex.offset, withSeconds: true) }
+                                          ?? "Visible range",
+                                      stats: stats)
+                        }
                     }
-                    WorkoutStreamChart(model: model, overlay: overlay, bands: bands,
-                                       height: chartHeight, zoom: $zoom,
-                                       highlight: $hoveredZone, reading: $reading)
-                    let stats = summary
-                    if !stats.isEmpty {
-                        StatStrip(title: reading.map { "At " + model.timeLabel($0.vertex.offset, withSeconds: true) }
-                                      ?? "Visible range",
-                                  stats: stats)
+                    .padding(Theme.Spacing.l)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                        rest = $0 - chartHeight
                     }
-                }
-                .padding(Theme.Spacing.l)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
-                    rest = $0 - chartHeight
+                    if model.kilometres.count > 1 {
+                        KilometreCard(splits: model.kilometres)
+                            .padding([.horizontal, .bottom], Theme.Spacing.l)
+                    }
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.height - $0.safeAreaInsets.top - $0.safeAreaInsets.bottom
             } action: { viewport = $0 }
+            .background(Color.appBackground)
             .navigationTitle(title)
             #if !os(macOS)
             .navigationBarTitleDisplayMode(.inline)
