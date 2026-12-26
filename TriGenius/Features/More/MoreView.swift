@@ -85,5 +85,5 @@ struct MoreView<Destination: View>: View {
         }
     }
 
-    private func loadPeriod() { period = ATPEngine.current()?.currentWeek?.period }
+    private func loadPeriod() { period = TrainingDataStore.shared.seasonLayout().current()?.period }
 }

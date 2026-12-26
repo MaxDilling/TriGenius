@@ -8,7 +8,7 @@ import Foundation
 // transition tail).
 
 /// One week's period placement, before any TSS is assigned.
-struct ATPWeekShell: Sendable {
+struct ATPWeekShell: ATPWeek, Sendable {
     let weekStart: Date          // Monday, start of day
     let period: ATPPeriod
     let periodWeekIndex: Int     // 1-based within the contiguous run of this period
@@ -16,6 +16,24 @@ struct ATPWeekShell: Sendable {
     let isTaper: Bool
     let weeksToNextEvent: Int?
     let nextEventID: String?
+}
+
+/// A week of the season, with or without its load.
+protocol ATPWeek {
+    var weekStart: Date { get }
+    var weeksToNextEvent: Int? { get }
+}
+
+extension Sequence where Element: ATPWeek {
+    /// The week whose Mon–Sun span contains `today`, else the first upcoming one.
+    func current(today: Date = Date()) -> Element? {
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: today)
+        return first {
+            let end = cal.date(byAdding: .day, value: 6, to: $0.weekStart) ?? $0.weekStart
+            return today >= $0.weekStart && today <= end
+        } ?? first { ($0.weeksToNextEvent ?? -1) >= 0 }
+    }
 }
 
 enum ATPPeriodization {

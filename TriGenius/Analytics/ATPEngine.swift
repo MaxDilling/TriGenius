@@ -35,7 +35,7 @@ struct ATPRaceWeek: Sendable {
 }
 
 /// One week of the finished plan. No CTL fields — those live in `ATPPlan`'s curves.
-struct ATPWeekPlan: Sendable, Identifiable {
+struct ATPWeekPlan: ATPWeek, Sendable, Identifiable {
     let weekStart: Date
     var id: Date { weekStart }
     let period: ATPPeriod

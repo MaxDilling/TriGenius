@@ -52,11 +52,15 @@ extension TrainingDataStore {
         return ((try? context.fetch(descriptor)) ?? []).map(\.input)
     }
 
-    /// The Mondays of the season plan's recovery weeks — from its layout alone, which
-    /// needs no fitness history. Never a taper or race week.
+    /// The season plan's weeks without their load, which alone needs the fitness history.
+    /// Empty without a plan.
+    func seasonLayout() -> [ATPWeekShell] {
+        atpParams().map { ATPPeriodization.layout(params: $0, events: atpEvents()) } ?? []
+    }
+
+    /// The Mondays of the season plan's recovery weeks. Never a taper or race week.
     func recoveryWeeks() -> Set<Date> {
-        guard let params = atpParams() else { return [] }
-        return Set(ATPPeriodization.layout(params: params, events: atpEvents()).filter(\.isRecovery).map(\.weekStart))
+        Set(seasonLayout().filter(\.isRecovery).map(\.weekStart))
     }
 
     func atpEvent(id: String) -> ATPEventInput? {

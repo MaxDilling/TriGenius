@@ -61,3 +61,15 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
     #expect(!shells[2].isRecovery)   // build1 start
     #expect(!shells[5].isRecovery)   // build2 start
 }
+
+@Test func current_weekOfToday_elseFirstUpcoming() {
+    let s = monday()
+    let shells = ATPPeriodization.layout(params: params(s), events: [event(weeks(s, 10), .a)])
+    let sunday = cal.date(byAdding: .day, value: 20, to: s)!
+
+    #expect(shells.current(today: sunday)?.weekStart == weeks(s, 2))
+    // Before the season its first week, after it still the first with an event ahead.
+    #expect(shells.current(today: weeks(s, -3))?.weekStart == s)
+    #expect(shells.current(today: weeks(s, 30))?.weekStart == s)
+    #expect([ATPWeekShell]().current() == nil)
+}

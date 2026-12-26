@@ -5,16 +5,7 @@
 import SwiftUI
 
 extension ATPPlan {
-    /// The week whose Mon–Sun span contains today; falls back to the first upcoming
-    /// week (mirrors `ATPView.currentWeek`).
-    var currentWeek: ATPWeekPlan? {
-        let cal = Calendar.current
-        let today = cal.startOfDay(for: Date())
-        return weeks.first {
-            let end = cal.date(byAdding: .day, value: 6, to: $0.weekStart) ?? $0.weekStart
-            return today >= $0.weekStart && today <= end
-        } ?? weeks.first { ($0.weeksToNextEvent ?? -1) >= 0 }
-    }
+    var currentWeek: ATPWeekPlan? { weeks.current() }
 }
 
 struct TrainingPlanBanner: View {
