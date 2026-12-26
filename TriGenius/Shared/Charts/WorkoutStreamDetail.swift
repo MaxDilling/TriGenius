@@ -194,6 +194,9 @@ struct WorkoutStreamDetail: View {
                     let label = switch other.kind {
                     case .wPrimeBalance where vertex == nil: "Lowest W′"
                     case .heartRate: "HR"
+                    case .verticalOscillation: "Oscillation"
+                    case .groundContactTime: "Contact"
+                    case .strideLength: "Stride"
                     default: other.kind.label
                     }
                     stats.append((label, other.kind.format(value)))

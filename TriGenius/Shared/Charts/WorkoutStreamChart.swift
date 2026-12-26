@@ -12,6 +12,7 @@ import Charts
 struct WorkoutStreamModel: Equatable, Identifiable {
     enum Kind: String {
         case speed, power, wPrimeBalance, heartRate, runPace, swimPace, bikeCadence, runCadence, elevation
+        case verticalOscillation, groundContactTime, strideLength
     }
     /// A *measured* level drawn as a rule across the plot — normalized power on
     /// a bike power trace. Never an average standing in for one that is missing.
@@ -103,7 +104,9 @@ struct WorkoutStreamModel: Equatable, Identifiable {
              (.cadence, .bikeCadence), (.elevation, .elevation)]
         case .run:
             [(.speed, .runPace), (.heartRate, .heartRate), (.power, .power),
-             (.cadence, .runCadence), (.elevation, .elevation)]
+             (.cadence, .runCadence), (.verticalOscillation, .verticalOscillation),
+             (.groundContactTime, .groundContactTime), (.strideLength, .strideLength),
+             (.elevation, .elevation)]
         case .swim:
             [(.speed, .swimPace), (.heartRate, .heartRate)]
         case .strength:
@@ -113,9 +116,12 @@ struct WorkoutStreamModel: Equatable, Identifiable {
                 ? [(.speed, .speed)] : [])
             + [(.heartRate, .heartRate), (.elevation, .elevation)]
         }
-        var models = order.compactMap { metric, kind in
-            decoded[metric].map {
-                WorkoutStreamModel(kind: kind, binSeconds: WorkoutStreams.binSeconds, values: $0,
+        var models = order.compactMap { metric, kind -> WorkoutStreamModel? in
+            decoded[metric].flatMap { stream in
+                // A zero is the runner standing still, not a stride of no length.
+                let values = kind.isRunningForm ? stream.map { $0.flatMap { $0 > 0 ? $0 : nil } } : stream
+                guard values.contains(where: { $0 != nil }) else { return nil }
+                return WorkoutStreamModel(kind: kind, binSeconds: WorkoutStreams.binSeconds, values: values,
                                    reference: reference(kind, details),
                                    zones: kind.zoneMetric.flatMap {
                                        ZoneDistribution.zoneBounds(details: details, metric: $0)
@@ -192,6 +198,9 @@ extension WorkoutStreamModel.Kind {
         case .runPace, .swimPace: "Pace"
         case .bikeCadence, .runCadence: "Cadence"
         case .elevation: "Elevation"
+        case .verticalOscillation: "Vertical oscillation"
+        case .groundContactTime: "Ground contact time"
+        case .strideLength: "Stride length"
         }
     }
 
@@ -205,6 +214,9 @@ extension WorkoutStreamModel.Kind {
         case .swimPace: Theme.Palette.sport(.swim)
         case .bikeCadence, .runCadence: Theme.Palette.success
         case .elevation: .gray
+        case .verticalOscillation: .teal
+        case .groundContactTime: .brown
+        case .strideLength: .indigo
         }
     }
 
@@ -230,6 +242,7 @@ extension WorkoutStreamModel.Kind {
         case .runPace: .inverse(scale: 1000, floor: 0.5)
         case .swimPace: .inverse(scale: 100, floor: 0.2)
         case .speed: .linear(3.6)
+        case .strideLength: .linear(0.01)
         default: .linear(1)
         }
     }
@@ -237,6 +250,8 @@ extension WorkoutStreamModel.Kind {
     /// Whether the stream is speed in m/s — pace kinds store speed too — and so
     /// integrates to a distance.
     var isSpeed: Bool { [.speed, .runPace, .swimPace].contains(self) }
+
+    var isRunningForm: Bool { [.verticalOscillation, .groundContactTime, .strideLength].contains(self) }
 
     /// The narrowest span the axis frames, in plot units — a steady stretch
     /// stays a steady line instead of filling the plot.
@@ -246,6 +261,9 @@ extension WorkoutStreamModel.Kind {
         case .elevation: 50
         case .runPace: 60
         case .swimPace: 20
+        case .verticalOscillation: 3
+        case .groundContactTime: 60
+        case .strideLength: 0.4
         default: 0
         }
     }
@@ -255,6 +273,7 @@ extension WorkoutStreamModel.Kind {
     var framing: StreamPlot.Framing {
         switch self {
         case .heartRate, .elevation: .tight
+        case .verticalOscillation, .groundContactTime, .strideLength: .typical
         default: .fromZero
         }
     }
@@ -263,6 +282,8 @@ extension WorkoutStreamModel.Kind {
     func axisLabel(_ display: Double) -> String {
         switch self {
         case .runPace, .swimPace: MMSS.format(display)
+        case .verticalOscillation: String(format: "%.1f", display)
+        case .strideLength: String(format: "%.2f", display)
         default: "\(Int(display.rounded()))"
         }
     }
@@ -277,7 +298,9 @@ extension WorkoutStreamModel.Kind {
         case .swimPace: "/100m"
         case .bikeCadence: "rpm"
         case .runCadence: "spm"
-        case .elevation: "m"
+        case .elevation, .strideLength: "m"
+        case .verticalOscillation: "cm"
+        case .groundContactTime: "ms"
         }
     }
 

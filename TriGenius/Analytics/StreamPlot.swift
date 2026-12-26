@@ -38,7 +38,12 @@ nonisolated enum StreamPlot {
     }
 
     /// How the axis frames its data. An inverting axis ignores this — see `domain`.
-    enum Framing { case fromZero, tight }
+    enum Framing {
+        case fromZero, tight
+        /// The 2nd to the 98th percentile: running form, where the first steps after a
+        /// stop read far outside every stride of the run.
+        case typical
+    }
 
     /// Everything about a metric the geometry needs; the view's `Kind` supplies it.
     struct Metric: Equatable {
@@ -50,7 +55,7 @@ nonisolated enum StreamPlot {
         /// Whether an unrecorded stretch is held across without limit, rather
         /// than breaking the trace once it outlasts `holdSeconds`.
         let bridgesGaps: Bool
-        /// The narrowest span a tight or inverting axis may frame, in plot units,
+        /// The narrowest span any frame but `.fromZero` may take, in plot units,
         /// so a near-flat stretch is not blown up across the whole plot.
         var minSpan: Double = 0
     }
@@ -295,20 +300,25 @@ nonisolated enum StreamPlot {
     }
 
     /// Rate/effort metrics anchor at zero, reaching below it only where a value does (an
-    /// overdrawn W′ balance); level metrics tighten to the data; an
-    /// inverting axis reverses and scales to the 98th percentile so a lone
-    /// walk/stop spike clips instead of squashing the run. A tight or inverting
-    /// frame is widened to `minSpan` around its centre. Read from the raw bins
+    /// overdrawn W′ balance); level metrics tighten to the data, `.typical` ones to its
+    /// 2nd to 98th percentile; an inverting axis reverses and scales to the 98th
+    /// percentile, so a lone walk/stop spike clips instead of squashing the run. Any
+    /// frame but `.fromZero` is widened to `minSpan` around its centre. Read from the raw bins
     /// of whatever stretch is passed, so resizing the plot never moves the axis.
     static func domain(values: some Collection<Double?>, metric: Metric) -> Domain {
         let plots = values.compactMap { $0 }.filter(metric.axis.isMoving).map(metric.axis.display)
-        guard let first = plots.min(), let last = plots.max(), last > 0 else {
+        guard var first = plots.min(), let last = plots.max(), last > 0 else {
             return Domain(lo: 0, hi: 1, reversed: false)
         }
         if case .fromZero = metric.framing, !metric.axis.isInverting {
             return Domain(lo: min(first, 0) * 1.1, hi: last * 1.1, reversed: false)
         }
-        let top = metric.axis.isInverting ? plots.sorted()[Int(0.98 * Double(plots.count - 1))] : last
+        var top = last
+        if metric.axis.isInverting || metric.framing == .typical {
+            let sorted = plots.sorted()
+            top = sorted[Int(0.98 * Double(plots.count - 1))]
+            if metric.framing == .typical { first = sorted[Int((0.02 * Double(plots.count - 1)).rounded(.up))] }
+        }
         let widen = max(metric.minSpan - (top - first), 0) / 2
         let (lo, hi) = (first - widen, top + widen)
         let pad = max((hi - lo) * 0.15, hi * 0.02)

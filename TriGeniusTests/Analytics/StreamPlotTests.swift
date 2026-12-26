@@ -293,6 +293,15 @@ struct StreamPlotDomainTests {
         #expect(domain.bounds == [430, 170])
     }
 
+    /// Running form leaves the odd stride out at both ends: over 100…200 the axis
+    /// spans the 2nd (102) to the 98th percentile (198), padded by 0.15 × 96 = 14.4.
+    @Test func runningFormFramesTheTypicalStrides() {
+        let form = StreamPlot.Metric(axis: .linear(1), framing: .typical,
+                                     zones: nil, bridgesGaps: false)
+        let domain = StreamPlot.domain(values: (100...200).map(Double.init), metric: form)
+        #expect(domain == StreamPlot.Domain(lo: 102 - 0.15 * 96, hi: 198 + 0.15 * 96, reversed: false))
+    }
+
     /// A near-flat stretch widens to `minSpan` around its centre before the
     /// padding: 140…150 is 10 wide, so 10 is added each side → 130…160, then
     /// padded by max(0.15 × 30, 0.02 × 160) = 4.5.

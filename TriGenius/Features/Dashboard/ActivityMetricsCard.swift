@@ -40,6 +40,15 @@ struct ActivityMetricsCard: View {
         } else if let cadence = Coerce.int(cycling?["avg_cadence_rpm"]) {
             rows.append(.init(label: "Avg Cadence", value: "\(cadence) rpm", icon: "bicycle"))
         }
+        for (key, kind, label, icon): (String, WorkoutStreamModel.Kind, String, String) in [
+            ("avg_vertical_oscillation_cm", .verticalOscillation, "Avg Vertical Oscillation", "arrow.up.and.down"),
+            ("avg_ground_contact_time_ms", .groundContactTime, "Avg Ground Contact", "shoeprints.fill"),
+            ("avg_stride_length_cm", .strideLength, "Avg Stride Length", "arrow.left.and.right"),
+        ] {
+            if let value = Coerce.double(running?[key]), value > 0 {
+                rows.append(.init(label: label, value: kind.format(value), icon: icon))
+            }
+        }
         if let power = Coerce.int(cycling?["avg_power_w"]) ?? Coerce.int(running?["avg_power_w"]) {
             rows.append(.init(label: "Avg Power", value: "\(power) W", icon: "bolt"))
         }
