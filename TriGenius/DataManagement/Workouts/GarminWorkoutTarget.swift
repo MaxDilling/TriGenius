@@ -36,6 +36,11 @@ struct GarminWorkoutTarget: WorkoutSyncTarget {
         return Self.parse(await service.deleteWorkout(workoutId: externalId))
     }
 
+    func takeOverObstacle(externalId: String) async -> String? {
+        guard await isAvailable else { return "Connect Garmin first: TriGenius has to take this workout over there." }
+        return await service.takeOverObstacle(workoutId: externalId)
+    }
+
     /// Map a `GarminService` "✓/✗ <msg>\n<json>" result to a `WorkoutWriteResult`,
     /// pulling out `workout_id` when present.
     private static func parse(_ result: String) -> WorkoutWriteResult {

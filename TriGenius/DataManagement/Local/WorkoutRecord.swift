@@ -25,8 +25,11 @@ final class WorkoutRecord {
     /// Plan CRUD refuses the row: a race follows its ATP event, an adaptive
     /// suggestion is the provider's to change.
     var isReadOnly: Bool { source == TrainingDataStore.raceSource || isAdaptiveSuggestion }
-    /// Whether the plan can become the first day of a series: only one the app owns.
-    var canRepeat: Bool { source == "local" }
+    /// Whether the plan was made at a provider and is still the provider's.
+    var isProvidersPlan: Bool { isPlanned && source != "local" && source != TrainingDataStore.raceSource }
+    /// Whether the plan can become the first day of a series. A provider's is taken over
+    /// for that (`TrainingDataStore.takeOver`).
+    var canRepeat: Bool { !isReadOnly && !(isProvidersPlan && isCompleted) }
     /// Start-of-day date the workout belongs to (local), used for daily buckets.
     /// The *effective* date every reader consumes: the planned day while the row is
     /// an open plan, the actual start day once completed — a plan done a day early

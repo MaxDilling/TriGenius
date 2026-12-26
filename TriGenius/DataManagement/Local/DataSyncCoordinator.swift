@@ -618,6 +618,23 @@ final class DataSyncCoordinator {
         WriteTarget.allCases.first { $0.refKey == plan.source } ?? AppSettings.storedWriteTarget()
     }
 
+    /// Pass a change of the plan `id` on to the targets besides `active` that hold it: one
+    /// made in Garmin Connect stays there while new plans go to the watch, and so does one
+    /// pushed before the write target changed. A target that can't be written to right now
+    /// is left out. Returns the one that failed, else `result` under `active`.
+    private func passOn(id: String, after result: WorkoutWriteResult, on active: WriteTarget,
+                        _ change: (WorkoutSyncTarget, String) async -> WorkoutWriteResult) async -> (target: WriteTarget, result: WorkoutWriteResult) {
+        var outcome = (target: active, result: result)
+        for other in WriteTarget.allCases where other != active {
+            guard let ref = store.scheduledWorkout(id: id)?.externalId(for: other) else { continue }
+            let target = makeTarget(other)
+            guard await target.isAvailable else { continue }
+            let sent = await change(target, ref)
+            if !sent.success, outcome.result.success { outcome = (other, sent) }
+        }
+        return outcome
+    }
+
     /// Create a locally-owned plan from a raw `workout_data` dict (run through
     /// `prepared` — the one normalization path) and push it to the active write
     /// target, unless its automatic values wait to be set. `templateId` links it
@@ -674,8 +691,8 @@ final class DataSyncCoordinator {
             guard errors.isEmpty else { return .rejected(errors) }
             write(full, to: existing, replacing: replacing, deload: deload)
             let name = existing.name
-            let result = await freezeOnTarget(id: id, ref: ref, target: makeTarget(writeTarget))
-            return .success(PlanWriteOutcome(planId: id, name: name, notes: notes, targetName: writeTarget.displayName,
+            let (sentTo, result) = await freezeOnTarget(id: id, ref: ref, target: makeTarget(writeTarget))
+            return .success(PlanWriteOutcome(planId: id, name: name, notes: notes, targetName: sentTo.displayName,
                                              pushed: result.success, pushMessage: result.success ? "" : result.message))
         }
         let (workoutData, notes, errors) = editsSteps ? prepared(content, on: existing.date, lightened: lightens) : (raw, [], [])
@@ -703,9 +720,10 @@ final class DataSyncCoordinator {
                 store.setExternalRef(id: id, target: writeTarget.refKey, externalId: ext)
             }
         }
+        let (sentTo, sent) = await passOn(id: id, after: result, on: writeTarget) { await $0.update(externalId: $1, payload) }
         return .success(PlanWriteOutcome(planId: id, name: name, notes: notes,
-                                targetName: writeTarget.displayName,
-                                pushed: result.success, pushMessage: result.success ? "" : result.message))
+                                targetName: sentTo.displayName,
+                                pushed: sent.success, pushMessage: sent.success ? "" : sent.message))
     }
 
     /// Store `workoutData` as the content of `plan`, with the TSS its steps give.
@@ -752,6 +770,13 @@ final class DataSyncCoordinator {
                                             pushed: false, pushMessage: moved.message)
                 }
             }
+            let (sentTo, sent) = await passOn(id: id, after: .init(success: true, externalId: nil, message: ""), on: writeTarget) {
+                await $0.move(externalId: $1, to: toDate, from: fromDate)
+            }
+            guard sent.success else {
+                return PlanWriteOutcome(planId: id, name: name, notes: [], targetName: sentTo.displayName,
+                                        pushed: false, pushMessage: sent.message)
+            }
             if PlanResolution.isDue(date), case .success(let outcome)? = await updatePlan(id: id, workoutData: content) {
                 return outcome
             }
@@ -767,9 +792,12 @@ final class DataSyncCoordinator {
                 store.setExternalRef(id: id, target: writeTarget.refKey, externalId: ext)
             }
         }
+        let (sentTo, sent) = await passOn(id: id, after: result, on: writeTarget) {
+            await $0.move(externalId: $1, to: toDate, from: fromDate)
+        }
         return PlanWriteOutcome(planId: id, name: name, notes: [],
-                                targetName: writeTarget.displayName,
-                                pushed: result.success, pushMessage: result.success ? "" : result.message)
+                                targetName: sentTo.displayName,
+                                pushed: sent.success, pushMessage: sent.success ? "" : sent.message)
     }
 
     /// Delete a planned workout locally and from *every* write target it was pushed
@@ -909,25 +937,26 @@ final class DataSyncCoordinator {
     /// took it. A failed push leaves the plan due, for the next reconcile to repeat; so does
     /// a push the app never got to store, and as the stored plan is still the full one, the
     /// same version is sent again.
-    private func freezeOnTarget(id: String, ref: String, target: WorkoutSyncTarget) async -> WorkoutWriteResult {
+    private func freezeOnTarget(id: String, ref: String, target: WorkoutSyncTarget) async -> (WriteTarget, WorkoutWriteResult) {
         func version(_ plan: WorkoutRecord) -> NSDictionary {
             WorkoutPayloadBuilder.workoutData(from: plan)
                 .merging(["date": plan.date, "deload": plan.deloadState, "completed": plan.isCompleted]) { $1 } as NSDictionary
         }
-        guard let plan = store.scheduledWorkout(id: id) else { return .failure("The workout is gone.") }
+        guard let plan = store.scheduledWorkout(id: id) else { return (target.target, .failure("The workout is gone.")) }
         let before = version(plan)
         let lightens = isLightened(plan.deload, sport: plan.sport, on: plan.date)
         let (workoutData, _, errors) = prepared(WorkoutPayloadBuilder.workoutData(from: plan), on: plan.date, lightened: lightens)
-        guard errors.isEmpty else { return .failure(errors.joined(separator: "; ")) }
-        let result = await target.update(externalId: ref, PlannedWorkout(workoutData: workoutData, date: DateFormatter.ymd.string(from: plan.date)))
-        guard result.success, let current = store.scheduledWorkout(id: id), !current.isCompleted else { return result }
+        guard errors.isEmpty else { return (target.target, .failure(errors.joined(separator: "; "))) }
+        let payload = PlannedWorkout(workoutData: workoutData, date: DateFormatter.ymd.string(from: plan.date))
+        let result = await target.update(externalId: ref, payload)
+        guard result.success, let current = store.scheduledWorkout(id: id), !current.isCompleted else { return (target.target, result) }
         guard version(current) == before else {
             // Changed during the push, which may have landed last: the target gets the plan as it is now.
-            return await target.update(externalId: ref, PlannedWorkout(workoutData: WorkoutPayloadBuilder.workoutData(from: current),
-                                                                       date: DateFormatter.ymd.string(from: current.date)))
+            return (target.target, await target.update(externalId: ref, PlannedWorkout(
+                workoutData: WorkoutPayloadBuilder.workoutData(from: current), date: DateFormatter.ymd.string(from: current.date))))
         }
         write(workoutData, to: current, deload: lightens ? .applied : nil)
-        return result
+        return await passOn(id: id, after: result, on: target.target) { await $0.update(externalId: $1, payload) }
     }
 
     /// Save a library template — new, or `template` replaced — and carry the
@@ -1016,13 +1045,18 @@ final class DataSyncCoordinator {
         return []
     }
 
-    /// Make the stored plan `id` the first workout of a series. Only a plan of the app's
-    /// own (`WorkoutRecord.canRepeat`): the slot id would cut a provider's from its origin.
+    /// Make the stored plan `id` the first workout of a series. One made at a provider
+    /// becomes the app's own with it, as far as the provider leaves it to the athlete.
     func repeatPlan(id: String, rule: Recurrence) async -> [String] {
-        guard let plan = editablePlan(id: id) else { return [] }
-        guard plan.canRepeat else {
-            return ["This workout was planned in \(pushTarget(for: plan).displayName), so it can’t repeat here. Save it as a template and repeat that."]
+        guard let asked = editablePlan(id: id), asked.canRepeat else { return [] }
+        if asked.isProvidersPlan {
+            let target = pushTarget(for: asked)
+            if let ref = asked.externalId(for: target), let obstacle = await makeTarget(target).takeOverObstacle(externalId: ref) {
+                return [obstacle]
+            }
         }
+        // A sync may have replaced the row, or an activity completed it, while the provider was asked.
+        guard let plan = editablePlan(id: id), plan.canRepeat else { return ["This workout has changed. Open it again to repeat it."] }
         guard let data = WorkoutPayloadBuilder.templateData(from: plan) else { return [PlanSeed.unavailable(plan)] }
         let (template, errors) = seriesTemplate(data, linked: plan.templateId, day: rule.start)
         guard let template else { return errors }

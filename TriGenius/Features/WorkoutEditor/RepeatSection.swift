@@ -19,6 +19,8 @@ struct RepeatSection: View {
     let day: Date
     let startMinute: Int?
     let place: Place
+    /// The provider the plan was made at, while it is still the provider's.
+    var provider: String?
 
     private enum Ending: Hashable { case never, on, after }
 
@@ -69,6 +71,8 @@ struct RepeatSection: View {
                 : "The other open workouts of the series from today on are deleted. This one stays."
         }
         return switch place {
+        case .plan where provider != nil:
+            "TriGenius takes this workout over from \(provider ?? ""): from now on change, move and delete it here. Planned 4 weeks ahead and kept as a template in your library."
         case .plan: "Planned 4 weeks ahead and kept as a template in your library."
         case .series: "Repeat changes the whole series, everything else only this day. To change every workout, edit the series."
         case .template: "Planned 4 weeks ahead. Changes here reach every workout of the series that you haven’t changed yourself and that is more than 4 days away."

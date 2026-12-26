@@ -48,6 +48,9 @@ protocol WorkoutSyncTarget {
     func move(externalId: String, to date: String, from: String?) async -> WorkoutWriteResult
     func delete(externalId: String) async -> WorkoutWriteResult
 
+    /// Why the app can't take over a workout made on this target; nil when it can.
+    func takeOverObstacle(externalId: String) async -> String?
+
     /// Remove every workout this target has scheduled whose external id is *not* in
     /// `keeping` — orphans left when a plan was deleted through a path other than
     /// `delete`, or when a store reset lost the refs. Reconciliation passes the live
@@ -60,6 +63,9 @@ extension WorkoutSyncTarget {
     /// provider copy is authoritative rather than mirror-of-local (Garmin), does not
     /// prune.
     func prune(keeping liveExternalIds: Set<String>) async {}
+
+    /// Default for a target no workout is read from.
+    func takeOverObstacle(externalId: String) async -> String? { nil }
 }
 
 /// Builds the active `WorkoutSyncTarget` for the athlete's chosen write target.

@@ -8,7 +8,9 @@ import Testing
 
 @MainActor
 private final class StubTarget: WorkoutSyncTarget {
-    let target = AppSettings.storedWriteTarget()
+    let target: WriteTarget
+    var obstacle: String?
+    var deletes: [String] = []
     var available = true
     var succeeds = true
     var updates: [PlannedWorkout] = []
@@ -16,7 +18,9 @@ private final class StubTarget: WorkoutSyncTarget {
     /// Runs while an update is under way.
     var duringUpdate: (() -> Void)?
 
+    init(_ target: WriteTarget = AppSettings.storedWriteTarget()) { self.target = target }
     var isAvailable: Bool { get async { available } }
+    func takeOverObstacle(externalId: String) async -> String? { obstacle }
     private var result: WorkoutWriteResult { succeeds ? .init(success: true, externalId: "ref", message: "") : .failure("offline") }
     func schedule(_ workout: PlannedWorkout) async -> WorkoutWriteResult { result }
     func update(externalId: String, _ workout: PlannedWorkout) async -> WorkoutWriteResult {
@@ -31,7 +35,10 @@ private final class StubTarget: WorkoutSyncTarget {
         moves.append(date)
         return result
     }
-    func delete(externalId: String) async -> WorkoutWriteResult { result }
+    func delete(externalId: String) async -> WorkoutWriteResult {
+        deletes.append(externalId)
+        return result
+    }
 }
 
 @MainActor
@@ -133,14 +140,6 @@ struct PlanFreezeTests {
         #expect(stored?.date == later)
     }
 
-    @Test func aProvidersPlanDoesNotRepeat() async {
-        plan(source: "garmin")
-        let rule = Recurrence(weekdays: [1, 2, 3, 4, 5, 6, 7], start: DateFormatter.ymd.string(from: tomorrow))
-        let errors = await sync.repeatPlan(id: "garmin:run", rule: rule)
-        #expect(errors.count == 1 && store.templates().isEmpty)
-        #expect(store.scheduledWorkout(id: "garmin:run") != nil)
-    }
-
     @Test func onlyTheReconcileAfterASyncExtendsASeries() async throws {
         let template = WorkoutTemplate()
         #expect(store.saveTemplate(["name": "Run", "sport": "running", "duration_minutes": 30], replacing: template).isEmpty)
@@ -202,5 +201,117 @@ struct PlanFreezeTests {
         try store.context.save()
         let lines = TrainingContext.recentLines(family: .run, store: store, now: .now)
         #expect(lines.map { $0.contains(TrainingContext.lighterMark) } == [true, true, false, false, false, false])
+    }
+}
+
+// Repeating a workout made in Garmin Connect. Garmin and the watch are two stubs, so the
+// write target set in the simulator doesn't matter.
+
+@MainActor
+struct GarminTakeOverTests {
+    private let store: TrainingDataStore
+    private let garmin = StubTarget(.garmin)
+    private let watch = StubTarget(.appleWatch)
+    private let sync: DataSyncCoordinator
+    private let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now))!
+    private var rule: Recurrence {
+        Recurrence(weekdays: [Calendar.current.component(.weekday, from: tomorrow)], start: DateFormatter.ymd.string(from: tomorrow))
+    }
+
+    init() throws {
+        let store = TrainingDataStore(container: try ModelContainer(
+            for: TrainingDataStore.schema,
+            configurations: ModelConfiguration(schema: TrainingDataStore.schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)))
+        self.store = store
+        sync = DataSyncCoordinator(store: store) { [garmin, watch] in $0 == .garmin ? garmin : watch }
+        store.ingestScheduled([mirror()])
+    }
+
+    /// The workout as a Garmin sync brings it.
+    private func mirror(coach: Bool = false) -> IngestedScheduledWorkout {
+        IngestedScheduledWorkout(id: "garmin:77", source: "garmin", date: tomorrow, sport: "running", name: "Run",
+                                 targetDurationMinutes: 60, targetTSS: 60, notes: "",
+                                 stepsJSON: #"[{"type":"interval","duration_seconds":3600}]"#, isAdaptiveSuggestion: coach)
+    }
+    private func plans() throws -> [WorkoutRecord] {
+        try store.context.fetch(FetchDescriptor<WorkoutRecord>()).filter { $0.date == tomorrow }
+    }
+    /// What a sync does with a calendar that still holds the workout.
+    private func garminSync() {
+        let own = store.externalRefIds(target: "garmin", source: "local")
+        store.clearStaleWriteRefs(target: "garmin", present: ["77"], from: tomorrow, to: tomorrow)
+        store.replaceScheduled(source: "garmin", from: tomorrow, to: tomorrow, with: own.contains("77") ? [] : [mirror()])
+    }
+
+    @Test func itBecomesTheFirstDayOfTheSeries() async throws {
+        #expect(await sync.repeatPlan(id: "garmin:77", rule: rule).isEmpty)
+        let plan = try #require(try plans().first)
+        let template = try #require(store.templates().first)
+        #expect(try plans().count == 1 && plan.source == "local" && plan.externalRefs["garmin"] == "77")
+        #expect(plan.id == Recurrence.planId(template: template.id, day: DateFormatter.ymd.string(from: tomorrow)))
+        #expect(plan.name == "Run" && plan.targetDurationMinutes == 60 && plan.templateId == template.id)
+    }
+
+    @Test func theNextSyncBringsNoSecondOne() async throws {
+        _ = await sync.repeatPlan(id: "garmin:77", rule: rule)
+        garminSync()
+        await sync.reconcileWriteTarget(AppSettings.storedWriteTarget())
+        #expect(try plans().count == 1 && plans().first?.externalRefs["garmin"] == "77")
+    }
+
+    @Test func editsMovesAndDeletesReachTheGarminWorkout() async throws {
+        _ = await sync.repeatPlan(id: "garmin:77", rule: rule)
+        let id = try #require(try plans().first).id
+        _ = await sync.updatePlan(id: id, workoutData: ["name": "Tempo"])
+        #expect(garmin.updates.map(\.name) == ["Tempo"])
+        let later = try #require(Calendar.current.date(byAdding: .day, value: 1, to: tomorrow))
+        _ = await sync.movePlan(id: id, to: later)
+        #expect(garmin.moves == [DateFormatter.ymd.string(from: later)])
+        #expect(await sync.deletePlan(id: id) && garmin.deletes == ["77"])
+    }
+
+    @Test func aFailureOnTheOtherTargetIsReported() async throws {
+        _ = await sync.repeatPlan(id: "garmin:77", rule: rule)
+        garmin.succeeds = false
+        guard case .success(let outcome)? = await sync.updatePlan(id: try #require(try plans().first).id, workoutData: ["name": "Tempo"]) else {
+            Issue.record("rejected"); return
+        }
+        #expect(!outcome.pushed && outcome.targetName == WriteTarget.garmin.displayName)
+    }
+
+    @Test func theOldIdFindsThePlan() async throws {
+        _ = await sync.repeatPlan(id: "garmin:77", rule: rule)
+        #expect(store.scheduledWorkout(id: "garmin:77")?.source == "local")
+        #expect(store.scheduledWorkout(id: "garmin:7") == nil)
+    }
+
+    @Test func anObstacleLeavesItWithGarmin() async throws {
+        garmin.obstacle = "training plan"
+        #expect(await sync.repeatPlan(id: "garmin:77", rule: rule) == ["training plan"])
+        #expect(store.templates().isEmpty && store.scheduledWorkout(id: "garmin:77")?.source == "garmin")
+    }
+
+    @Test func aGarminCoachWorkoutIsNeverTakenOver() async throws {
+        store.ingestScheduled([mirror(coach: true)])
+        _ = await sync.repeatPlan(id: "garmin:77", rule: rule)
+        #expect(store.templates().isEmpty && store.scheduledWorkout(id: "garmin:77")?.source == "garmin")
+        #expect(store.scheduledWorkout(id: "garmin:77")?.canRepeat == false)
+    }
+
+    /// The other device synced Garmin before the take-over reached it: its fresh copy of the
+    /// workout arrives next to the plan, or the plan next to it.
+    @Test func theOtherDevicesCopyCollapsesIntoThePlan() async throws {
+        _ = await sync.repeatPlan(id: "garmin:77", rule: rule)
+        store.context.insert(WorkoutRecord(id: "garmin:77", source: "garmin", date: tomorrow, sport: "running", name: "Run", isPlanned: true))
+        #expect(store.deduplicate())
+        #expect(try plans().count == 1 && plans().first?.source == "local" && plans().first?.externalRefs["garmin"] == "77")
+        await sync.reconcileWriteTarget(AppSettings.storedWriteTarget())
+        #expect(try plans().count == 1)
+    }
+
+    @Test func whoElseOwnsAGarminWorkout() {
+        #expect(!GarminService.isManagedElsewhere(["workoutId": 77, "trainingPlanId": NSNull(), "consumer": NSNull()]))
+        #expect(GarminService.isManagedElsewhere(["workoutId": 77, "trainingPlanId": 5]))
+        #expect(GarminService.isManagedElsewhere(["workoutId": 77, "workoutProvider": "Other"]))
     }
 }

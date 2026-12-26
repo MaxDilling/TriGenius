@@ -238,16 +238,21 @@ struct WorkoutEditorSheet: View {
 
     // MARK: Repeat
 
-    /// Not for a plan that belongs to a provider.
+    /// Not for a plan that is the provider's to change.
     private var offersRepeat: Bool {
         if case .edit(let record) = context { record.canRepeat } else { true }
+    }
+
+    private var provider: String? {
+        guard case .edit(let record) = context, record.isProvidersPlan else { return nil }
+        return WriteTarget.allCases.first { $0.refKey == record.source }?.displayName
     }
 
     @ViewBuilder
     private var repeatSection: some View {
         if offersRepeat {
             RepeatSection(rule: $rule, saved: openedRule, day: draft.date, startMinute: isTemplate ? nil : draft.startMinute,
-                          place: isTemplate ? .template : series == nil ? .plan : .series)
+                          place: isTemplate ? .template : series == nil ? .plan : .series, provider: provider)
         }
     }
 

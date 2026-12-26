@@ -971,6 +971,25 @@ nonisolated final class GarminService: Sendable {
         }
     }
 
+    // MARK: - Taking over a workout made in Garmin Connect
+
+    func takeOverObstacle(workoutId: String) async -> String? {
+        do {
+            guard let details = try await client.getWorkoutDetails(workoutId: workoutId) else { return "Garmin no longer has this workout." }
+            return Self.isManagedElsewhere(details)
+                ? "This workout belongs to a training plan or another app, which would change it again. Save it as a template and repeat that."
+                : nil
+        } catch {
+            return "Garmin couldn’t be asked about this workout: \(authMessage(error))"
+        }
+    }
+
+    /// Whether a workout payload names an owner besides the athlete: a Garmin training
+    /// plan, or the service that sent it.
+    static func isManagedElsewhere(_ details: [String: Any]) -> Bool {
+        ["trainingPlanId", "atpPlanId", "workoutProvider", "consumer"].contains { key in details[key].map { !($0 is NSNull) } ?? false }
+    }
+
     // MARK: - sync_user_settings
 
     /// Returns (renderedString, settings). `settings` is nil on failure.

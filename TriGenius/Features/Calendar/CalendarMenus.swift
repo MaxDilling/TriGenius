@@ -92,6 +92,9 @@ struct SeriesMenuItems: View {
     var body: some View {
         if let series = record.series {
             Button("Edit Series", systemImage: "repeat") { edit(.template(series)) }
+        } else if record.canRepeat, record.isProvidersPlan {
+            // Taking it over needs a word first and can fail: the editor has room for both.
+            Button("Repeat…", systemImage: "repeat") { edit(.edit(record)) }
         } else if record.canRepeat {
             Menu("Repeat", systemImage: "repeat") {
                 Button("Every Week") { plan(every: 1) }

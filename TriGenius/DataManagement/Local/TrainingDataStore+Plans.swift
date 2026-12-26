@@ -279,11 +279,18 @@ extension TrainingDataStore {
         return PlanAdherence(sessions, breaks: planBreaks, until: until)
     }
 
-    /// Fetch a single planned workout by id, or nil if it no longer exists.
+    /// Fetch a single planned workout by id, or nil if it no longer exists. The id a
+    /// provider's plan had also finds the plan it became (`takeOver`): an open page and the
+    /// coach may still hold it.
     func scheduledWorkout(id: String) -> WorkoutRecord? {
-        try? context.fetch(
+        if let row = try? context.fetch(
             FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id && $0.isPlanned })
-        ).first
+        ).first { return row }
+        let provider = String(id.prefix { $0 != ":" }), raw = Self.rawId(id)
+        guard WriteTarget.allCases.contains(where: { $0.refKey == provider }) else { return nil }
+        return (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned && $0.source == "local" && $0.externalRefsJSON.contains(raw) }
+        )))?.first { $0.externalRefs[provider] == raw }
     }
 
     /// Fetch a single completed activity by id — the stored id or the raw
@@ -361,13 +368,32 @@ extension TrainingDataStore {
     }
 
     /// Make `plan` the slot of `templateId`'s recurrence on its day (`Recurrence.planId`),
-    /// or, with nil, a plan of its own.
+    /// or, with nil, a plan of its own. A provider's plan is taken over for it.
     func setSeries(_ plan: WorkoutRecord, templateId: String?) {
+        let plan = plan.isProvidersPlan ? takeOver(plan) : plan
         plan.id = templateId.map { Recurrence.planId(template: $0, day: DateFormatter.ymd.string(from: plan.date)) }
             ?? "local:\(UUID().uuidString)"
         plan.templateId = templateId
         try? context.save()
         markChanged(thresholdInputs: false)
+    }
+
+    /// Make a provider's open plan the app's own; the provider's id stays as its external
+    /// ref. A new row, never the old one relabelled: every sync, on any device, replaces the
+    /// provider's rows, and one that hasn't heard of this yet would delete it with them. Its
+    /// fresh copy of the provider's row then collapses into this one (`dedupeWorkouts`).
+    private func takeOver(_ plan: WorkoutRecord) -> WorkoutRecord {
+        let own = WorkoutRecord(
+            id: "local:\(UUID().uuidString)", source: "local", date: plan.date, sport: plan.sport, name: plan.name,
+            externalRefsJSON: plan.externalRefsJSON, startMinute: plan.startMinute, isPlanned: true,
+            targetDurationMinutes: plan.targetDurationMinutes, targetDistanceMeters: plan.targetDistanceMeters,
+            targetTSS: plan.targetTSS, stepsJSON: plan.stepsJSON, notes: plan.notes, poolLengthMeters: plan.poolLengthMeters)
+        own.plannedDate = plan.plannedDate
+        own.plannedStartMinute = plan.plannedStartMinute
+        own.setExternalRef(target: plan.source, externalId: Self.rawId(plan.id))
+        context.insert(own)
+        context.delete(plan)
+        return own
     }
 
     /// The last times `workout`'s template was done before it, latest first.
