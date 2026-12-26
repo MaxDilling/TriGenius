@@ -146,6 +146,7 @@ struct SettingsView: View {
     /// What still keeps the selected backend from answering, if anything.
     private var aiModelIssue: String? {
         switch settings.selectedBackend {
+        case .openRouter where settings.needsCloudConsent: "Consent required"
         case .openRouter where settings.openRouterAPIKey.isEmpty: "API key required"
         case .lmStudio where settings.lmStudioBaseURL.isEmpty: "Server URL required"
         default: nil

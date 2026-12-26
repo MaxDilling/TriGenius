@@ -1,5 +1,30 @@
 import SwiftUI
 
+extension View {
+    /// The consent to cloud AI, asked for wherever the athlete is about to use it.
+    /// Accepting selects OpenRouter, declining leaves it; `onAccepted` runs once the
+    /// sheet is gone.
+    func cloudConsentSheet(isPresented: Binding<Bool>, settings: AppSettings, onBackendChanged: @escaping () -> Void,
+                           onAccepted: @escaping () -> Void = {}) -> some View {
+        sheet(isPresented: isPresented) {
+            if settings.cloudAIConsent { onAccepted() }
+        } content: {
+            CloudAIConsentView {
+                settings.cloudAIConsent = true
+                settings.selectedBackend = .openRouter
+                onBackendChanged()
+                isPresented.wrappedValue = false
+            } onDecline: {
+                if settings.selectedBackend == .openRouter {
+                    settings.selectedBackend = .appleIntelligence
+                    onBackendChanged()
+                }
+                isPresented.wrappedValue = false
+            }
+        }
+    }
+}
+
 /// Consent gate shown before the cloud AI backend (OpenRouter) is activated.
 /// On-device Apple Intelligence needs no consent; the cloud path sends the
 /// athlete's workout + health data to a third party, so App Review requires an

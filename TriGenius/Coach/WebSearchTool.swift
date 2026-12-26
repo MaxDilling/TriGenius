@@ -43,20 +43,15 @@ final class WebSearchToolHandler: CoachToolHandler {
         guard let query = arguments["query"] as? String, !query.isEmpty else {
             return "Error: web_search requires a non-empty 'query'."
         }
-        guard let key = KeychainStore.string(for: KeychainStore.openRouterAPIKey), !key.isEmpty else {
-            return "Error: web search unavailable (no OpenRouter API key)."
-        }
         let model = AppSettings.storedOpenRouterModel()
-        let backend = OpenAICompatibleBackend(
+        let backend = AppSettings.openRouterBackend(
             displayName: "OpenRouter web search",
-            baseURL: OpenAICompatibleBackend.openRouterBaseURL,
-            apiKey: key,
-            extraHeaders: OpenAICompatibleBackend.openRouterHeaders,
             model: model,
             reasoningEffort: AppSettings.openRouterReasoningEffort(for: model),
             webSearch: true,
             timeout: 60
         )
+        guard backend.isAvailable else { return "Error: web search unavailable (OpenRouter is not set up)." }
         let today = Date().formatted(.iso8601.year().month().day())
         let completion = try await backend.complete(
             systemPrompt: "You condense web search results. Today is \(today). Report only the facts relevant to the query — concrete dates, numbers, availability — with their source links. If the results don't answer the query, state briefly what they cover instead. No filler.",

@@ -60,10 +60,11 @@ final class AppSettings: ObservableObject {
     /// Whether the athlete has explicitly consented to sending workout + health
     /// data to the third-party cloud AI (OpenRouter). Gates the OpenRouter backend:
     /// on-device Apple Intelligence needs no consent, the cloud path does. Persisted
-    /// under `cloud_ai_consent`.
+    /// under `cloud_ai_consent`; only the athlete's answer in `CloudAIConsentView` may set it.
     @Published var cloudAIConsent: Bool {
-        didSet { UserDefaults.standard.set(cloudAIConsent, forKey: "cloud_ai_consent") }
+        didSet { UserDefaults.standard.set(cloudAIConsent, forKey: Self.cloudAIConsentKey) }
     }
+    static let cloudAIConsentKey = "cloud_ai_consent"
     /// Stored in the Keychain (synchronizable via iCloud Keychain), never in
     /// UserDefaults — a secret shouldn't sit in plaintext or ride the CloudKit store.
     @Published var openRouterAPIKey: String {
@@ -341,7 +342,7 @@ final class AppSettings: ObservableObject {
         // consented opt-in.
         selectedBackend = BackendType(rawValue: savedBackend) ?? .appleIntelligence
         useAppleCloudCompute = UserDefaults.standard.bool(forKey: "use_apple_cloud_compute")
-        cloudAIConsent = UserDefaults.standard.bool(forKey: "cloud_ai_consent")
+        cloudAIConsent = UserDefaults.standard.bool(forKey: Self.cloudAIConsentKey)
         openRouterModel = Self.storedOpenRouterModel()
         openRouterSummaryModel = UserDefaults.standard.string(forKey: "openrouter_summary_model") ?? Self.availableSummaryModels[0].model
         openRouterPlanModel = UserDefaults.standard.string(forKey: "openrouter_plan_model") ?? Self.defaultPlanModel
@@ -509,11 +510,34 @@ final class AppSettings: ObservableObject {
         UserDefaults.standard.string(forKey: "openrouter_model") ?? availableOpenRouterModels[0].model
     }
 
+    /// The only place that builds a backend for OpenRouter: without the athlete's consent
+    /// to cloud AI, or without a key, what it returns sends nothing.
+    static func openRouterBackend(displayName: String = BackendType.openRouter.rawValue, model: String, reasoningEffort: String?,
+                                  webSearch: Bool = false, timeout: TimeInterval = 180) -> LLMBackend {
+        guard UserDefaults.standard.bool(forKey: cloudAIConsentKey) else { return UnavailableBackend(reason: .noConsent) }
+        guard let key = KeychainStore.string(for: KeychainStore.openRouterAPIKey), !key.isEmpty else {
+            return UnavailableBackend(reason: .noBackend)
+        }
+        return OpenAICompatibleBackend(
+            displayName: displayName,
+            baseURL: OpenAICompatibleBackend.openRouterBaseURL,
+            apiKey: key,
+            extraHeaders: OpenAICompatibleBackend.openRouterHeaders,
+            model: model,
+            reasoningEffort: reasoningEffort,
+            webSearch: webSearch,
+            timeout: timeout
+        )
+    }
+
+    /// Whether the athlete has yet to allow the selected backend to receive their data.
+    var needsCloudConsent: Bool { selectedBackend == .openRouter && !cloudAIConsent }
+
     /// Whether the active backend is consented to and set up, so a question may be sent
     /// for the athlete.
     var canCoachAnswer: Bool {
         switch selectedBackend {
-        case .openRouter: cloudAIConsent && !openRouterAPIKey.isEmpty
+        case .openRouter: !needsCloudConsent && !openRouterAPIKey.isEmpty
         case .appleIntelligence: AppleModelAvailability.isAvailable(cloud: useAppleCloudCompute)
         case .lmStudio: !lmStudioBaseURL.isEmpty && !lmStudioModel.isEmpty
         }
@@ -539,14 +563,7 @@ final class AppSettings: ObservableObject {
     private func makeBackend(openRouterModel model: String, reasoningEffort: String?) -> LLMBackend {
         switch selectedBackend {
         case .openRouter:
-            return OpenAICompatibleBackend(
-                displayName: BackendType.openRouter.rawValue,
-                baseURL: OpenAICompatibleBackend.openRouterBaseURL,
-                apiKey: openRouterAPIKey,
-                extraHeaders: OpenAICompatibleBackend.openRouterHeaders,
-                model: model,
-                reasoningEffort: reasoningEffort
-            )
+            return Self.openRouterBackend(model: model, reasoningEffort: reasoningEffort)
         case .appleIntelligence:
             return AppleFoundationModelBackend(useCloud: useAppleCloudCompute)
         case .lmStudio:

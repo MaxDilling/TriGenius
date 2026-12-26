@@ -38,7 +38,7 @@ final class WeekPlanner {
 
         var errorDescription: String? {
             switch self {
-            case .notSetUp: "Your coach has no AI model to plan with. Choose one in Settings."
+            case .notSetUp: "Your coach has no AI model to plan with yet. Set it up in Settings, AI Model."
             case .unreachable(let reason): "Your coach couldn't be reached: \(reason)"
             case .unusable: "The coach's suggestions didn't fit your week, so none are shown."
             }

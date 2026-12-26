@@ -404,8 +404,13 @@ struct CoachChatView: View {
     @State private var followsReply = true
     /// The reply whose 👎 is being given its reasons.
     @State private var ratingDown: ChatMessage?
+    /// What the athlete was about to do when their consent to cloud AI was missing.
+    @State private var afterConsent: (() -> Void)?
+    @State private var asksConsent = false
+    private let onBackendChanged: () -> Void
 
-    init(brain: CoachBrain) {
+    init(brain: CoachBrain, onBackendChanged: @escaping () -> Void) {
+        self.onBackendChanged = onBackendChanged
         _viewModel = State(initialValue: ChatViewModel(brain: brain))
     }
 
@@ -425,6 +430,13 @@ struct CoachChatView: View {
         }
     }
 
+    /// Runs `action`, once the athlete has consented to cloud AI if the backend needs it.
+    private func withConsent(_ action: @escaping () -> Void) {
+        guard settings.needsCloudConsent else { return action() }
+        afterConsent = action
+        asksConsent = true
+    }
+
     /// A tap on a thumb: the active one withdraws the vote, 👎 asks for reasons first.
     private func rate(_ message: ChatMessage, up: Bool) {
         if message.activeRating?.isUp == up {
@@ -437,101 +449,8 @@ struct CoachChatView: View {
     }
 
     var body: some View {
-        let rateable = viewModel.rateableIDs
         VStack(spacing: 0) {
-            // Message list
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        if viewModel.showGreeting {
-                            // Fills the scroll viewport so the greeting sits in the
-                            // middle of an empty transcript rather than at its top.
-                            GreetingView(text: viewModel.greeting)
-                                .containerRelativeFrame(.vertical)
-                        }
-
-                        ForEach(viewModel.messages) { message in
-                            Group {
-                                if let card = message.card {
-                                    ChatCardView(card: card)
-                                } else if message.author == .tool {
-                                    ToolCallBubble(message: message)
-                                } else if message.author == .thinking {
-                                    ThinkingBubble(message: message)
-                                } else {
-                                    MessageBubble(
-                                        message: message,
-                                        isStreaming: message.id == viewModel.streamingMessageID,
-                                        onRetry: message.isUser ? { viewModel.retry(message) } : nil,
-                                        onRate: rateable.contains(message.id) ? { rate(message, up: $0) } : nil
-                                    )
-                                }
-                            }
-                            .id(message.id)
-                        }
-
-                        if viewModel.isThinking {
-                            ThinkingIndicator()
-                                .id("thinking")
-                        }
-                    }
-                    .padding(.horizontal)
-                    .padding(.bottom, 8)
-                }
-                .safeAreaBar(edge: .top) {
-                    ScreenHeader("Coach") {
-                        HStack(spacing: 0) {
-                            Button { showReport = true } label: {
-                                Image(systemName: "exclamationmark.bubble").headerSegment()
-                            }
-                            .buttonStyle(.plain)
-                            .help("Report an issue")
-                            Button { viewModel.reset() } label: {
-                                Image(systemName: "arrow.counterclockwise").headerSegment()
-                            }
-                            .buttonStyle(.plain)
-                            .help("Reset session")
-                        }
-                        .headerPill()
-                    }
-                    .padding(.horizontal)
-                    .padding(.vertical, Theme.Spacing.s)
-                }
-                // Dismiss the keyboard by dragging the message list, so it never
-                // gets stuck covering the tab bar with no way back out.
-                .scrollDismissesKeyboard(.interactively)
-                // Tapping anywhere in the message area also dismisses it.
-                .onTapGesture { inputFocused = false }
-                .onChange(of: viewModel.messages.count) {
-                    // While the thinking dots are up they sit below the last
-                    // message — scroll to them, not the message, or an appended
-                    // tool bubble pushes them out of view.
-                    if viewModel.isThinking {
-                        withAnimation { proxy.scrollTo("thinking", anchor: .bottom) }
-                    } else if let last = viewModel.messages.last {
-                        withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
-                    }
-                }
-                // Follow a reply as it streams in, until the athlete takes the scroll over.
-                .onScrollPhaseChange { _, phase in
-                    if phase == .interacting { followsReply = false }
-                }
-                .onChange(of: viewModel.messages.last?.text) {
-                    if followsReply, let id = viewModel.streamingMessageID { proxy.scrollTo(id, anchor: .bottom) }
-                }
-                .onChange(of: viewModel.isResponding) { _, isResponding in
-                    if isResponding {
-                        followsReply = true
-                    } else if followsReply, let last = viewModel.messages.last {
-                        withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
-                    }
-                }
-                .onChange(of: viewModel.isThinking) {
-                    if viewModel.isThinking {
-                        withAnimation { proxy.scrollTo("thinking", anchor: .bottom) }
-                    }
-                }
-            }
+            transcript
 
             Divider()
 
@@ -542,7 +461,7 @@ struct CoachChatView: View {
                 isResponding: viewModel.isResponding,
                 planModel: viewModel.planModel,
                 isPlanning: $viewModel.isPlanning,
-                onSend: { viewModel.sendMessage() },
+                onSend: { withConsent { viewModel.sendMessage() } },
                 onStop: { viewModel.stop() }
             )
         }
@@ -563,6 +482,7 @@ struct CoachChatView: View {
         #if os(iOS)
         .toolbar(.hidden, for: .navigationBar)
         #endif
+        .cloudConsentSheet(isPresented: $asksConsent, settings: settings, onBackendChanged: onBackendChanged) { afterConsent?() }
         .sheet(isPresented: $showReport) {
             ReportComposerView(messageCount: viewModel.messages.count) { note in
                 viewModel.fileReport(note: note)
@@ -571,6 +491,102 @@ struct CoachChatView: View {
         .sheet(item: $ratingDown) { message in
             RatingReasonsView { reasons, comment in
                 viewModel.rate(message, up: false, reasons: reasons, comment: comment)
+            }
+        }
+    }
+
+    private var transcript: some View {
+        let rateable = viewModel.rateableIDs
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    if viewModel.showGreeting {
+                        // Fills the scroll viewport so the greeting sits in the
+                        // middle of an empty transcript rather than at its top.
+                        GreetingView(text: viewModel.greeting)
+                            .containerRelativeFrame(.vertical)
+                    }
+
+                    ForEach(viewModel.messages) { message in
+                        Group {
+                            if let card = message.card {
+                                ChatCardView(card: card)
+                            } else if message.author == .tool {
+                                ToolCallBubble(message: message)
+                            } else if message.author == .thinking {
+                                ThinkingBubble(message: message)
+                            } else {
+                                MessageBubble(
+                                    message: message,
+                                    isStreaming: message.id == viewModel.streamingMessageID,
+                                    onRetry: message.isUser ? { withConsent { viewModel.retry(message) } } : nil,
+                                    onRate: rateable.contains(message.id) ? { rate(message, up: $0) } : nil
+                                )
+                            }
+                        }
+                        .id(message.id)
+                    }
+
+                    if viewModel.isThinking {
+                        ThinkingIndicator()
+                            .id("thinking")
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+            }
+            .safeAreaBar(edge: .top) {
+                ScreenHeader("Coach") {
+                    HStack(spacing: 0) {
+                        Button { showReport = true } label: {
+                            Image(systemName: "exclamationmark.bubble").headerSegment()
+                        }
+                        .buttonStyle(.plain)
+                        .help("Report an issue")
+                        Button { viewModel.reset() } label: {
+                            Image(systemName: "arrow.counterclockwise").headerSegment()
+                        }
+                        .buttonStyle(.plain)
+                        .help("Reset session")
+                    }
+                    .headerPill()
+                }
+                .padding(.horizontal)
+                .padding(.vertical, Theme.Spacing.s)
+            }
+            // Dismiss the keyboard by dragging the message list, so it never
+            // gets stuck covering the tab bar with no way back out.
+            .scrollDismissesKeyboard(.interactively)
+            // Tapping anywhere in the message area also dismisses it.
+            .onTapGesture { inputFocused = false }
+            .onChange(of: viewModel.messages.count) {
+                // While the thinking dots are up they sit below the last
+                // message — scroll to them, not the message, or an appended
+                // tool bubble pushes them out of view.
+                if viewModel.isThinking {
+                    withAnimation { proxy.scrollTo("thinking", anchor: .bottom) }
+                } else if let last = viewModel.messages.last {
+                    withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                }
+            }
+            // Follow a reply as it streams in, until the athlete takes the scroll over.
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { followsReply = false }
+            }
+            .onChange(of: viewModel.messages.last?.text) {
+                if followsReply, let id = viewModel.streamingMessageID { proxy.scrollTo(id, anchor: .bottom) }
+            }
+            .onChange(of: viewModel.isResponding) { _, isResponding in
+                if isResponding {
+                    followsReply = true
+                } else if followsReply, let last = viewModel.messages.last {
+                    withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                }
+            }
+            .onChange(of: viewModel.isThinking) {
+                if viewModel.isThinking {
+                    withAnimation { proxy.scrollTo("thinking", anchor: .bottom) }
+                }
             }
         }
     }
@@ -1063,7 +1079,7 @@ private struct InputBar: View {
                 .focused(isFocused)
                 .disabled(isResponding)
                 .onSubmit {
-                    if !isResponding { onSend() }
+                    if !isResponding, canSend { onSend() }
                 }
 
             if isResponding {

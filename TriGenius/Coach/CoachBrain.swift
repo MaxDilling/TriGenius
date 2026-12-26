@@ -231,7 +231,7 @@ final class CoachBrain {
         self.writeTarget = writeTarget
         self.toolRegistry = CoachToolRegistry()
         // Default to a placeholder backend; caller sets the real one via setBackends
-        let placeholder = NoAPIKeyBackend()
+        let placeholder = UnavailableBackend(reason: .noBackend)
         self.backend = placeholder
         self.chatBackend = placeholder
 
@@ -822,27 +822,35 @@ enum BackendType: String, CaseIterable, Identifiable {
     var displayName: String { rawValue }
 }
 
-// MARK: - No API Key stub
+// MARK: - Unavailable backend
 
-private final class NoAPIKeyBackend: LLMBackend {
+/// Stands in for a backend that isn't set up: it sends nothing and answers with the reason.
+final class UnavailableBackend: LLMBackend {
+    private let reason: CoachBrainError
     let displayName = "No backend configured"
     let modelID = ""
     let supportsTools = false
     let isAvailable = false
+
+    init(reason: CoachBrainError) { self.reason = reason }
 
     func complete(
         systemPrompt: String,
         turns: [ConversationTurn],
         tools: [ToolDefinition]
     ) async throws -> LLMCompletion {
-        throw CoachBrainError.noBackend
+        throw reason
     }
 }
 
 enum CoachBrainError: LocalizedError {
     case noBackend
+    case noConsent
 
     var errorDescription: String? {
-        "No AI backend configured. Please set one up in Settings."
+        switch self {
+        case .noBackend: "No AI backend configured. Please set one up in Settings."
+        case .noConsent: "OpenRouter needs your consent to cloud AI first. Give it in Settings, AI Model."
+        }
     }
 }

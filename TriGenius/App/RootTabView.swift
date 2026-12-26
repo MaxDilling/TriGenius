@@ -151,7 +151,7 @@ struct RootTabView: View {
                 makeBackend: { settings.makeSummaryBackend() },
                 settings: settings
             )
-        case .coach: CoachChatView(brain: brain)
+        case .coach: CoachChatView(brain: brain, onBackendChanged: onBackendChanged)
         case .calendar: CalendarView()
         case .activities: ActivitiesView()
         case .seasonPlan: ATPView()

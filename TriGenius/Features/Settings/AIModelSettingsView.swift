@@ -13,21 +13,12 @@ struct AIModelSettingsView: View {
     var body: some View {
         List {
             Section {
-                Picker("Provider", selection: $settings.selectedBackend) {
+                Picker("Provider", selection: provider) {
                     ForEach(BackendType.allCases) { backend in
                         Text(backend.displayName).tag(backend)
                     }
                 }
                 .pickerStyle(.segmented)
-                .onChange(of: settings.selectedBackend) { _, new in
-                    // Selecting the cloud backend without prior consent opens the
-                    // consent sheet instead of activating it.
-                    if new == .openRouter && !settings.cloudAIConsent {
-                        showCloudConsent = true
-                    } else {
-                        onBackendChanged()
-                    }
-                }
 
                 switch settings.selectedBackend {
                 case .openRouter:
@@ -45,18 +36,20 @@ struct AIModelSettingsView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .sheet(isPresented: $showCloudConsent) {
-            CloudAIConsentView(
-                onAccept: {
-                    settings.cloudAIConsent = true
-                    showCloudConsent = false
-                    onBackendChanged()
-                },
-                onDecline: {
-                    settings.selectedBackend = .appleIntelligence
-                    showCloudConsent = false
-                }
-            )
+        .cloudConsentSheet(isPresented: $showCloudConsent, settings: settings, onBackendChanged: onBackendChanged)
+    }
+
+    /// The cloud provider is selected only once the athlete has consented to it.
+    private var provider: Binding<BackendType> {
+        Binding {
+            settings.selectedBackend
+        } set: { new in
+            if new == .openRouter, !settings.cloudAIConsent {
+                showCloudConsent = true
+            } else {
+                settings.selectedBackend = new
+                onBackendChanged()
+            }
         }
     }
 
@@ -117,7 +110,12 @@ struct AIModelSettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            if settings.openRouterAPIKey.isEmpty {
+            if settings.needsCloudConsent {
+                Label("Not in use: OpenRouter needs your consent to cloud AI", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Theme.Palette.warning)
+                    .font(.caption)
+                Button("Review Consent…") { showCloudConsent = true }
+            } else if settings.openRouterAPIKey.isEmpty {
                 Label("API key required for OpenRouter", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(Theme.Palette.warning)
                     .font(.caption)
