@@ -8,16 +8,16 @@ import Foundation
 // "are there still tickets?" searches without the event. The handler runs a
 // one-shot nested OpenRouter call with the `web` plugin attached (same API key,
 // no extra provider) and returns a condensed summary plus the `url_citation`
-// sources, which also feed the chat bubble's globe badge via `onCitations`.
+// sources; `onCompletion` hands the call to the reply for its globe badge and its cost.
 // Registered only while the active backend is OpenRouter (Settings toggle), so
 // no query leaves the device on the on-device backend.
 
 @MainActor
 final class WebSearchToolHandler: CoachToolHandler {
-    private let onCitations: ([WebCitation]) -> Void
+    private let onCompletion: (LLMCompletion) -> Void
 
-    init(onCitations: @escaping ([WebCitation]) -> Void) {
-        self.onCitations = onCitations
+    init(onCompletion: @escaping (LLMCompletion) -> Void) {
+        self.onCompletion = onCompletion
     }
 
     var definitions: [ToolDefinition] {
@@ -63,7 +63,7 @@ final class WebSearchToolHandler: CoachToolHandler {
             turns: [.user(query)],
             tools: []
         )
-        onCitations(completion.webCitations)
+        onCompletion(completion)
         let payload: [String: Any] = [
             "summary": completion.text ?? "",
             "sources": completion.webCitations.map { citation -> [String: Any] in

@@ -132,6 +132,7 @@ final class OpenAICompatibleBackend: LLMBackend {
 
                     var fullText = ""
                     var citations: [WebCitation] = []
+                    var cost: Double?
                     // Tool calls stream in fragments keyed by `index`; accumulate
                     // name + argument-string deltas until the stream ends.
                     var toolAccum: [Int: StreamingToolCall] = [:]
@@ -147,6 +148,7 @@ final class OpenAICompatibleBackend: LLMBackend {
                         guard let data = payload.data(using: .utf8) else { continue }
 
                         let delta = Self.parseStreamDelta(from: data)
+                        if let reported = delta.cost { cost = reported }
                         for citation in delta.citations where !citations.contains(where: { $0.url == citation.url }) {
                             citations.append(citation)
                         }
@@ -170,7 +172,8 @@ final class OpenAICompatibleBackend: LLMBackend {
                     continuation.yield(.completed(LLMCompletion(
                         text: fullText.isEmpty ? nil : fullText,
                         toolCalls: toolCalls,
-                        webCitations: citations
+                        webCitations: citations,
+                        cost: cost
                     )))
                     continuation.finish()
                 } catch {
@@ -331,8 +334,20 @@ final class OpenAICompatibleBackend: LLMBackend {
         return LLMCompletion(
             text: (text?.isEmpty ?? true) ? nil : text,
             toolCalls: toolCalls,
-            webCitations: Self.parseCitations(message["annotations"])
+            webCitations: Self.parseCitations(message["annotations"]),
+            cost: Self.cost(ofUsage: json["usage"])
         )
+    }
+
+    /// The cost OpenRouter reports in `usage`, in US dollars; LM Studio's `usage` has none.
+    /// On the athlete's own provider key `cost` is OpenRouter's fee alone, and the provider
+    /// bills the inference separately.
+    static func cost(ofUsage usage: Any?) -> Double? {
+        guard let usage = usage as? [String: Any], let cost = usage["cost"] as? Double else { return nil }
+        guard usage["is_byok"] as? Bool == true else { return cost }
+        let details = usage["cost_details"] as? [String: Any]
+        guard let upstream = details?["upstream_inference_cost"] as? Double else { return nil }
+        return cost + upstream
     }
 
     /// Web-search results (the `web` plugin or an `:online` model) arrive as
@@ -349,15 +364,16 @@ final class OpenAICompatibleBackend: LLMBackend {
     }
 
     /// One streaming SSE chunk decoded into a text delta and any tool-call
-    /// fragments (`choices[0].delta`).
+    /// fragments (`choices[0].delta`), plus the cost, which only the last chunk carries.
     private static func parseStreamDelta(from data: Data) -> StreamDelta {
+        let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let cost = cost(ofUsage: json?["usage"])
         guard
-            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let choices = json["choices"] as? [[String: Any]],
+            let choices = json?["choices"] as? [[String: Any]],
             let first = choices.first,
             let delta = first["delta"] as? [String: Any]
         else {
-            return StreamDelta(text: nil, reasoning: nil, toolFragments: [], citations: [])
+            return StreamDelta(text: nil, reasoning: nil, toolFragments: [], citations: [], cost: cost)
         }
 
         let text = delta["content"] as? String
@@ -381,7 +397,8 @@ final class OpenAICompatibleBackend: LLMBackend {
             text: text,
             reasoning: delta["reasoning"] as? String,
             toolFragments: fragments,
-            citations: parseCitations(delta["annotations"])
+            citations: parseCitations(delta["annotations"]),
+            cost: cost
         )
     }
 
@@ -410,6 +427,7 @@ private struct StreamDelta {
     let reasoning: String?
     let toolFragments: [ToolFragment]
     let citations: [WebCitation]
+    let cost: Double?
 }
 
 private struct ToolFragment {

@@ -23,6 +23,8 @@ struct ChatMessage: Identifiable {
     var webCitations: [WebCitation] = []
     /// The athlete's vote on the reply this bubble closes.
     var rating: ReplyRating? = nil
+    /// What the reply this bubble closes cost in US dollars, where the provider reported it.
+    var cost: Double? = nil
 
     var isUser: Bool { author == .user }
     /// The vote, while its rating still exists — ratings can be deleted in Settings.
@@ -82,7 +84,7 @@ final class ChatViewModel {
                 return ChatMessage(author: .coach, text: "", timestamp: saved.timestamp, card: card)
             }
             return ChatMessage(author: saved.role == "user" ? .user : .coach,
-                               text: saved.text, timestamp: saved.timestamp, rating: saved.rating)
+                               text: saved.text, timestamp: saved.timestamp, rating: saved.rating, cost: saved.cost)
         }
     }
 
@@ -99,7 +101,7 @@ final class ChatViewModel {
                     return SavedTurn(role: "assistant", text: "", timestamp: msg.timestamp, card: card)
                 }
                 guard !msg.text.isEmpty else { return nil }
-                return SavedTurn(role: "assistant", text: msg.text, timestamp: msg.timestamp, rating: msg.rating)
+                return SavedTurn(role: "assistant", text: msg.text, timestamp: msg.timestamp, rating: msg.rating, cost: msg.cost)
             case .tool, .thinking:
                 return nil
             }
@@ -283,12 +285,12 @@ final class ChatViewModel {
         if !produced && !final.isEmpty {
             messages.append(ChatMessage(author: .coach, text: final, timestamp: Date()))
         }
-        // Web citations are only known once the turn completes — badge the
-        // reply's final text bubble with the sources.
-        let citations = brain.lastReplyWebCitations
-        if !citations.isEmpty,
-           let idx = messages.lastIndex(where: { $0.author == .coach && $0.card == nil }) {
-            messages[idx].webCitations = citations
+        // Web citations and cost are only known once the turn completes — they go on the
+        // reply's final text bubble; one stopped before any text has none.
+        if let idx = messages.lastIndex(where: { $0.isUser || ($0.author == .coach && $0.card == nil) }),
+           !messages[idx].isUser {
+            messages[idx].webCitations = brain.lastReplyWebCitations
+            messages[idx].cost = brain.lastReplyCost
         }
         isThinking = false
         isResponding = false
@@ -745,6 +747,9 @@ private struct MessageBubble: View {
                         WebSourcesBadge(citations: message.webCitations)
                     }
                     Text(message.timestamp, style: .time)
+                    if let cost = message.cost {
+                        Text("· \(USD.string(cost))")
+                    }
                     if let onRate {
                         ForEach([true, false], id: \.self) { up in
                             Button { onRate(up) } label: {

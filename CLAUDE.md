@@ -47,7 +47,7 @@ The athlete trusts the numbers. These override convenience, every time:
   .background(Color.appSecondaryBackground, in: .rect(…))
   ```
   A comment earns its place only when it stops a *plausible* future edit (there: "never glass/material here" on the shared `ChartTooltip`, once, not at every call site).
-- **One formatter per quantity.** Paces, spans and times of day go through `MMSS`/`HMMSS`/`MinuteOfDay` (`Shared/ClockFormatting.swift`), which round to the nearest unit — never an inline `String(format: "%d:%02d", …)`, or the coach and the UI show two values for one number.
+- **One formatter per quantity.** Paces, spans and times of day go through `MMSS`/`HMMSS`/`MinuteOfDay` (`Shared/ClockFormatting.swift`), which round to the nearest unit, API costs through `USD` (`Shared/CostFormatting.swift`) — never an inline `String(format: "%d:%02d", …)`, or the coach and the UI show two values for one number.
 - **Small and fast.** Favour the smaller, well-factored solution that keeps the app fast; no boilerplate, no unrequested scope.
 - **Measure first, then optimize.** Never optimize from reading code alone: reproduce the slow path, record a baseline (Instruments, **Release** build, the same dataset each time; signposts via `Shared/Perf.swift`), change, re-measure. Without a before/after number the item isn't done; the numbers go into its Linear issue.
 

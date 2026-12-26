@@ -163,6 +163,10 @@ final class CoachBrain {
     /// reply — read by the chat to badge the bubble with the sources.
     private(set) var lastReplyWebCitations: [WebCitation] = []
 
+    /// What the calls behind the last reply cost together, in US dollars: every tool round and
+    /// web search whose cost the provider reported. nil when none was.
+    private(set) var lastReplyCost: Double?
+
     /// Called with the model's streamed reasoning deltas when Debug Mode is on,
     /// so the chat can render them as a collapsed thinking row.
     var reasoningHandler: ((String) -> Void)?
@@ -301,15 +305,10 @@ final class CoachBrain {
         registry.register(WorkoutFeedbackToolHandler())
         // Always-on: configurable push reminders ("Erweiterte Reminder").
         registry.register(ReminderToolHandler())
-        // Live web lookup via a nested OpenRouter call; its sources feed the
-        // reply's globe badge alongside any the backend reports itself.
+        // Live web lookup via a nested OpenRouter call; its sources and cost
+        // count towards the reply like the backend's own.
         if webSearchEnabled {
-            registry.register(WebSearchToolHandler(onCitations: { [weak self] citations in
-                guard let self else { return }
-                for citation in citations where !self.lastReplyWebCitations.contains(where: { $0.url == citation.url }) {
-                    self.lastReplyWebCitations.append(citation)
-                }
-            }))
+            registry.register(WebSearchToolHandler(onCompletion: { [weak self] in self?.credit($0) }))
         }
         toolRegistry = registry
     }
@@ -441,6 +440,7 @@ final class CoachBrain {
         isThinking = true
         errorMessage = nil
         lastReplyWebCitations = []
+        lastReplyCost = nil
         defer { isThinking = false }
         // A turn that outlives a reset must not write itself back into the history.
         let session = resetCount
@@ -593,6 +593,7 @@ final class CoachBrain {
                     if isDebugEnabled() { reasoningHandler?(delta) }
                 case .completed(let result):
                     completion = result
+                    credit(result)
                 }
             }
 
@@ -602,10 +603,6 @@ final class CoachBrain {
 
             guard let completion else {
                 return "Sorry, I couldn't generate a response."
-            }
-
-            for citation in completion.webCitations where !lastReplyWebCitations.contains(where: { $0.url == citation.url }) {
-                lastReplyWebCitations.append(citation)
             }
 
             if completion.hasToolCalls {
@@ -634,6 +631,14 @@ final class CoachBrain {
         }
 
         return "Sorry, the request took too many steps. Please try phrasing it more concisely."
+    }
+
+    /// Adds one finished call's sources and cost to the reply it belongs to.
+    private func credit(_ completion: LLMCompletion) {
+        for citation in completion.webCitations where !lastReplyWebCitations.contains(where: { $0.url == citation.url }) {
+            lastReplyWebCitations.append(citation)
+        }
+        if let cost = completion.cost { lastReplyCost = (lastReplyCost ?? 0) + cost }
     }
 
     private func executeToolSafe(name: String, arguments: [String: Any]) async -> String {

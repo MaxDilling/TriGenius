@@ -23,13 +23,16 @@ struct SavedTurn {
     let card: ChatCard?
     /// The athlete's vote on the reply this turn closes, if any.
     let rating: ReplyRating?
+    /// What the reply this turn closes cost in US dollars, where the provider reported it.
+    let cost: Double?
 
-    init(role: String, text: String, timestamp: Date, card: ChatCard? = nil, rating: ReplyRating? = nil) {
+    init(role: String, text: String, timestamp: Date, card: ChatCard? = nil, rating: ReplyRating? = nil, cost: Double? = nil) {
         self.role = role
         self.text = text
         self.timestamp = timestamp
         self.card = card
         self.rating = rating
+        self.cost = cost
     }
 
     init?(from d: [String: Any]) {
@@ -43,6 +46,7 @@ struct SavedTurn {
         } else {
             self.rating = nil
         }
+        self.cost = d["cost_usd"] as? Double
     }
 
     func toDict() -> [String: Any] {
@@ -52,6 +56,7 @@ struct SavedTurn {
             d["rating_id"] = rating.id
             d["rating_up"] = rating.isUp
         }
+        if let cost { d["cost_usd"] = cost }
         return d
     }
 }

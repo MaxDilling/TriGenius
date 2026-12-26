@@ -79,6 +79,8 @@ struct LLMCompletion {
     /// Web-search citations the provider reported for this turn — surfaced as
     /// a globe badge on the chat bubble whose popover lists the sources.
     var webCitations: [WebCitation] = []
+    /// What the provider reported this call cost, in US dollars; nil when it reports none.
+    var cost: Double? = nil
 
     var hasToolCalls: Bool { !toolCalls.isEmpty }
 }
