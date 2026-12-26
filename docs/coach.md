@@ -61,6 +61,12 @@ All read/write `TrainingDataStore`'s ATP API; the coach supplies events + params
 ### Conditional handlers
 - **`GarminToolHandler`** — only when Garmin is a read source; carries the Garmin-specific `sync_user_settings`.
 - **`WebSearchToolHandler`** (`Coach/WebSearchTool.swift`) — only while the backend is OpenRouter *and* the Settings web-search toggle is on (`CoachBrain.setWebSearch`; the on-device backend never leaks queries to the cloud). `web_search` takes a **self-contained query the coach formulates with conversation context** — the point of the tool, since a per-request search plugin would derive its query from the athlete's bare last message — and runs a nested one-shot OpenRouter call (same key, `AppSettings.storedOpenRouterModel()` read at execute time, `web` plugin, `max_results: 3`) returning `{summary, sources}`. Citations also feed `lastReplyWebCitations` → globe badge. The matching prompt bullet renders only while the tool is registered (`{web_search_tool}`).
+- **`LongTermCoachToolHandler`** (`Coach/LongTermCoachTool.swift`) — `ask_long_term_coach`: one question about the coming months (season build-up, no progress, the return after a break) to the plan model, as a nested one-shot call without tools and with its own short prompt. Rules the code must keep:
+  - Registered only while there is a plan backend (`makePlanBackend()`: OpenRouter, consent, key, a model other than the chat's) and plan mode is off; elsewhere it doesn't exist, never another service used instead. `setBackends` and `setPlanning` rebuild the registry and reseed, so tool list and prompt bullet (`{long_term_coach_tool}`) change together and only where the prompt is frozen anew.
+  - One question per reply, enforced by `CoachBrain` (`hasAskedLongTermCoach`, cleared by `sendMessage`); a failed call uses it up, a refused incomplete or too long one (`maxInput`) doesn't.
+  - It is sent the question, four required fact fields the coach fills, today's date and `CoachMemory.hardLimitLines`, which the app adds itself. Never the chat, the coach's prompt or the athlete's name.
+  - It advises, the coach answers; the season plan still changes only through the ATP tools. After a failure the tool result tells the coach to answer itself and not to claim it asked.
+  - Its cost goes through `CoachBrain.credit`. A `LongTermAdvice` (question, facts, answer, model) marks the reply "Asked the long-term coach", opens as a sheet and is kept on the saved turn (`long_term_advice`).
 
 ## Memory (`Coach/CoachMemory.swift`)
 

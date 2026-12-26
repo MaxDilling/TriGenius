@@ -25,6 +25,8 @@ struct ChatMessage: Identifiable {
     var rating: ReplyRating? = nil
     /// What the reply this bubble closes cost in US dollars, where the provider reported it.
     var cost: Double? = nil
+    /// What the long-term coach said for the reply this bubble closes, if it was asked.
+    var advice: LongTermAdvice? = nil
 
     var isUser: Bool { author == .user }
     /// The vote, while its rating still exists — ratings can be deleted in Settings.
@@ -84,7 +86,8 @@ final class ChatViewModel {
                 return ChatMessage(author: .coach, text: "", timestamp: saved.timestamp, card: card)
             }
             return ChatMessage(author: saved.role == "user" ? .user : .coach,
-                               text: saved.text, timestamp: saved.timestamp, rating: saved.rating, cost: saved.cost)
+                               text: saved.text, timestamp: saved.timestamp, rating: saved.rating, cost: saved.cost,
+                               advice: saved.advice)
         }
     }
 
@@ -101,7 +104,8 @@ final class ChatViewModel {
                     return SavedTurn(role: "assistant", text: "", timestamp: msg.timestamp, card: card)
                 }
                 guard !msg.text.isEmpty else { return nil }
-                return SavedTurn(role: "assistant", text: msg.text, timestamp: msg.timestamp, rating: msg.rating, cost: msg.cost)
+                return SavedTurn(role: "assistant", text: msg.text, timestamp: msg.timestamp, rating: msg.rating, cost: msg.cost,
+                                 advice: msg.advice)
             case .tool, .thinking:
                 return nil
             }
@@ -285,12 +289,13 @@ final class ChatViewModel {
         if !produced && !final.isEmpty {
             messages.append(ChatMessage(author: .coach, text: final, timestamp: Date()))
         }
-        // Web citations and cost are only known once the turn completes — they go on the
+        // Web citations, cost and the long-term coach's advice are only known once the turn completes — they go on the
         // reply's final text bubble; one stopped before any text has none.
         if let idx = messages.lastIndex(where: { $0.isUser || ($0.author == .coach && $0.card == nil) }),
            !messages[idx].isUser {
             messages[idx].webCitations = brain.lastReplyWebCitations
             messages[idx].cost = brain.lastReplyCost
+            messages[idx].advice = brain.lastReplyAdvice
         }
         isThinking = false
         isResponding = false
@@ -742,6 +747,7 @@ private struct MessageBubble: View {
                     }
                 }
 
+                if let advice = message.advice { LongTermAdviceBadge(advice: advice) }
                 HStack(spacing: 4) {
                     if !message.webCitations.isEmpty {
                         WebSourcesBadge(citations: message.webCitations)
@@ -805,6 +811,67 @@ private struct WebSourcesBadge: View {
                 .frame(maxWidth: 320, alignment: .leading)
                 .presentationCompactAdaptation(.popover)
             }
+    }
+}
+
+// MARK: - Long-term Coach Badge
+
+/// Under a reply the long-term coach was asked for; opens what it was asked and what it said.
+private struct LongTermAdviceBadge: View {
+    let advice: LongTermAdvice
+    @State private var showsAdvice = false
+
+    var body: some View {
+        Button { showsAdvice = true } label: {
+            HStack(spacing: Theme.Spacing.xs) {
+                Image(systemName: "binoculars.fill")
+                Text("Asked the long-term coach")
+                Chevron()
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.vertical, Theme.Spacing.xs)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 4)
+        .sheet(isPresented: $showsAdvice) { LongTermAdviceView(advice: advice) }
+    }
+}
+
+private struct LongTermAdviceView: View {
+    let advice: LongTermAdvice
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Your coach asked") { Text(advice.question) }
+                Section {
+                    MarkdownText(markdown: advice.answer)
+                } header: {
+                    Text("The answer")
+                } footer: {
+                    Text("Advice for your coach, from \(advice.model). Your coach decides what to make of it.")
+                }
+                Section("What it was told about you") {
+                    Text(advice.facts).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .textSelection(.enabled)
+            .navigationTitle("Long-term Coach")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .close) { dismiss() }
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(width: 480, height: 560)
+        #endif
     }
 }
 

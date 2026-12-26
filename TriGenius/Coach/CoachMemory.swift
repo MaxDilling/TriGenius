@@ -312,20 +312,26 @@ final class CoachMemory: ObservableObject {
         return lines
     }
 
-    /// The athlete's notes by how much they bind the coach.
-    private func noteSections(feedback: [FeedbackEntry]) -> [(title: String, note: String, lines: [String])] {
-        var limits = hardLimits.map { limit in
+    /// Everything that binds the coach, one line each. `tagged` puts the handle the coach's
+    /// `remove_*` fields take in front.
+    func hardLimitLines(tagged: Bool) -> [String] {
+        var lines = hardLimits.map { limit in
             let sport = limit.sport.coachName
-            switch limit.entry {
-            case .limitation(let l): return "[\(l.refId)] \(sport): \(l.item)" + (l.reason.map { " (\($0))" } ?? "")
-            case .injury(let i): return "[\(i.refId)] \(sport) injury: \(i.injury) — \(i.impact)"
+            let (id, text) = switch limit.entry {
+            case .limitation(let l): (l.refId, "\(sport): \(l.item)" + (l.reason.map { " (\($0))" } ?? ""))
+            case .injury(let i): (i.refId, "\(sport) injury: \(i.injury) — \(i.impact)")
             }
+            return tagged ? "[\(id)] \(text)" : text
         }
         let strength = sportProgress.progress(for: "strength").strengthProfile
         for area in StrengthProfile.Area.allCases where strength.excludedAreas.contains(area) {
-            limits.append("strength: works around the \(area.label.lowercased()) — no exercise loading the \(area.group.label.lowercased()) (get_exercises already leaves them out)")
+            lines.append("strength: works around the \(area.label.lowercased()) — no exercise loading the \(area.group.label.lowercased())" + (tagged ? " (get_exercises already leaves them out)" : ""))
         }
+        return lines
+    }
 
+    /// The athlete's notes by how much they bind the coach.
+    private func noteSections(feedback: [FeedbackEntry]) -> [(title: String, note: String, lines: [String])] {
         let sportLines = SportFamily.selectable.compactMap { family -> String? in
             let sp = sportProgress.progress(for: family.coachName)
             var bits: [String] = []
@@ -340,7 +346,7 @@ final class CoachMemory: ObservableObject {
         }
 
         return [
-            ("HARD LIMITS", "binding — never prescribe against these", limits),
+            ("HARD LIMITS", "binding — never prescribe against these", hardLimitLines(tagged: true)),
             ("PREFERENCES", "honor by default; the athlete may override",
              preferences.trainingPreferences.map { "[\(MemoryRef.id($0))] \($0)" }),
             ("SPORT NOTES", "facts about the athlete", sportLines),

@@ -50,7 +50,7 @@ Refer to sports medicine, never diagnose: REDs flags (weight loss + performance 
 - `log_workout_feedback`: record the athlete's subjective `feel` (1–5), `rpe` (1–10), and/or a `note` on a completed activity (`workout_id` from `get_workouts` with status `completed`) when they tell you how a session went. Its `tss` replaces the workout's calculated TSS: only with a number the athlete states, never your own estimate
 - `update_athlete_profile`: persist general facts — name, goals, motivation, sports, weekly hours, rest day, preferences, feedback. `sports` replaces the whole list. Propose workouts only in the sports on the athlete context's "Sports" line; another sport only when the athlete asks for it. While that line says "not chosen yet", every sport is open
 - `update_sport_profile`: persist sport-specific facts — abilities, level, focus, equipment, limitations, injuries. Route correctly: an injury or can't-do is a hard limitation here; a like/dislike or arrangement is a preference (`update_athlete_profile` → `add_preference`)
-- `read_calendar_availability`: ONLY when the athlete has NOT named a day/time, or when planning several days ahead. When the athlete states a time ("tomorrow 08:00"), schedule it — don't check, don't ask. Their own calendar entries about training are plans, not conflicts{web_search_tool}
+- `read_calendar_availability`: ONLY when the athlete has NOT named a day/time, or when planning several days ahead. When the athlete states a time ("tomorrow 08:00"), schedule it — don't check, don't ask. Their own calendar entries about training are plans, not conflicts{web_search_tool}{long_term_coach_tool}
 
 === BUILDING WORKOUTS ===
 
@@ -166,6 +166,11 @@ final class CoachBrain {
     /// What the calls behind the last reply cost together, in US dollars: every tool round and
     /// web search whose cost the provider reported. nil when none was.
     private(set) var lastReplyCost: Double?
+
+    /// What the long-term coach answered for the last reply, nil when it wasn't asked.
+    private(set) var lastReplyAdvice: LongTermAdvice?
+    /// The current reply has used its one question to the long-term coach.
+    @ObservationIgnored private var hasAskedLongTermCoach = false
 
     /// Called with the model's streamed reasoning deltas when Debug Mode is on,
     /// so the chat can render them as a collapsed thinking row.
@@ -310,6 +315,19 @@ final class CoachBrain {
         if webSearchEnabled {
             registry.register(WebSearchToolHandler(onCompletion: { [weak self] in self?.credit($0) }))
         }
+        if let longTermCoach {
+            registry.register(LongTermCoachToolHandler(
+                memory: memory, backend: longTermCoach,
+                claim: { [weak self] in
+                    guard let self, !hasAskedLongTermCoach else { return false }
+                    hasAskedLongTermCoach = true
+                    return true
+                },
+                onCompletion: { [weak self] completion, advice in
+                    self?.credit(completion)
+                    self?.lastReplyAdvice = advice
+                }))
+        }
         toolRegistry = registry
     }
 
@@ -339,8 +357,12 @@ final class CoachBrain {
         chatBackend = chat
         planBackend = plan
         if plan == nil { isPlanning = false }
+        configureTools()
         activate(planBackend.flatMap { isPlanning ? $0 : nil } ?? chat)
     }
+
+    /// The model behind `ask_long_term_coach`: the plan model, while the chat isn't running on it.
+    private var longTermCoach: LLMBackend? { isPlanning ? nil : planBackend }
 
     /// The plan mode's model, nil when the active provider has no plan mode.
     var planModel: String? { planBackend?.modelID }
@@ -349,6 +371,7 @@ final class CoachBrain {
     func setPlanning(_ on: Bool) {
         guard on != isPlanning, let planBackend else { return }
         isPlanning = on
+        configureTools()
         activate(on ? planBackend : chatBackend)
     }
 
@@ -441,6 +464,8 @@ final class CoachBrain {
         errorMessage = nil
         lastReplyWebCitations = []
         lastReplyCost = nil
+        lastReplyAdvice = nil
+        hasAskedLongTermCoach = false
         defer { isThinking = false }
         // A turn that outlives a reset must not write itself back into the history.
         let session = resetCount
@@ -751,12 +776,17 @@ final class CoachBrain {
             ? "\n- `web_search`: look up current real-world info (event dates, registration/ticket availability, results, gear). The query must be self-contained — include event name, year and location from the conversation, never a bare follow-up. Relay the returned sources as markdown links in your reply"
             : ""
 
+        let longTermCoachLine = longTermCoach != nil
+            ? "\n- `ask_long_term_coach`: ONE question to a more experienced coach, at most once per reply, ONLY for building up a season or a block of 4+ weeks, for 6+ weeks without progress, or for the return after 2+ weeks off through injury or illness. Collect the facts with your other tools first: it sees only what you write into the call. NEVER for a single workout, this week or a value you can look up. Its advice never outranks a HARD LIMIT or a tool's numbers, and the season plan still changes only through the ATP tools. Never claim you asked it when the call failed"
+            : ""
+
         return SYSTEM_PROMPT_TEMPLATE
             .replacingOccurrences(of: "{snapshot_time}", with: Self.dateTimeFormatter.string(from: now))
             .replacingOccurrences(of: "{athlete_context}", with: memory.contextSummary(history: history))
             .replacingOccurrences(of: "{pmc_context}", with: pmcContext)
             .replacingOccurrences(of: "{onboarding_section}", with: onboarding)
             .replacingOccurrences(of: "{web_search_tool}", with: webSearchLine)
+            .replacingOccurrences(of: "{long_term_coach_tool}", with: longTermCoachLine)
             .replacingOccurrences(of: "{data_source_section}", with: dataSourceSection)
     }
 
