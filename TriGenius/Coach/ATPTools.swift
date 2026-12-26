@@ -349,11 +349,15 @@ final class ATPToolHandler: CoachToolHandler {
         if !e.notes.isEmpty { d["notes"] = e.notes }
         if let m = e.startMinute { d["start_time"] = MinuteOfDay.format(m) }
         d["effort"] = e.effort.rawValue
-        let loads = RaceLoad.legs(e.legs, effort: e.effort, thresholds: TrainingDataStore.shared.latestSnapshot())
+        let loads = TrainingDataStore.shared.raceLoad(e)
         d["legs"] = zip(e.legs, loads).map { leg, load -> [String: Any] in
             var l: [String: Any] = ["sport": leg.sport.rawValue, "distance_km": leg.distanceMeters / 1000,
                                     "expected_time": RaceLeg.clock(minutes: load.minutes), "expected_tss": Int(load.tss.rounded()),
                                     "intensity_factor": (load.intensityFactor * 100).rounded() / 100]
+            if let speed = load.bikeSpeed {
+                l["expected_speed_kmh"] = (load.kilometersPerHour * 10).rounded() / 10
+                l["speed_source"] = speed.label
+            }
             if let g = leg.goalMinutes { l["goal_time"] = RaceLeg.clock(minutes: g) }
             return l
         }
@@ -400,7 +404,7 @@ final class ATPToolHandler: CoachToolHandler {
             for e in upcoming {
                 var s = "• [\(e.priority.rawValue)] \(e.name) — \(e.eventType.discipline.label)/\(e.eventType.label) on \(iso(e.date))"
                 if let t = e.targetCTL { s += " (target CTL \(Int(t)))" }
-                let tss = RaceLoad.legs(e.legs, effort: e.effort, thresholds: TrainingDataStore.shared.latestSnapshot())
+                let tss = TrainingDataStore.shared.raceLoad(e)
                     .reduce(0) { $0 + $1.tss }
                 if tss > 0 { s += ", expected ~\(Int(tss.rounded())) TSS (\(e.effort.label.lowercased()))" }
                 lines.append("  " + s)

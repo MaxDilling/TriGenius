@@ -8,7 +8,7 @@ import Foundation
 // paced for the whole race, not for its own length. Race IF and total duration
 // depend on each other; the curve is flat enough that a few fixed-point rounds
 // settle it. Cycling has no threshold speed, so a bike leg without a goal time runs
-// at the flat typical speed (`PlannedTSS.speedMPS`).
+// at the speed the athlete's own riding implies (`BikeRaceSpeed`).
 
 struct RaceLegLoad {
     let sport: SportFamily
@@ -16,19 +16,28 @@ struct RaceLegLoad {
     let minutes: Double
     let intensityFactor: Double
     let tss: Double
-    /// IF from the race curve, not from the athlete's goal time or own value.
+    /// IF from the race curve, not from the athlete's goal time or own value, or a bike
+    /// leg timed by `bikeSpeed`.
     let isEstimated: Bool
+    /// What a bike leg without a goal time is timed by; nil for every other leg.
+    let bikeSpeed: BikeRaceSpeed?
+
+    var kilometersPerHour: Double { minutes > 0 ? distanceMeters / 1000 / (minutes / 60) : 0 }
 }
 
 enum RaceLoad {
 
-    static func legs(_ legs: [RaceLeg], effort: RaceEffort, thresholds: PerformanceSnapshot) -> [RaceLegLoad] {
+    static func legs(_ legs: [RaceLeg], effort: RaceEffort, thresholds: PerformanceSnapshot,
+                     bikeSpeed: BikeRaceSpeed) -> [RaceLegLoad] {
+        func load(_ leg: RaceLeg, raceIF: Double) -> RaceLegLoad {
+            Self.load(leg, raceIF: raceIF, thresholds: thresholds, bikeSpeed: bikeSpeed)
+        }
         var raceIF = intensity(hours: 1, effort: effort)
         for _ in 0 ..< 4 {
-            let minutes = legs.reduce(0) { $0 + load($1, raceIF: raceIF, thresholds: thresholds).minutes }
+            let minutes = legs.reduce(0) { $0 + load($1, raceIF: raceIF).minutes }
             raceIF = intensity(hours: minutes / 60, effort: effort)
         }
-        return legs.map { load($0, raceIF: raceIF, thresholds: thresholds) }
+        return legs.map { load($0, raceIF: raceIF) }
     }
 
     /// The race IF for a race of `hours` total at `effort` (`TSSConstants.raceAllOutIF`).
@@ -46,7 +55,8 @@ enum RaceLoad {
         return share * (a.intensity + t * (b.intensity - a.intensity))
     }
 
-    private static func load(_ leg: RaceLeg, raceIF: Double, thresholds: PerformanceSnapshot) -> RaceLegLoad {
+    private static func load(_ leg: RaceLeg, raceIF: Double, thresholds: PerformanceSnapshot,
+                             bikeSpeed: BikeRaceSpeed) -> RaceLegLoad {
         let goalSeconds = leg.goalMinutes.flatMap { $0 > 0 ? $0 * 60 : nil }
         let goalIF = goalSeconds.flatMap { seconds -> Double? in
             guard leg.distanceMeters > 0,
@@ -54,10 +64,13 @@ enum RaceLoad {
             return PlannedTSS.clamp(leg.distanceMeters / seconds / threshold)
         }
         let intensity = leg.intensityFactor ?? goalIF ?? raceIF
+        let ownSpeed = leg.sport == .bike && goalSeconds == nil && leg.distanceMeters > 0 ? bikeSpeed : nil
         let seconds = goalSeconds
-            ?? leg.distanceMeters / PlannedTSS.speedMPS(leg.sport, intensity: intensity, thresholds: thresholds)
+            ?? leg.distanceMeters / (ownSpeed?.metersPerSecond(intensity: intensity)
+                ?? PlannedTSS.speedMPS(leg.sport, intensity: intensity, thresholds: thresholds))
         return RaceLegLoad(sport: leg.sport, distanceMeters: leg.distanceMeters, minutes: seconds / 60,
                            intensityFactor: intensity, tss: PlannedTSS.load(intensity: intensity, seconds: seconds),
-                           isEstimated: leg.intensityFactor == nil && goalIF == nil)
+                           isEstimated: (leg.intensityFactor == nil && goalIF == nil) || ownSpeed != nil,
+                           bikeSpeed: ownSpeed)
     }
 }

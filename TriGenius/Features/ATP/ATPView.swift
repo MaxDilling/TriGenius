@@ -262,7 +262,7 @@ struct ATPView: View {
 
     /// The form the taper leaves on race morning and what the race itself is expected to cost.
     private func raceMorningLine(_ race: ATPEventInput, form: Double) -> String {
-        let legs = RaceLoad.legs(race.legs, effort: race.effort, thresholds: TrainingDataStore.shared.latestSnapshot())
+        let legs = TrainingDataStore.shared.raceLoad(race)
         let tss = legs.reduce(0) { $0 + $1.tss }
         let line = "Race morning form \(form.rounded().formatted(.number.sign(strategy: .always(includingZero: false)).precision(.fractionLength(0))))"
         guard tss > 0 else { return line }
@@ -371,7 +371,7 @@ private struct ATPEventEditSheet: View {
     }
 
     private var loads: [RaceLegLoad] {
-        RaceLoad.legs(draft.legs, effort: draft.effort, thresholds: TrainingDataStore.shared.latestSnapshot())
+        TrainingDataStore.shared.raceLoad(draft)
     }
 
     var body: some View {
@@ -430,8 +430,14 @@ private struct ATPEventEditSheet: View {
                     expectedLoad
                 }
                 ForEach(draft.legs.indices, id: \.self) { i in
-                    Section(draft.legs.count > 1 ? draft.legs[i].sport.displayName : "Course") {
+                    Section {
                         legFields($draft.legs[i])
+                    } header: {
+                        Text(draft.legs.count > 1 ? draft.legs[i].sport.displayName : "Course")
+                    } footer: {
+                        if let speed = loads[i].bikeSpeed {
+                            Text("Without a goal time: \(loads[i].kilometersPerHour.formatted(.number.precision(.fractionLength(1)))) km/h, \(speed.label).")
+                        }
                     }
                 }
                 if let onDelete {

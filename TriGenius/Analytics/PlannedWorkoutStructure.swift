@@ -408,7 +408,7 @@ extension WorkoutRecord {
     @MainActor var raceLoad: [RaceLegLoad]? {
         guard source == TrainingDataStore.raceSource,
               let event = TrainingDataStore.shared.atpEvent(id: String(id.dropFirst("race:".count))) else { return nil }
-        return RaceLoad.legs(event.legs, effort: event.effort, thresholds: TrainingDataStore.shared.latestSnapshot())
+        return TrainingDataStore.shared.raceLoad(event)
     }
 
     /// What this plan contributes to each sport — itself, or one entry per race leg.

@@ -22,6 +22,7 @@ struct DetailRows: View {
                     Text(row.value)
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.trailing)
                 }
                 .padding(.vertical, Theme.Spacing.s)
             }

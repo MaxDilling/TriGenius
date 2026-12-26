@@ -143,6 +143,63 @@ extension TrainingDataStore {
         }
     }
 
+    // MARK: Race load
+
+    /// A race's expected load per leg, the one entry for every screen, the plan and the coach.
+    func raceLoad(_ event: ATPEventInput) -> [RaceLegLoad] {
+        RaceLoad.legs(event.legs, effort: event.effort, thresholds: latestSnapshot(), bikeSpeed: bikeRaceSpeed(for: event.legs))
+    }
+
+    /// The athlete's own bike race speed, resolved once per store state and only when one
+    /// of `legs` needs it.
+    func bikeRaceSpeed(for legs: [RaceLeg]) -> BikeRaceSpeed {
+        guard legs.contains(where: { $0.sport == .bike && ($0.goalMinutes ?? 0) <= 0 }) else { return .typical }
+        let today = Date.now
+        let state = StoreState(revision: revision, day: Calendar.current.startOfDay(for: today))
+        if let builtBikeRaceSpeed, builtBikeRaceSpeed.state == state { return builtBikeRaceSpeed.speed }
+        let from = today.addingTimeInterval(-Double(BikeRaceSpeed.rideMaxAgeDays) * 86_400)
+        let minutes = BikeRaceSpeed.rideMinMinutes
+        let rides = ((try? context.fetch(FetchDescriptor<WorkoutRecord>(predicate: #Predicate {
+            $0.isCompleted && $0.date >= from && $0.durationMinutes >= minutes
+        }))) ?? []).flatMap(Self.bikeRides)
+        let speed = BikeRaceSpeed.estimate(races: bikeRaces(today: today), rides: rides,
+                                           ftp: latestSnapshot().cyclingFTP, today: today)
+        builtBikeRaceSpeed = (state, speed)
+        return speed
+    }
+
+    /// The rides that were an all-out race of the athlete's calendar: the activity linked
+    /// to the race's slot, else the ride of that day over the race's bike distance.
+    private func bikeRaces(today: Date) -> [BikeRaceSpeed.Ride] {
+        atpEvents().filter { $0.date <= today && $0.effort == .race }.compactMap { event in
+            guard let leg = event.legs.first(where: { $0.sport == .bike }) else { return nil }
+            let slot = "race:\(event.id)"
+            let linked = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+                predicate: #Predicate { $0.id == slot && $0.isCompleted })))?.first
+            if let linked { return Self.bikeRides(linked).max { $0.distanceKm < $1.distanceKm } }
+            let start = Calendar.current.startOfDay(for: event.date)
+            guard let end = Calendar.current.date(byAdding: .day, value: 1, to: start) else { return nil }
+            let done = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+                predicate: #Predicate { $0.isCompleted && $0.date >= start && $0.date < end }))) ?? []
+            return BikeRaceSpeed.raceRide(among: done.flatMap(Self.bikeRides), legKm: leg.distanceMeters / 1000)
+        }
+    }
+
+    /// The rides in one completed workout: itself, or the bike legs of a multisport session.
+    private static func bikeRides(_ record: WorkoutRecord) -> [BikeRaceSpeed.Ride] {
+        func ride(_ sport: String, km: Double, minutes: Double, details: [String: Any]) -> BikeRaceSpeed.Ride {
+            .init(date: record.date, sport: sport, distanceKm: km, minutes: minutes, sessionMinutes: record.durationMinutes,
+                  normalizedPower: Coerce.double((details["cycling"] as? [String: Any])?["normalized_power_w"]),
+                  elevationGain: Coerce.double(details["elevation_gain_m"]))
+        }
+        if !record.segmentsJSON.isEmpty {
+            return WorkoutSegments.decode(record.segmentsJSON).filter { $0.family == .bike }
+                .map { ride($0.sport, km: $0.distanceKm, minutes: $0.durationMinutes, details: $0.details) }
+        }
+        guard SportFamily(sportKey: record.sport) == .bike, let details = record.detailsJSON.jsonObject else { return [] }
+        return [ride(record.sport, km: record.distanceKm, minutes: record.durationMinutes, details: details)]
+    }
+
     // MARK: Week overrides (sparse)
 
     /// All week overrides, ascending by week.

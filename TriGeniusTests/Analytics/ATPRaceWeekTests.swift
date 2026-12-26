@@ -28,10 +28,10 @@ struct ATPRaceWeekTests {
             thresholds: thresholds, history: [], today: start))
     }
 
-    private var raceTSS: Double { RaceLoad.legs(race(day: 6).legs, effort: .race, thresholds: thresholds)[0].tss }
+    private var raceTSS: Double { RaceLoad.legs(race(day: 6).legs, effort: .race, thresholds: thresholds, bikeSpeed: .typical)[0].tss }
 
     @Test func theRaceLandsOnItsDayAndTrainingBeforeIt() {
-        let week = ATPRaceWeek(legsByDay: [5: RaceLoad.legs(race(day: 5).legs, effort: .race, thresholds: thresholds)])
+        let week = ATPRaceWeek(legsByDay: [5: RaceLoad.legs(race(day: 5).legs, effort: .race, thresholds: thresholds, bikeSpeed: .typical)])
         #expect(week.trainingDays == [0, 1, 2, 3, 4])
         let daily = week.daily(week.tss + 100)
         #expect(daily[..<5].allSatisfy { abs($0 - 20) < 1e-9 })

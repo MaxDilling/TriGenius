@@ -145,14 +145,15 @@ enum ATPEngine {
 
     /// The A-race weeks whose expected load is known, by week start. A race week without one
     /// (an event with no legs) keeps the flat `periodLoad` share.
-    static func raceWeeks(shells: [ATPWeekShell], events: [ATPEventInput], thresholds: PerformanceSnapshot) -> [Date: ATPRaceWeek] {
+    static func raceWeeks(shells: [ATPWeekShell], events: [ATPEventInput], thresholds: PerformanceSnapshot,
+                          bikeSpeed: BikeRaceSpeed) -> [Date: ATPRaceWeek] {
         let raceStarts = Set(shells.filter { $0.period == .race }.map(\.weekStart))
         var legs: [Date: [Int: [RaceLegLoad]]] = [:]
         for event in events {
             let start = TrainingVolume.weekStart(of: event.date)
             guard raceStarts.contains(start),
                   let day = Calendar.current.dateComponents([.day], from: start, to: event.date).day else { continue }
-            let load = RaceLoad.legs(event.legs, effort: event.effort, thresholds: thresholds)
+            let load = RaceLoad.legs(event.legs, effort: event.effort, thresholds: thresholds, bikeSpeed: bikeSpeed)
             if load.contains(where: { $0.tss > 0 }) { legs[start, default: [:]][day, default: []] += load }
         }
         return legs.mapValues(ATPRaceWeek.init)
@@ -337,6 +338,7 @@ enum ATPEngine {
         events: [ATPEventInput],
         overrides: [ATPWeekOverrideInput],
         thresholds: PerformanceSnapshot = PerformanceSnapshot(),
+        bikeSpeed: BikeRaceSpeed = .typical,
         history: [PMCPoint],
         scheduled: [Date: Double] = [:],
         completedTSSByWeek: [Date: Double] = [:],
@@ -358,7 +360,7 @@ enum ATPEngine {
             resolved = params
         }
 
-        let races = raceWeeks(shells: shells, events: events, thresholds: thresholds)
+        let races = raceWeeks(shells: shells, events: events, thresholds: thresholds, bikeSpeed: bikeSpeed)
         let weeks: [ATPWeekPlan]
         switch resolved.methodology {
         case .weeklyTSS: weeks = weeklyTSS(shells: shells, params: resolved, overrides: overrides, races: races)
@@ -404,8 +406,9 @@ enum ATPEngine {
         for d in pmc.dailyLoad {
             completed[TrainingVolume.weekStart(of: d.date), default: 0] += d.load.tss
         }
-        return build(params: params, events: store.atpEvents(), overrides: store.atpOverrides(),
-                     thresholds: store.latestSnapshot(),
+        let events = store.atpEvents()
+        return build(params: params, events: events, overrides: store.atpOverrides(),
+                     thresholds: store.latestSnapshot(), bikeSpeed: store.bikeRaceSpeed(for: events.flatMap(\.legs)),
                      history: pmc.endurancePoints, completedTSSByWeek: completed, today: today)
     }
 

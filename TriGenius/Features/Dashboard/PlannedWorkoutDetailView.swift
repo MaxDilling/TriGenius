@@ -314,6 +314,11 @@ struct PlannedWorkoutDetailView: View {
         } else if let segment = workout.startMinute.flatMap({ TimeOfDaySegment.containing(minute: $0) }) {
             rows.append(.init(label: "Time of day", value: segment.label, icon: "clock"))
         }
+        if let leg = workout.raceLoad?.first(where: { $0.bikeSpeed != nil }), let speed = leg.bikeSpeed {
+            rows.append(.init(label: "Bike speed",
+                              value: "~\(leg.kilometersPerHour.formatted(.number.precision(.fractionLength(1)))) km/h, \(speed.label)",
+                              icon: "bicycle"))
+        }
         if let recurrence = workout.recurrenceLabel {
             rows.append(.init(label: "Repeats", value: recurrence, icon: "repeat"))
         }
