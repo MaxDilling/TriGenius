@@ -239,7 +239,7 @@ private struct PartyShareCard: View {
             .font(.subheadline)
             .cardTitle("What You Share")
             .contentCard()
-            Text("Sent only once you both have confirmed the same code, straight to the other device. No single workouts, dates, routes or health data, and nothing is kept after the party. While your party is open, devices nearby can see your name.")
+            Text("Sent only once you both have confirmed the same code, straight to the other device. No single workouts, dates, routes or health data, and nothing is kept after the party. While your party is open, devices nearby can see your name and the period.")
                 .font(.footnote).foregroundStyle(.secondary)
                 .padding(.horizontal, Theme.Spacing.l)
         }

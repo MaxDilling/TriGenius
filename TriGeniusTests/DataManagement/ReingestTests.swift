@@ -336,9 +336,10 @@ final class ReingestTests {
     }
 
     @Test func ingestsWriteInTheOrderTheyWereCalled() async {
-        async let first: Void = store.ingest([slow("garmin:1", version: 1)])
-        async let second: Void = store.ingest([activity("garmin:1", version: 2)])
-        _ = await (first, second)
+        let first = Task { await store.ingest([slow("garmin:1", version: 1)]) }
+        await Task.yield()
+        await store.ingest([activity("garmin:1", version: 2)])
+        await first.value
         #expect(store.count == 1 && store.activity(id: "garmin:1")?.ingestVersion == 2)
     }
 
