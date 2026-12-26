@@ -83,7 +83,7 @@ enum AthleteSettingsSync {
         }
         if cloud.object(forKey: AppSettings.gamificationKey) != nil {
             let value = cloud.bool(forKey: AppSettings.gamificationKey)
-            if UserDefaults.standard.bool(forKey: AppSettings.gamificationKey) != value {
+            if AppSettings.storedGamification() != value {
                 UserDefaults.standard.set(value, forKey: AppSettings.gamificationKey)
                 layoutChanged = true
             }

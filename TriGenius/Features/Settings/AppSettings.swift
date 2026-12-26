@@ -147,8 +147,8 @@ final class AppSettings: ObservableObject {
         }
     }
     static let dashboardSectionsKey = "dashboard_sections"
-    /// The playful layer: the streak of weeks on plan. Off by default; while off, nothing
-    /// of it is computed or shown.
+    /// The playful layer: the streak of weeks on plan. While off, nothing of it is
+    /// computed or shown.
     @Published var gamification: Bool {
         didSet {
             UserDefaults.standard.set(gamification, forKey: Self.gamificationKey)
@@ -161,6 +161,10 @@ final class AppSettings: ObservableObject {
         }
     }
     static let gamificationKey = "gamification"
+    /// On until the athlete switches it off: a missing value is not `false`.
+    static func storedGamification(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: gamificationKey) as? Bool ?? true
+    }
     /// The cards of the dashboard's Pinned section, in order — a CSV of `StatCard` ids.
     @Published var pinnedCards: [StatCard] {
         didSet {
@@ -361,7 +365,7 @@ final class AppSettings: ObservableObject {
         proactiveNotifications = UserDefaults.standard.bool(forKey: Self.proactiveNotificationsKey)
         fillsFreeDays = UserDefaults.standard.bool(forKey: "fills_free_days")
         dashboardLayout = Self.loadDashboardLayout()
-        gamification = UserDefaults.standard.bool(forKey: Self.gamificationKey)
+        gamification = Self.storedGamification()
         pinnedCards = Self.loadPinnedCards()
         tabBar = Self.loadTabBar()
         crossTrainingCreditFactor = Self.loadCreditFactor()
@@ -385,7 +389,7 @@ final class AppSettings: ObservableObject {
     /// Re-read the layouts another device changed (`AthleteSettingsSync`).
     func reloadLayout() {
         assign(\.dashboardLayout, Self.loadDashboardLayout())
-        assign(\.gamification, UserDefaults.standard.bool(forKey: Self.gamificationKey))
+        assign(\.gamification, Self.storedGamification())
         assign(\.pinnedCards, Self.loadPinnedCards())
         assign(\.tabBar, Self.loadTabBar())
     }
@@ -435,7 +439,7 @@ final class AppSettings: ObservableObject {
             }
         }
         // Sections the app gained after the layout was stored surface at the end.
-        // The streak only appears once switched on, so it takes its default place then.
+        // The streak takes its default place instead.
         if !items.contains(where: { $0.section == .streak }) {
             let place = items.firstIndex { $0.section == .upNext }.map { $0 + 1 } ?? 0
             items.insert(DashboardLayoutItem(section: .streak, isVisible: true), at: place)

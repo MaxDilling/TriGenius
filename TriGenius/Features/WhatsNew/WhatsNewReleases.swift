@@ -20,7 +20,7 @@ extension WhatsNew {
             .init(icon: "rectangle.grid.1x2", title: "Your dashboard, your order",
                   text: "Hold a card to move or remove it. New Trends cards show what has changed."),
             .init(icon: "flame", title: "Weeks on plan",
-                  text: "A streak, if you want one: switch on Gamification in Settings."),
+                  text: "A streak on your dashboard keeps count. You can switch it off in Settings."),
         ]),
     ]
 
