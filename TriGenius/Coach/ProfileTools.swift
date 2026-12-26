@@ -62,7 +62,7 @@ final class ProfileToolHandler: CoachToolHandler {
             ),
             ToolDefinition(
                 name: "read_knowledge",
-                description: "Read coaching knowledge files on specific topics: cycling, running, swimming, injuries, workouts, strength, or trainingplan. Always call this FIRST when answering sport-specific training questions, read the 'workouts' topic before building structured workouts with add_workouts, 'strength' before planning a gym session, and the 'trainingplan' topic before building or adjusting the season plan with set_atp/set_atp_event.",
+                description: "Read coaching knowledge files on specific topics: cycling, running, swimming, injuries, workouts, strength, or trainingplan. Always call this FIRST when answering sport-specific training questions, read the 'workouts' topic before building structured workouts with add_workouts, 'strength' before planning a gym session, and the 'trainingplan' topic before building or adjusting the season plan with set_atp/set_atp_event. A sport topic and 'workouts' end with how the athlete's last 4 sessions were built and what is planned for the next 7 days: build the next session from them.",
                 parameters: [
                     "type": "object",
                     "properties": [
@@ -273,6 +273,6 @@ final class ProfileToolHandler: CoachToolHandler {
               let contents = try? String(contentsOf: url, encoding: .utf8) else {
             return "Knowledge file \(entry.resource).\(entry.ext) is not bundled."
         }
-        return contents
+        return [contents, TrainingContext.section(forTopic: topic)].compactMap { $0 }.joined(separator: "\n\n")
     }
 }
