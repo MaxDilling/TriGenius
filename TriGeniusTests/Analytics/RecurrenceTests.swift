@@ -78,6 +78,35 @@ private let monday = 2, tuesday = 3, thursday = 5, sunday = 1
     #expect(days(rule.changed(to: edited, today: day("2026-01-14")).slots(through: day("2026-02-10"))) == ["2026-01-22", "2026-02-05"])
 }
 
+@Test func todaysDoneSessionCountsOnce() {
+    // Tuesday the 20th is done, then Thursdays: three of the six are left either way.
+    let rule = Recurrence(weekdays: [tuesday], start: "2026-01-06", count: 6)
+    var edited = rule
+    edited.weekdays = [thursday]
+    let changed = rule.changed(to: edited, today: day("2026-01-20"), doneToday: true)
+    #expect(changed.elapsed == 3 && changed.start == "2026-01-21")
+    #expect(days(changed.slots(through: day("2026-12-31"))) == ["2026-01-22", "2026-01-29", "2026-02-05"])
+    // Today stays one of the weekdays: it is no slot of the new rule as well.
+    edited.weekdays = [tuesday, thursday]
+    #expect(days(rule.changed(to: edited, today: day("2026-01-20"), doneToday: true).slots(through: day("2026-12-31")))
+        == ["2026-01-22", "2026-01-27", "2026-01-29"])
+}
+
+@Test func theFirstSessionDoneTodayCounts() {
+    let rule = Recurrence(weekdays: [tuesday], start: "2026-01-06", count: 2)
+    var edited = rule
+    edited.weekdays = [thursday]
+    #expect(days(rule.changed(to: edited, today: day("2026-01-06"), doneToday: true).slots(through: day("2026-12-31"))) == ["2026-01-08"])
+}
+
+@Test func aSundayDoneKeepsTheTwoWeekRhythm() {
+    // Due in the weeks of 5 and 19 January; Sunday the 11th is done, the week of the 12th stays free.
+    let rule = Recurrence(weekdays: [sunday], intervalWeeks: 2, start: "2026-01-05")
+    var edited = rule
+    edited.weekdays = [monday]
+    #expect(days(rule.changed(to: edited, today: day("2026-01-11"), doneToday: true).slots(through: day("2026-02-10"))) == ["2026-01-19", "2026-02-02"])
+}
+
 @Test func anotherEndKeepsTheRestOfTheRule() {
     let rule = Recurrence(weekdays: [tuesday], start: "2026-01-06", count: 6, skipped: ["2026-01-13"])
     var edited = rule

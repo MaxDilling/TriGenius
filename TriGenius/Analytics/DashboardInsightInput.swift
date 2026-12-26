@@ -226,7 +226,7 @@ enum DashboardInsightInput {
         let weekEnd = cal.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
         let todayStart = cal.startOfDay(for: today)
         var planned: [SportFamily: [WorkoutRecord]] = [:]
-        for w in store.openScheduledWorkouts(from: weekStart, to: weekEnd) where cal.startOfDay(for: w.date) >= todayStart {
+        for w in store.asExpected(store.openScheduledWorkouts(from: weekStart, to: weekEnd)) where cal.startOfDay(for: w.date) >= todayStart {
             planned[SportFamily(sportKey: w.sport), default: []].append(w)
         }
 

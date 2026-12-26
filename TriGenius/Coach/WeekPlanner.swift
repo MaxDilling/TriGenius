@@ -63,7 +63,6 @@ final class WeekPlanner {
         func day(_ offset: Int, from date: Date) -> Date { calendar.date(byAdding: .day, value: offset, to: date) ?? date }
         let thisWeek = TrainingVolume.weekStart(of: today)
         let weeks = [thisWeek, day(7, from: thisWeek)]
-        let recovery = store.recoveryWeeks()
         var input = WeekLayout.Input(today: today)
 
         let recent = store.activities(since: day(-28, from: today))
@@ -78,14 +77,14 @@ final class WeekPlanner {
             }
             if calendar.isDate(record.date, inSameDayAs: today) { input.closed[today] = .done }
         }
-        for plan in store.openScheduledWorkouts(from: today, to: day(13, from: thisWeek)) where !plan.isAdaptiveSuggestion {
+        for plan in store.asExpected(store.openScheduledWorkouts(from: today, to: day(13, from: thisWeek))) where !plan.isAdaptiveSuggestion {
             let date = calendar.startOfDay(for: plan.date)
             if let legs = plan.raceLoad {
                 input.fixed += legs.map { .init(date: date, family: $0.sport, tss: $0.tss, isHard: true) }
                 continue
             }
             let steps = WorkoutPayloadBuilder.parseSteps(plan.stepsJSON) ?? []
-            let tss = plan.awaitsDeload(recovery) ? lightenedTSS(plan, store: store) ?? plan.resolvedTargetTSS : plan.resolvedTargetTSS
+            let tss = plan.resolvedTargetTSS
             input.fixed.append(.init(date: date, family: plan.family, tss: plan.family == .strength ? 0 : tss,
                                      isHard: isHard(steps: steps, family: plan.family, tss: tss, store: store)))
         }
@@ -149,12 +148,6 @@ final class WeekPlanner {
     private static func isHard(steps: [[String: Any]], family: SportFamily, tss: Double, store: TrainingDataStore) -> Bool {
         family != .strength && WeekLayout.isHard(tss: tss, hardSeconds: PlannedTSS.hardSeconds(
             compactSteps: steps, family: family, thresholds: store.latestSnapshot()))
-    }
-
-    /// The load of a plan the app has yet to lighten, once it has.
-    private static func lightenedTSS(_ plan: WorkoutRecord, store: TrainingDataStore) -> Double? {
-        let data = Deload.apply(to: WorkoutPayloadBuilder.workoutData(from: plan), family: plan.family, thresholds: store.latestSnapshot())
-        return PlannedTSS.estimate(compactSteps: data["steps"] as? [[String: Any]] ?? [], family: plan.family, thresholds: store.latestSnapshot())
     }
 
     /// Whether `group` is one of the tissues hard work in `family` rests on.
@@ -380,7 +373,7 @@ extension WeekPlanner {
     4. kind easy or long: give only `duration_minutes`, the minutes of the line. No `steps`, no targets.
     5. kind quality: give `steps`: warmup, one repeat block, cooldown. All steps together take about the minutes of the line. Set targets only as `target_percent` of the athlete's threshold: cycling `power`, running `pace`, swimming `pace` (a higher percent is faster). Work at 91 to 105 percent.
     6. kind strength: 2 to 5 exercises, only ids from EXERCISES. Each step: {"type": "exercise", "exercise_id": "...", "load": "auto", "sets": [{"reps": 8, "rest_seconds": 90}]}, one entry per set. Write no weights: the app sets them.
-    7. Build on LAST SESSIONS: change one thing, never two.
+    7. Build on LAST SESSIONS: change one thing, never two. Never build on a session marked `\(TrainingContext.lighterMark)`: build on the last one without that mark.
     8. When a template fits the line's sport, kind and TSS, use its `template_id` instead of `workout_data`.
     9. A line marked `recovery week` already has the lower load. Do not shorten it further.
     10. `reason`: one short sentence to the athlete, at most 12 words, about why this session on this day. No numbers from the lines, and nothing about muscles or tendons: the app computes what a session loads.

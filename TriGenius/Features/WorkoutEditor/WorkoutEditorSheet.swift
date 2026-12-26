@@ -238,15 +238,23 @@ struct WorkoutEditorSheet: View {
 
     // MARK: Repeat
 
+    /// Not for a plan that belongs to a provider.
+    private var offersRepeat: Bool {
+        if case .edit(let record) = context { record.canRepeat } else { true }
+    }
+
+    @ViewBuilder
     private var repeatSection: some View {
-        RepeatSection(rule: $rule, saved: openedRule, day: draft.date, startMinute: isTemplate ? nil : draft.startMinute,
-                      place: isTemplate ? .template : series == nil ? .plan : .series)
+        if offersRepeat {
+            RepeatSection(rule: $rule, saved: openedRule, day: draft.date, startMinute: isTemplate ? nil : draft.startMinute,
+                          place: isTemplate ? .template : series == nil ? .plan : .series)
+        }
     }
 
     /// The rule as it is saved: a new one starts on the plan's own day and time.
     private var savedRule: Recurrence? {
         guard var rule else { return nil }
-        guard openedRule == nil else { return openedRule?.changed(to: rule, today: .now) }
+        guard openedRule == nil else { return openedRule?.changed(to: rule, today: .now, doneToday: series.map { TrainingDataStore.shared.isSlotDone(of: $0.id) } ?? false) }
         if !isTemplate {
             rule.start = DateFormatter.ymd.string(from: draft.date)
             rule.startMinute = draft.startMinute

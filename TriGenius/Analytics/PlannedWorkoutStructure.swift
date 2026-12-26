@@ -362,6 +362,24 @@ extension WorkoutRecord {
         source == "local" && isPlanned && !isCompleted && Deload.isPending(deload, family: family, date: date, recovery: recovery)
     }
 
+    /// The plan as it will be done: itself, or, while it still awaits its deload, a copy
+    /// outside the store with the lighter content. For sums; the plan's own page shows
+    /// what is stored.
+    @MainActor func expected(_ recovery: Set<Date>, thresholds: PerformanceSnapshot) -> WorkoutRecord {
+        guard awaitsDeload(recovery) else { return self }
+        let data = Deload.apply(to: WorkoutPayloadBuilder.workoutData(from: self), family: family, thresholds: thresholds)
+        let steps = data["steps"] as? [[String: Any]] ?? []
+        let lighter = WorkoutRecord(
+            id: id, source: source, date: date, sport: sport, name: name, startMinute: startMinute, isPlanned: true,
+            targetDurationMinutes: Coerce.double(data["duration_minutes"]) ?? 0,
+            targetDistanceMeters: Coerce.double(data["distance_meters"]) ?? 0,
+            targetTSS: PlannedTSS.estimate(compactSteps: steps, family: family, thresholds: thresholds),
+            stepsJSON: WorkoutPayloadBuilder.stepsJSON(steps), notes: notes, poolLengthMeters: poolLengthMeters)
+        lighter.templateId = templateId
+        lighter.deload = .applied
+        return lighter
+    }
+
     /// The library template a lightened plan can be rebuilt from.
     @MainActor var fullVersion: WorkoutTemplate? { templateId.flatMap(TrainingDataStore.shared.template(id:)) }
 

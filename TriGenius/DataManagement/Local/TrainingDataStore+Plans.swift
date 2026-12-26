@@ -326,11 +326,11 @@ extension TrainingDataStore {
         ))) ?? []).filter { $0.hasAutomaticValues || $0.awaitsDeload(recovery) }
     }
 
-    func setDeload(id: String, _ state: Deload.State) {
-        guard let record = scheduledWorkout(id: id), record.deload != state else { return }
-        record.deload = state
-        try? context.save()
-        markChanged(thresholdInputs: false)
+    /// `plans` as they will be done (`WorkoutRecord.expected`), what every sum of planned
+    /// load counts. For all rows at once: the season is laid out per call.
+    func asExpected(_ plans: [WorkoutRecord]) -> [WorkoutRecord] {
+        let recovery = recoveryWeeks()
+        return plans.map { $0.expected(recovery, thresholds: latestSnapshot()) }
     }
 
     /// Open plans made from `templateId` after `after` — the ones its edits reach.
@@ -352,6 +352,11 @@ extension TrainingDataStore {
         let prefix = Recurrence.planId(template: templateId, day: "")
         let rows = (try? context.fetch(FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id.starts(with: prefix) }))) ?? []
         return Dictionary(rows.map { (String($0.id.dropFirst(prefix.count)), $0) }) { first, _ in first }
+    }
+
+    /// Whether the slot `templateId`'s recurrence has on `day` is done.
+    func isSlotDone(of templateId: String, on day: Date = .now) -> Bool {
+        scheduledWorkout(id: Recurrence.planId(template: templateId, day: DateFormatter.ymd.string(from: day)))?.isCompleted == true
     }
 
     /// Make `plan` the slot of `templateId`'s recurrence on its day (`Recurrence.planId`),
@@ -450,7 +455,7 @@ extension TrainingDataStore {
                                 targetDurationMinutes: Double? = nil, targetDistanceMeters: Double? = nil,
                                 targetTSS: Double?? = nil,
                                 notes: String? = nil, stepsJSON: String? = nil,
-                                poolLengthMeters: Double? = nil) -> WorkoutRecord? {
+                                poolLengthMeters: Double? = nil, deload: Deload.State? = nil) -> WorkoutRecord? {
         let record = try? context.fetch(
             FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
         ).first
@@ -462,6 +467,7 @@ extension TrainingDataStore {
         if let targetTSS { record.targetTSS = targetTSS }
         if let notes { record.notes = notes }
         if let stepsJSON { record.stepsJSON = stepsJSON }
+        if let deload { record.deload = deload }
         if let poolLengthMeters { record.poolLengthMeters = poolLengthMeters > 0 ? poolLengthMeters : nil }
         try? context.save()
         markChanged(thresholdInputs: record.isCompleted)

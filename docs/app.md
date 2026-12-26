@@ -4,7 +4,7 @@ Detail doc for `App/`, `Features/Settings/`, `Features/WorkoutEditor/`, `AppInte
 
 ## `App/TriGeniusApp.swift`
 
-Builds `CoachBrain` once; `applyBackend` re-applies backend + `setSources` + `reconcileWriteTarget` on any settings change. Launch does `syncAll(readSources)` then `reconcileWriteTarget`. The dashboard reloads on `trainingDataDidChange` only when `TrainingDataStore.revision` moved past what its last load read, so a write that lands just before a load does not cause a second one.
+Builds `CoachBrain` once; `applyBackend` re-applies backend + `setSources` + `reconcileWriteTarget` on any settings change, without extending recurring workouts. Launch does `syncAll(readSources)` then `reconcileWriteTarget`, which does, also after a failed sync. The dashboard reloads on `trainingDataDidChange` only when `TrainingDataStore.revision` moved past what its last load read, so a write that lands just before a load does not cause a second one.
 
 ## Tabs, More & routing (`App/RootTabView.swift`, `Features/More/`)
 

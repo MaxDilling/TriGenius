@@ -92,7 +92,7 @@ struct SeriesMenuItems: View {
     var body: some View {
         if let series = record.series {
             Button("Edit Series", systemImage: "repeat") { edit(.template(series)) }
-        } else {
+        } else if record.canRepeat {
             Menu("Repeat", systemImage: "repeat") {
                 Button("Every Week") { plan(every: 1) }
                 Button("Every 2 Weeks") { plan(every: 2) }

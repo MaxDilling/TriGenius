@@ -165,6 +165,6 @@ struct TriGeniusApp: App {
         brain.setSources(read: settings.readSources, write: settings.writeTarget)
         brain.setBackends(chat: settings.makeBackend(), plan: settings.makePlanBackend())
         // Re-push upcoming plans to the (possibly newly chosen) write target.
-        Task { await DataSyncCoordinator.shared.reconcileWriteTarget(settings.writeTarget) }
+        Task { await DataSyncCoordinator.shared.reconcileWriteTarget(settings.writeTarget, extendingSeries: false) }
     }
 }

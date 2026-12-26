@@ -54,9 +54,10 @@ enum Deload {
         return StrengthProgression.autoKeys(steps, frozen: true).isEmpty ? "half the sets" : "half the sets, automatic weights −10\u{00A0}%"
     }
 
-    /// When a session on `date` that is to be lightened will be: "From Jan 2".
-    static func when(_ date: Date) -> String {
-        PlanResolution.isDue(date) ? "With the next sync"
+    /// When a session on `date` that is to be lightened will be: "From Jan 2". One already
+    /// `sent` to the watch waits for that connection, so the text names it.
+    static func when(_ date: Date, sentTo target: String?) -> String {
+        PlanResolution.isDue(date) ? target.map { "With the next sync to \($0)" } ?? "With the next sync"
             : "From \(PlanResolution.freezeDate(for: date).formatted(.dateTime.day().month(.abbreviated)))"
     }
 

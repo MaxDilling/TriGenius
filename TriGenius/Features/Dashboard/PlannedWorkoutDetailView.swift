@@ -72,7 +72,9 @@ struct PlannedWorkoutDetailView: View {
                     ExerciseSetsCard(blocks: exerciseBlocks, captions: autoWeightCaptions) { editor = .edit(workout) }
                 }
                 if workout.hasAutomaticValues {
-                    Label("Automatic weights and targets are estimates until \(PlanResolution.freezeDate(for: workout.date).formatted(date: .abbreviated, time: .omitted)), when they are set from your latest sessions and thresholds and sent to \(AppSettings.storedWriteTarget().displayName).",
+                    let setAt = PlanResolution.isDue(workout.date) ? "the next sync"
+                        : PlanResolution.freezeDate(for: workout.date).formatted(date: .abbreviated, time: .omitted)
+                    Label("Automatic weights and targets are estimates until \(setAt), when they are set from your latest sessions and thresholds and sent to \(AppSettings.storedWriteTarget().displayName).",
                           systemImage: "wand.and.stars")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -176,6 +178,9 @@ struct PlannedWorkoutDetailView: View {
         let pending = workout.awaitsDeload(recovery)
         if pending || workout.deload == .applied {
             let summary = Deload.summary(WorkoutPayloadBuilder.parseSteps(workout.stepsJSON) ?? [], family: family)
+            let target = AppSettings.storedWriteTarget()
+            let sentTo = workout.externalId(for: target) == nil ? nil : target.displayName
+            let counted = workout.expected(recovery, thresholds: TrainingDataStore.shared.latestSnapshot()).plannedLoad.label(planned: true)
             Button { editor = .edit(workout) } label: {
                 HStack(spacing: Theme.Spacing.m) {
                     Image(systemName: "arrow.down.right.circle.fill")
@@ -184,9 +189,14 @@ struct PlannedWorkoutDetailView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(recovery.contains(TrainingVolume.weekStart(of: workout.date)) ? "Recovery week" : "Lighter week")
                             .font(.subheadline.weight(.semibold))
-                        Text(pending ? "\(Deload.when(workout.date)): \(summary)" : summary.prefix(1).uppercased() + summary.dropFirst())
+                        Text(pending ? "\(Deload.when(workout.date, sentTo: sentTo)): \(summary)" : summary.prefix(1).uppercased() + summary.dropFirst())
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                        if pending, let counted {
+                            Text("Your week and form forecast already count the lighter \(counted).")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     Spacer(minLength: 0)
                     if !workout.isCompleted { Chevron() }
@@ -318,12 +328,13 @@ struct PlannedWorkoutDetailView: View {
         let cal = Calendar.current
         let weekStart = TrainingVolume.weekStart(of: workout.date)
         guard let weekEnd = cal.date(byAdding: .day, value: 6, to: weekStart) else { return nil }
-        let week = TrainingDataStore.shared.scheduledWorkouts(from: weekStart, to: weekEnd)
+        let store = TrainingDataStore.shared
+        let week = store.asExpected(store.scheduledWorkouts(from: weekStart, to: weekEnd))
         guard week.count > 1 else { return nil }
         let ordered = week.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
         guard let idx = ordered.firstIndex(where: { $0.id == workout.id }) else { return nil }
         let total = week.reduce(0.0) { $0 + $1.plannedLoad.total }
-        let share = total > 0 ? workout.plannedLoad.total / total : 0
+        let share = total > 0 ? ordered[idx].plannedLoad.total / total : 0
         return (idx + 1, week.count, share)
     }
 

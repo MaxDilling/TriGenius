@@ -212,7 +212,8 @@ final class BackgroundCoordinator {
         let cal = Calendar.current
         let dayStart = cal.startOfDay(for: Date())
         let dayEnd = cal.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart
-        let todays = TrainingDataStore.shared.scheduledWorkouts(from: dayStart, to: dayEnd)
+        let store = TrainingDataStore.shared
+        let todays = store.asExpected(store.scheduledWorkouts(from: dayStart, to: dayEnd))
 
         switch kind {
         case .todaysWorkout:

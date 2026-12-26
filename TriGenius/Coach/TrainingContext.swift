@@ -11,6 +11,8 @@ import Foundation
 enum TrainingContext {
 
     static let recentCount = 4
+    /// How a session the app lightened (`Deload`) is marked for the coach.
+    static let lighterMark = "lighter recovery-week version, not the base for progression"
     /// Older sessions say nothing about where the athlete stands.
     private static let recentDays = 120
 
@@ -35,7 +37,7 @@ enum TrainingContext {
 
             # THIS ATHLETE NOW (from the app, not general knowledge)
 
-            ## Last \(recentCount) completed \(sport)sessions, newest first
+            ## Last completed \(sport)sessions, newest first
             \(recent.isEmpty ? "none in the last \(recentDays) days" : recent.joined(separator: "\n"))
 
             ## Already planned in the next 7 days, all sports
@@ -43,6 +45,7 @@ enum TrainingContext {
 
             ## How to use this for the next session
             - Start from the last session with the same purpose and change ONE thing: one more repeat, OR longer repeats, OR a slightly higher target. Never two at once.
+            - Never start from a session marked `\(lighterMark)`: the app cut it on purpose. Start from the last one without that mark.
             - Same or less if that session was cut short, or was rated RPE 9–10 or feel 1–2.
             - No hard session on the day before or after another hard one.
             - `plan` is what was prescribed, not what was done. For how a session was really executed, call `analyze_workout`.
@@ -51,29 +54,39 @@ enum TrainingContext {
 
     // MARK: Lines
 
+    /// The last `recentCount` sessions; one the app lightened comes on top of them, so that
+    /// after a recovery week there is still a full one to build on.
     static func recentLines(family: SportFamily?, store: TrainingDataStore, now: Date) -> [String] {
-        store.activities(since: Calendar.current.date(byAdding: .day, value: -recentDays, to: now)).lazy
-            .filter { family == nil || $0.family == family }
-            .prefix(recentCount)
-            .map { line(details: $0.details, tss: $0.tss, date: $0.date, stepsJSON: $0.isPlanned ? $0.stepsJSON : "",
-                        thresholds: store.latestSnapshot()) }
+        var lines: [String] = []
+        var full = 0
+        for record in store.activities(since: Calendar.current.date(byAdding: .day, value: -recentDays, to: now))
+        where family == nil || record.family == family {
+            guard full < recentCount else { break }
+            let isLighter = record.deload == .applied
+            if !isLighter { full += 1 }
+            lines.append(line(details: record.details, tss: record.tss, date: record.date, stepsJSON: record.isPlanned ? record.stepsJSON : "",
+                              isLighter: isLighter, thresholds: store.latestSnapshot()))
+        }
+        return lines
     }
 
     static func plannedLines(store: TrainingDataStore, now: Date) -> [String] {
         let today = Calendar.current.startOfDay(for: now)
         let end = Calendar.current.date(byAdding: .day, value: 6, to: today) ?? today
-        return store.openScheduledWorkouts(from: today, to: end).filter { !$0.isAdaptiveSuggestion }.map { plan in
+        return store.asExpected(store.openScheduledWorkouts(from: today, to: end)).filter { !$0.isAdaptiveSuggestion }.map { plan in
             var parts = [day(plan.date), plan.name, plan.family.coachName]
             if plan.plannedDurationMinutes > 0 { parts.append("\(Int(plan.plannedDurationMinutes.rounded())) min") }
             if plan.family != .strength, plan.resolvedTargetTSS > 0 { parts.append("TSS \(Int(plan.resolvedTargetTSS.rounded()))") }
             if plan.raceLoad != nil { parts.append("RACE") }
             if plan.isRecurring { parts.append("recurring") }
+            if plan.deload == .applied { parts.append(lighterMark) }
             return "- " + parts.joined(separator: " · ")
         }
     }
 
     /// One completed session: its key figures and, below, how it was built.
-    static func line(details: [String: Any], tss: Double?, date: Date, stepsJSON: String, thresholds: PerformanceSnapshot) -> String {
+    static func line(details: [String: Any], tss: Double?, date: Date, stepsJSON: String, isLighter: Bool = false,
+                     thresholds: PerformanceSnapshot) -> String {
         let summary = CoachActivityProjection.summary(details, tss: tss, tssBasis: nil)
         let family = SportFamily(sportKey: details["sport"] as? String ?? "")
         var parts = [day(date), summary["name"] as? String ?? family.coachName, family.coachName]
@@ -87,6 +100,7 @@ enum TrainingContext {
         add("avg_hr") { "avg HR \(Int($0.rounded()))" }
         add("rpe") { "RPE \(Int($0))/10" }
         add("feel") { "feel \(Int($0))/5" }
+        if isLighter { parts.append(lighterMark) }
 
         var lines = ["- " + parts.joined(separator: " · ")]
         if let exercises = (summary["strength"] as? [String: Any])?["exercises"] as? [String] {

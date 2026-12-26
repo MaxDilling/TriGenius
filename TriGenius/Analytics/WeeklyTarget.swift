@@ -73,7 +73,7 @@ enum WeeklyTargets {
                          store: TrainingDataStore = .shared, today: Date = Date()) -> WeekTargets {
         let weekStart = TrainingVolume.weekStart(of: today)
         let weekEnd = Calendar.current.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
-        let targets = targets(scheduled: store.scheduledWorkouts(from: weekStart, to: weekEnd),
+        let targets = targets(scheduled: store.asExpected(store.scheduledWorkouts(from: weekStart, to: weekEnd)),
                               weeklyStructure: weeklyStructure, atpPlan: atpPlan, referenceDate: today)
         var projections = projection(store: store, today: today)
         applyCrossTrainingCredit(targets: targets, into: &projections, factor: creditFactor)
@@ -252,7 +252,7 @@ enum WeeklyTargets {
         // Still-planned for today + the remaining days. `openScheduledWorkouts`
         // drops plans whose completion has landed, so a done session isn't
         // double-counted against the projection.
-        let stillPlanned = store.openScheduledWorkouts(from: weekStart, to: weekEnd)
+        let stillPlanned = store.asExpected(store.openScheduledWorkouts(from: weekStart, to: weekEnd))
         for w in stillPlanned where cal.startOfDay(for: w.date) >= todayStart {  // past: can't still be done
             for c in w.plannedContributions {
                 var p = out[c.family] ?? WeeklyProjection()

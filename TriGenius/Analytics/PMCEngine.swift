@@ -214,7 +214,7 @@ enum PMCEngine {
         guard forecastDays > 0 else { return result }
         let startDay = cal.startOfDay(for: today)
         let to = cal.date(byAdding: .day, value: forecastDays, to: startDay) ?? startDay
-        let scheduled = store.scheduledWorkouts(from: startDay, to: to)
+        let scheduled = store.asExpected(store.scheduledWorkouts(from: startDay, to: to))
         let forecast = project(
             history: result.points,
             plannedByDay: plannedLoadByDay(scheduled),

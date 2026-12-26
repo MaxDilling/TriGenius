@@ -87,11 +87,12 @@ nonisolated struct Recurrence: Codable, Equatable, Sendable {
 
     /// The rule with `edited`'s settings from `today` on. Other weekdays or another
     /// interval count from today, or the next week the rule was due: the sessions
-    /// before stay counted. A rule that hasn't begun just takes them.
-    func changed(to edited: Recurrence, today: Date, calendar: Calendar = .current) -> Recurrence {
+    /// before stay counted, today's too once it is `doneToday`; the rest then begins
+    /// tomorrow. A rule that hasn't begun just takes them.
+    func changed(to edited: Recurrence, today: Date, doneToday: Bool = false, calendar: Calendar = .current) -> Recurrence {
         var next = edited
         next.skipped = skipped
-        let today = calendar.startOfDay(for: today)
+        let today = calendar.date(byAdding: .day, value: doneToday ? 1 : 0, to: calendar.startOfDay(for: today)) ?? today
         guard Set(edited.weekdays) != Set(weekdays) || edited.intervalWeeks != intervalWeeks,
               let first = DateFormatter.ymd.date(from: start), first < today, edited.start == start,
               let yesterday = calendar.date(byAdding: .day, value: -1, to: today) else { return next }
