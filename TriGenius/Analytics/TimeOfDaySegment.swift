@@ -69,7 +69,7 @@ enum DaySegments {
     /// A segment counts as `.busy` once this fraction of it is occupied.
     private static let busyThreshold = 0.8
 
-    /// State per segment for one day. An all-day event marks every segment busy.
+    /// State per segment for one day. A blocking all-day event marks every segment busy.
     static func states(for day: DayAvailability, calendar: Calendar = .current) -> [TimeOfDaySegment: SegmentState] {
         if day.allDay {
             return Dictionary(uniqueKeysWithValues: TimeOfDaySegment.allCases.map { ($0, .busy) })
@@ -78,7 +78,7 @@ enum DaySegments {
         // Busy intervals as minutes after the day's midnight, clipped to [0, 1440].
         let dayStart = calendar.startOfDay(for: day.date)
         let intervals: [(Int, Int)] = day.windows
-            .filter { !$0.isAllDay }
+            .filter { $0.blocks && !$0.isAllDay }
             .map { w in
                 let s = max(0, Int(w.start.timeIntervalSince(dayStart) / 60))
                 let e = min(24 * 60, Int(w.end.timeIntervalSince(dayStart) / 60))

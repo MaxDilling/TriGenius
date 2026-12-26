@@ -15,7 +15,7 @@ final class CalendarToolHandler: CoachToolHandler {
         [
             ToolDefinition(
                 name: "read_calendar_availability",
-                description: "Read the athlete's real-world schedule (busy/free windows) from their device calendar for a date range. Returns per-day busy minutes and the events on each day. Use ONLY when the athlete has NOT named a day/time, or when planning several days ahead. When the athlete states a time (\"tomorrow 08:00\"), schedule it directly — and treat their own calendar entries about training as plans, never as conflicts.",
+                description: "Read the athlete's real-world schedule (busy/free windows) from their device calendar for a date range. Returns per-day busy minutes and the events that take the athlete's time. Birthdays and events marked \"free\" are left out, so a day without events is free. Use ONLY when the athlete has NOT named a day/time, or when planning several days ahead. When the athlete states a time (\"tomorrow 08:00\"), schedule it directly — and treat their own calendar entries about training as plans, never as conflicts.",
                 parameters: [
                     "type": "object",
                     "properties": [
@@ -50,7 +50,7 @@ final class CalendarToolHandler: CoachToolHandler {
                 "date": DateFormatter.ymd.string(from: day.date),
                 "busy_minutes": day.busyMinutes,
                 "all_day_event": day.allDay,
-                "events": day.windows.map { w -> [String: Any] in
+                "events": day.windows.filter(\.blocks).map { w -> [String: Any] in
                     [
                         "title": w.title,
                         "all_day": w.isAllDay,

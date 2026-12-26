@@ -12,13 +12,20 @@ import EventKit
 // but it is a *cross-cutting* source (always available, like ProfileToolHandler),
 // not one of the swappable `DataSource` options.
 
-/// A single busy block on the athlete's calendar.
+/// A single event on the athlete's calendar.
 nonisolated struct BusyWindow: Sendable, Identifiable {
     let id: String
     let title: String
     let start: Date
     let end: Date
     let isAllDay: Bool
+    /// Whether it takes the athlete's time: not a birthday, and not marked "free".
+    let blocks: Bool
+
+    /// A calendar without availabilities (`.notSupported`) says nothing, so its events block.
+    static func blocks(_ availability: EKEventAvailability, in calendar: EKCalendarType?) -> Bool {
+        availability != .free && calendar != .birthday
+    }
 
     var durationMinutes: Int { max(0, Int(end.timeIntervalSince(start) / 60)) }
 }
@@ -27,10 +34,22 @@ nonisolated struct BusyWindow: Sendable, Identifiable {
 nonisolated struct DayAvailability: Sendable, Identifiable {
     let date: Date          // start of day
     let busyMinutes: Int
-    let allDay: Bool        // an all-day event covers this day
+    let allDay: Bool        // a blocking all-day event covers this day
     let windows: [BusyWindow]
 
     var id: Date { date }
+
+    /// The day starting at `date` and ending at `end`, out of `windows`.
+    init(date: Date, end: Date, windows: [BusyWindow]) {
+        self.date = date
+        self.windows = windows.filter { $0.start < end && $0.end > date }
+        let blocking = self.windows.filter(\.blocks)
+        allDay = blocking.contains(where: \.isAllDay)
+        // Clipped to the day; all-day events don't add minutes.
+        busyMinutes = blocking.filter { !$0.isAllDay }.reduce(0) { sum, w in
+            sum + max(0, Int(min(w.end, end).timeIntervalSince(max(w.start, date)) / 60))
+        }
+    }
 }
 
 /// A device calendar the athlete can opt in/out of for availability checks.
@@ -117,7 +136,7 @@ final class CalendarService {
 
     // MARK: - Reads
 
-    /// Busy windows (timed + all-day events) overlapping the `[from, to]` range,
+    /// Events (timed + all-day) overlapping the `[from, to]` range,
     /// across the athlete's included calendars, ascending by start.
     nonisolated func busyWindows(from: Date, to: Date) -> [BusyWindow] {
         guard accessState == .authorized else { return [] }
@@ -131,7 +150,8 @@ final class CalendarService {
                     title: $0.title ?? "Busy",
                     start: $0.startDate,
                     end: $0.endDate,
-                    isAllDay: $0.isAllDay
+                    isAllDay: $0.isAllDay,
+                    blocks: BusyWindow.blocks($0.availability, in: $0.calendar?.type)
                 )
             }
             .sorted { $0.start < $1.start }
@@ -149,19 +169,7 @@ final class CalendarService {
         var day = startDay
         while day <= endDay {
             guard let dayEnd = cal.date(byAdding: .day, value: 1, to: day) else { break }
-            let dayWindows = windows.filter { $0.start < dayEnd && $0.end > day }
-            // Sum busy minutes clipped to the day; all-day events don't add minutes.
-            let busy = dayWindows.filter { !$0.isAllDay }.reduce(0) { acc, w in
-                let s = max(w.start, day)
-                let e = min(w.end, dayEnd)
-                return acc + max(0, Int(e.timeIntervalSince(s) / 60))
-            }
-            out.append(DayAvailability(
-                date: day,
-                busyMinutes: busy,
-                allDay: dayWindows.contains { $0.isAllDay },
-                windows: dayWindows
-            ))
+            out.append(DayAvailability(date: day, end: dayEnd, windows: windows))
             day = dayEnd
         }
         return out

@@ -42,7 +42,7 @@ On the **write** side the same exercise identity travels the other way: `exercis
 
 ## Calendar (`DataManagement/Calendar/CalendarService.swift`)
 
-Read-only EventKit wrapper; a cross-cutting always-available source that lets the coach plan around busy days. The calendar tab reads its 20 weeks through `loadAvailability`, off the main actor, and shows the busy blocks a moment after the workouts; everything else reads a few days with `availability`.
+Read-only EventKit wrapper; a cross-cutting always-available source that lets the coach plan around busy days. Birthdays and events whose availability is "free" (`BusyWindow.blocks`) take no time: they close no day for the planner, add no busy minutes, leave the month's day parts free and stay out of the coach's tool; the calendar tab still draws them. The calendar tab reads its 20 weeks through `loadAvailability`, off the main actor, and shows the busy blocks a moment after the workouts; everything else reads a few days with `availability`.
 
 ## Reference material (`ref/`)
 
