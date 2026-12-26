@@ -146,7 +146,7 @@ final class DataSyncCoordinator {
                 let dtos = try await withProgress(.appleHealth) {
                     try await HealthKitService.shared.fetchActivities(count: count, since: since, progress: $0)
                 }
-                store.ingest(dtos)
+                await store.ingest(dtos)
                 // Reconcile: remove HealthKit records no longer returned within the
                 // synced window — deleted there, or authored by Garmin Connect.
                 store.pruneActivities(source: "healthkit", from: since ?? .distantPast, keeping: Set(dtos.map(\.id)))
@@ -248,7 +248,7 @@ final class DataSyncCoordinator {
             guard let uuid = UUID(uuidString: TrainingDataStore.rawId(id)),
                   let dto = try? await HealthKitService.shared.fetchActivity(uuid: uuid)
             else { return false }
-            store.ingest([dto])
+            await store.ingest([dto])
             return true
         }
         return false
@@ -852,13 +852,12 @@ final class DataSyncCoordinator {
             streamsData = recorded.streamsData
             zoneSamples = recorded.zoneSamples
         }
-        store.setExternalRef(id: session.planId, target: TrainingDataStore.completedRefKey, externalId: id)
-        store.ingest([IngestedActivity(
+        await store.ingest([IngestedActivity(
             id: id, source: "app", date: Calendar.current.startOfDay(for: start),
             sport: session.sport, name: session.planName, durationMinutes: minutes, distanceKm: 0,
             detailsJSON: String(compactJSON: details), powerCurveJSON: "", paceCurveJSON: "",
             streamsData: streamsData, segmentsJSON: "", zoneSamples: zoneSamples, legZoneSamples: [:]
-        )])
+        )], completing: session.planId)
     }
 
     /// Display snapshot of a plan for the chat's mutation cards (modify

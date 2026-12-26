@@ -16,23 +16,66 @@ extension TrainingDataStore {
     /// one row) and no separate activity row is inserted, so the load is never
     /// double-counted. The explicit link is the *only* pairing — there is no
     /// date/sport matching.
-    func ingest(_ activities: [IngestedActivity]) {
+    ///
+    /// The streams are evaluated off the main actor (`EvaluatedActivity`), which reads
+    /// nothing but the activities themselves; rows are looked up only after that wait and
+    /// after every pause between two slices, since the athlete, another sync or an iCloud
+    /// import may change any of them meanwhile. Passes write in the order they were called,
+    /// or an older reading could overwrite a newer one.
+    /// `planId` is linked to the activity in the same pass (`saveLiveStrength`).
+    func ingest(_ activities: [IngestedActivity], completing planId: String? = nil) async {
         guard !activities.isEmpty else { return }
+        let earlier = lastIngest
+        let erasures = erasures
+        let pass = Task {
+            let evaluated = await Task.detached { activities.map(EvaluatedActivity.init) }.value
+            await earlier?.value
+            if let planId { setExternalRef(id: planId, target: Self.completedRefKey, externalId: activities[0].id) }
+            await write(evaluated, unlessErasedSince: erasures)
+        }
+        lastIngest = pass
+        await pass.value
+    }
+
+    /// Activities written without a pause: the main actor is held for one slice at a time.
+    private static let ingestSlice = 25
+
+    private func write(_ activities: [EvaluatedActivity], unlessErasedSince erasures: Int) async {
         let perf = Perf.begin("ingest", "\(activities.count)"); defer { Perf.end(perf) }
-        // Blacklisted by the athlete → never give it a row (so it stays gone from every
-        // surface and never re-syncs). Dropped before scoring and folding.
+        var scoring: (history: PerformanceHistory, settings: Key, revision: Int)?
+        for start in stride(from: 0, to: activities.count, by: Self.ingestSlice) {
+            if start > 0 { await Task.yield() }
+            guard erasures == self.erasures else { return }
+            // Every row once for the whole slice: thresholds, plan links and dedup all read
+            // them, and materializing the table is what an ingest costs.
+            let rows = (try? context.fetch(FetchDescriptor<WorkoutRecord>())) ?? []
+            // The LTHR estimate reads its sustained efforts out of the stored rows, so a
+            // pass that rewrites those rows would score itself against the evidence it is
+            // replacing — and a full re-sync, which rewrites everything, against none at
+            // all. Reading the batch's evidence first and resolving the thresholds with it
+            // makes the pass self-consistent: no re-score afterwards to get the same answer.
+            // One resolution serves the pass, unless a threshold may have changed in a pause.
+            if scoring.map({ $0.settings != resolvedUnder() || $0.revision != inputsRevision }) ?? true {
+                let ahead = Self.kept(activities[start...]).map(\.evidence)
+                scoring = (performanceHistory(adding: ahead, workouts: rows), resolvedUnder(), inputsRevision)
+            }
+            guard let history = scoring?.history else { return }
+            write(Self.kept(activities[start...].prefix(Self.ingestSlice)), rows: rows, history: history)
+            inputsStale = true
+        }
+        markChanged()
+    }
+
+    /// Without the workouts the athlete blacklisted: they never get a row, so they stay
+    /// gone from every surface.
+    private static func kept(_ activities: ArraySlice<EvaluatedActivity>) -> [EvaluatedActivity] {
         let ignored = IgnoredWorkouts.ids
-        let incoming = activities.filter { !ignored.contains($0.id) }
-        // The LTHR estimate reads its sustained efforts out of the stored rows, so a
-        // pass that rewrites those rows would score itself against the evidence it is
-        // replacing — and a full re-sync, which rewrites everything, against none at
-        // all. Reading the batch's evidence first and resolving the thresholds with it
-        // makes the pass self-consistent: no re-score afterwards to get the same answer.
-        let evidence = incoming.map(Self.evidence)
-        // Every row once for the whole pass: thresholds, plan links and dedup all read them,
-        // and materializing the table is what an ingest costs.
-        var rows = (try? context.fetch(FetchDescriptor<WorkoutRecord>())) ?? []
-        let history = performanceHistory(adding: evidence, workouts: rows)
+        return activities.filter { !ignored.contains($0.source.id) }
+    }
+
+    private func write(_ activities: [EvaluatedActivity], rows: [WorkoutRecord], history: PerformanceHistory) {
+        var rows = rows
+        var byId = Dictionary(grouping: rows, by: \.id)
         // Plans keyed by their completion link: a folded plan refreshes its actuals
         // in place on re-sync; an open plan absorbs the linked activity when it
         // arrives. `externalRefs` is JSON-decoded, so it can't sit in a
@@ -43,8 +86,9 @@ extension TrainingDataStore {
             guard let aid = plan.externalRefs[Self.completedRefKey] else { continue }
             if plan.isCompleted { foldedPlans[aid] = plan } else { linkedOpenPlans[aid] = plan }
         }
-        for (a, hr) in zip(incoming, evidence) {
-            let scored = Self.score(a, history: history, hr: hr)
+        for evaluated in activities {
+            let a = evaluated.source
+            let scored = Self.score(evaluated, history: history)
             let id = a.id
             let record: WorkoutRecord
             // 1) Already folded into a completed plan (its actuals live on the plan
@@ -52,14 +96,13 @@ extension TrainingDataStore {
             // place and drop any stray standalone with this id, never re-insert.
             if let plan = foldedPlans[id] {
                 record = plan
-                if let stray = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
-                    predicate: #Predicate { $0.id == id && !$0.isPlanned })))?.first {
+                if let stray = byId[id]?.first(where: { !$0.isPlanned }) {
                     context.delete(stray)
                     rows.removeAll { $0 === stray }
+                    byId[id]?.removeAll { $0 === stray }
                 }
             // 2) An existing row already keyed by this activity id → update in place.
-            } else if let existing = (try? context.fetch(
-                FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })))?.first {
+            } else if let existing = byId[id]?.first {
                 record = existing
             // 3) An open plan whose completion link names this activity → fold in.
             } else if let plan = linkedOpenPlans[id] {
@@ -69,13 +112,13 @@ extension TrainingDataStore {
                 record = WorkoutRecord(id: a.id, source: a.source, date: a.date, sport: a.sport, name: a.name)
                 context.insert(record)
                 rows.append(record)
+                byId[id] = [record]
             }
             Self.applyCompleted(CompletedSection(a, scored: scored), to: record)
             applyOverrides(record, history: history)
         }
         dedupeWorkouts(rows)
         try? context.save()
-        markChanged()
     }
 
     /// A row's completed section as one value — the single field list every writer
@@ -212,6 +255,26 @@ extension TrainingDataStore {
         return String(id[id.index(after: colon)...])
     }
 
+    /// An incoming activity with everything its streams give without a threshold: what the
+    /// estimates read, and the forms it is stored in.
+    nonisolated struct EvaluatedActivity: Sendable {
+        let source: IngestedActivity
+        let evidence: PerformanceHistory.ActivityEvidence
+        let paceHRProfileJSON, submaxProfileJSON, wPrimeFloorsJSON: String
+        let zoneHistogram: Data
+        let legZoneHistograms: [String: Data]
+
+        init(_ activity: IngestedActivity) {
+            source = activity
+            evidence = TrainingDataStore.evidence(activity)
+            paceHRProfileJSON = LTPaceEstimate.encode(evidence.paceProfile)
+            submaxProfileJSON = VO2maxEstimate.encode(evidence.submaxProfile)
+            wPrimeFloorsJSON = CriticalPowerEstimate.encode(evidence.wPrimeFloors)
+            zoneHistogram = ZoneHistogram.encode(activity.zoneSamples)
+            legZoneHistograms = activity.legZoneSamples.mapValues(ZoneHistogram.encode)
+        }
+    }
+
     struct ScoredActivity {
         let tss: Double?, distanceKm: Double, detailsJSON: String, basis: String?
         var segmentsJSON: String = ""
@@ -229,7 +292,7 @@ extension TrainingDataStore {
     /// the same input. One unit per scored effort — legs are separate efforts, and
     /// concatenating them would let a 20-minute window straddle a transition, or pair
     /// a bike heart rate with a run pace.
-    private static func evidence(_ a: IngestedActivity) -> PerformanceHistory.ActivityEvidence {
+    private nonisolated static func evidence(_ a: IngestedActivity) -> PerformanceHistory.ActivityEvidence {
         let units = a.zoneSamples.isEmpty ? Array(a.legZoneSamples.values) : [a.zoneSamples]
         let hrStreams = units.compactMap { $0[.heartRate] }
         // Only a unit carrying BOTH streams can be paired; `ZoneMetric.pace` exists
@@ -272,40 +335,40 @@ extension TrainingDataStore {
     /// Score one incoming activity against the thresholds current on its date.
     /// A multisport activity is scored per leg and summed — its parent details
     /// carry no per-discipline data, so only the legs are scorable.
-    private static func score(_ a: IngestedActivity, history: PerformanceHistory,
-                              hr: PerformanceHistory.ActivityEvidence) -> ScoredActivity {
+    private static func score(_ evaluated: EvaluatedActivity, history: PerformanceHistory) -> ScoredActivity {
+        let (a, hr) = (evaluated.source, evaluated.evidence)
         let snapshot = history.snapshot(asOf: a.date, resolving: PerformanceHistory.scoringKeys(
             sport: a.sport, multisport: !a.segmentsJSON.isEmpty))
         if !a.segmentsJSON.isEmpty {
             var segments = WorkoutSegments.decode(a.segmentsJSON)
             for i in segments.indices {
-                guard let samples = segments[i].sourceId.flatMap({ a.legZoneSamples[$0] }) else { continue }
-                segments[i].zoneHistogramData = ZoneHistogram.encode(samples)
+                guard let histogram = segments[i].sourceId.flatMap({ evaluated.legZoneHistograms[$0] }) else { continue }
+                segments[i].zoneHistogramData = histogram
             }
             let (km, tss, basis) = TSSScoring.scoreSegments(&segments, snapshot: snapshot,
                                                            zoneSamples: a.legZoneSamples)
             return ScoredActivity(tss: tss, distanceKm: km, detailsJSON: a.detailsJSON,
                                   basis: basis, segmentsJSON: WorkoutSegments.encode(segments),
                                   steadyHR20: hr.steadyHR20, peakHR: hr.peakHR,
-                                  paceHRProfileJSON: LTPaceEstimate.encode(hr.paceProfile),
-                                  submaxProfileJSON: VO2maxEstimate.encode(hr.submaxProfile))
+                                  paceHRProfileJSON: evaluated.paceHRProfileJSON,
+                                  submaxProfileJSON: evaluated.submaxProfileJSON)
         }
         guard var details = a.detailsJSON.jsonObject else {
             return ScoredActivity(tss: nil, distanceKm: a.distanceKm, detailsJSON: a.detailsJSON,
                                   basis: nil, steadyHR20: hr.steadyHR20, peakHR: hr.peakHR,
-                                  paceHRProfileJSON: LTPaceEstimate.encode(hr.paceProfile),
-                                  submaxProfileJSON: VO2maxEstimate.encode(hr.submaxProfile),
-                                  wPrimeFloorsJSON: CriticalPowerEstimate.encode(hr.wPrimeFloors))
+                                  paceHRProfileJSON: evaluated.paceHRProfileJSON,
+                                  submaxProfileJSON: evaluated.submaxProfileJSON,
+                                  wPrimeFloorsJSON: evaluated.wPrimeFloorsJSON)
         }
         let (km, tss, basis) = TSSScoring.score(&details, snapshot: snapshot,
                                                 zoneSamples: a.zoneSamples)
         return ScoredActivity(tss: tss, distanceKm: km,
                               detailsJSON: jsonString(details) ?? a.detailsJSON, basis: basis,
                               steadyHR20: hr.steadyHR20, peakHR: hr.peakHR,
-                              paceHRProfileJSON: LTPaceEstimate.encode(hr.paceProfile),
-                              submaxProfileJSON: VO2maxEstimate.encode(hr.submaxProfile),
-                              wPrimeFloorsJSON: CriticalPowerEstimate.encode(hr.wPrimeFloors),
-                              zoneHistogramData: ZoneHistogram.encode(a.zoneSamples))
+                              paceHRProfileJSON: evaluated.paceHRProfileJSON,
+                              submaxProfileJSON: evaluated.submaxProfileJSON,
+                              wPrimeFloorsJSON: evaluated.wPrimeFloorsJSON,
+                              zoneHistogramData: evaluated.zoneHistogram)
     }
 
     /// The rows holding an activity of `source` written below `version`, oldest

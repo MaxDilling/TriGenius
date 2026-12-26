@@ -281,7 +281,7 @@ extension TrainingDataStore {
         return snap
     }
 
-    private func resolvedUnder() -> Key {
+    func resolvedUnder() -> Key {
         func on(_ key: String) -> Bool { UserDefaults.standard.bool(forKey: key) }
         return Key(ftp: on(AppSettings.estimateFTPFromCPKey), cp: on(AppSettings.estimateCPFromRidesKey),
                    vo2max: on(AppSettings.estimateVO2maxFromRidesKey),

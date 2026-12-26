@@ -190,12 +190,21 @@ final class TrainingDataStore {
     /// happened since it was built.
     var resolved: Resolved?
     var inputsStale = true
+    /// Counts the writes that may have moved a threshold.
+    private(set) var inputsRevision = 0
+    /// The latest `ingest`, for the next to write after it.
+    var lastIngest: Task<Void, Never>?
+    /// Counts the times everything was deleted: an ingest called before one writes nothing after it.
+    private(set) var erasures = 0
     var builtCoachDatabase: (state: StoreState, task: Task<CoachDatabase?, Never>)?
     var builtBikeRaceSpeed: (state: StoreState, speed: BikeRaceSpeed)?
     /// `thresholdInputs: false` is for a write that touches neither a metric nor a
     /// completed workout, so nothing `performanceHistory()` reads.
     func markChanged(thresholdInputs: Bool = true) {
-        if thresholdInputs { inputsStale = true }
+        if thresholdInputs {
+            inputsStale = true
+            inputsRevision += 1
+        }
         postChange()
     }
 
@@ -371,6 +380,7 @@ final class TrainingDataStore {
     /// `coach_memory.json` profile/settings are NOT touched; this only clears the
     /// local time-series database.
     func deleteAllData() {
+        erasures += 1
         try? context.delete(model: WorkoutRecord.self)
         try? context.delete(model: PerformanceMetricRecord.self)
         try? context.save()
@@ -381,6 +391,7 @@ final class TrainingDataStore {
     /// the in-app "Delete all my data" (Guideline 5.1.1-v). Coach-memory rows are
     /// reset separately via `CoachMemory.reset()`; the CloudKit mirror deletes in step.
     func deleteTrainingAndATP() {
+        erasures += 1
         try? context.delete(model: WorkoutRecord.self)
         try? context.delete(model: WorkoutTemplate.self)
         try? context.delete(model: PerformanceMetricRecord.self)

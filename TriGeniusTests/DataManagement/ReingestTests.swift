@@ -35,14 +35,14 @@ final class ReingestTests {
 
     private let curve = #"{"best":[{"m":400,"s":95.2}]}"#
 
-    @Test func athleteEditsOutliveARefetch() throws {
-        store.ingest([activity("garmin:1", details: ["feel": 2, "notes": "from the watch"], version: 1)])
+    @Test func athleteEditsOutliveARefetch() async throws {
+        await store.ingest([activity("garmin:1", details: ["feel": 2, "notes": "from the watch"], version: 1)])
         store.renameActivity(id: "garmin:1", name: "Threshold test")
         store.overrideDistance(activityId: "garmin:1", distanceKm: 10.4)
         #expect(store.setWorkoutFeedback(activityId: "garmin:1", feel: 5, rpe: 7, note: "legs heavy"))
         #expect(outdated() == ["garmin:1", "garmin:2"])
 
-        store.ingest([activity("garmin:1", details: ["feel": 2, "notes": "from the watch"], paceCurve: curve, version: 2)])
+        await store.ingest([activity("garmin:1", details: ["feel": 2, "notes": "from the watch"], paceCurve: curve, version: 2)])
         let row = try #require(store.activity(id: "garmin:1"))
         #expect(store.count == 1)
         #expect(row.name == "Threshold test")
@@ -57,7 +57,7 @@ final class ReingestTests {
     private let scorable: [String: Any] = ["duration_minutes": 50, "hr_zones_seconds": ["z2": 1800]]
 
     @Test func anEnteredTSSOutlivesEveryRescoreAndCanBeTakenBack() async throws {
-        store.ingest([activity("garmin:1", details: scorable, version: 1)])
+        await store.ingest([activity("garmin:1", details: scorable, version: 1)])
         let row = try #require(store.activity(id: "garmin:1"))
         let computed = try #require(row.tss)
         let basis = row.tssBasis
@@ -66,7 +66,7 @@ final class ReingestTests {
         #expect(store.overrideTSS(activityId: "garmin:1", tss: 90))
         func isEntered() -> Bool { row.tss == 90 && row.tssBasis == "entered by the athlete" }
         #expect(isEntered())
-        store.ingest([activity("garmin:1", details: scorable, version: 2)])
+        await store.ingest([activity("garmin:1", details: scorable, version: 2)])
         #expect(isEntered())
         await store.rescoreAllActivities()
         #expect(isEntered())
@@ -88,8 +88,8 @@ final class ReingestTests {
         #expect(row.details["feel"] as? Int == 4)
     }
 
-    @Test func aWorkoutWithoutAScoreTakesAnEnteredTSS() throws {
-        store.ingest([activity("garmin:1", version: 1)])
+    @Test func aWorkoutWithoutAScoreTakesAnEnteredTSS() async throws {
+        await store.ingest([activity("garmin:1", version: 1)])
         let row = try #require(store.activity(id: "garmin:1"))
         #expect(row.tss == nil)
         store.overrideTSS(activityId: "garmin:1", tss: 35)
@@ -99,26 +99,26 @@ final class ReingestTests {
         #expect(row.tssBasis == nil)
     }
 
-    @Test func anEnteredTSSStaysOnTheRowAcrossPairing() throws {
+    @Test func anEnteredTSSStaysOnTheRowAcrossPairing() async throws {
         store.context.insert(WorkoutRecord(id: "local:p", source: "local", date: day, sport: "running", name: "Easy",
                                            isPlanned: true, targetTSS: 60))
-        store.ingest([activity("garmin:1", details: scorable, version: 1)])
+        await store.ingest([activity("garmin:1", details: scorable, version: 1)])
         store.overrideTSS(activityId: "garmin:1", tss: 90)
         store.linkActual(activityId: "garmin:1", toPlanId: "local:p")
         #expect(store.activity(id: "local:p")?.tss == 90)
         #expect(store.activity(id: "garmin:1")?.id == "local:p")
         #expect(store.activity(id: "1")?.id == "local:p")
         #expect(store.activity(id: "2") == nil)
-        store.ingest([activity("garmin:1", details: scorable, version: 2)])
+        await store.ingest([activity("garmin:1", details: scorable, version: 2)])
         #expect(store.activity(id: "local:p")?.tss == 90)
         store.unlinkActual(planId: "local:p")
         #expect(store.activity(id: "garmin:1")?.tss == 90)
     }
 
     /// Without sets the number counts as strength, named as entered; with sets the points stand.
-    @Test func anEnteredTSSOnStrength() throws {
+    @Test func anEnteredTSSOnStrength() async throws {
         let sets: [String: Any] = ["strength": ["exercises": [["exercise_name": "Squat", "sets": [["reps": 5]]]]]]
-        store.ingest([activity("garmin:1", sport: "strength_training", version: 1),
+        await store.ingest([activity("garmin:1", sport: "strength_training", version: 1),
                       activity("garmin:2", sport: "strength_training", details: sets, version: 1)])
         #expect(store.overrideTSS(activityId: "garmin:1", tss: 40))
         #expect(!store.overrideTSS(activityId: "garmin:2", tss: 40))
@@ -142,14 +142,14 @@ final class ReingestTests {
     /// One number for the session, its legs in proportion to their own scores.
     @Test func anEnteredTSSOnMultisportReachesTheLegs() async throws {
         let brick = brick()
-        store.ingest([brick])
+        await store.ingest([brick])
         let row = try #require(store.activity(id: "garmin:1"))
         let computed = row.sportContributions.map(\.tss)
         let total = try #require(row.tss)
 
         store.overrideTSS(activityId: "garmin:1", tss: 0)
         store.overrideTSS(activityId: "garmin:1", tss: total * 2)
-        store.ingest([brick])
+        await store.ingest([brick])
         await store.rescoreAllActivities()
         #expect(row.tss == total * 2)
         for (entered, own) in zip(row.sportContributions.map(\.tss), computed) { #expect(abs(entered - own * 2) < 0.2) }
@@ -161,8 +161,8 @@ final class ReingestTests {
 
     /// One distance has no share per discipline: the legs, their sum and the score stay as recorded,
     /// also for a session edited before the edit was refused.
-    @Test func aMultisportSessionTakesNoDistance() throws {
-        store.ingest([brick()])
+    @Test func aMultisportSessionTakesNoDistance() async throws {
+        await store.ingest([brick()])
         let row = try #require(store.activity(id: "garmin:1"))
         let tss = try #require(row.tss)
         store.overrideDistance(activityId: "garmin:1", distanceKm: 25)
@@ -171,7 +171,7 @@ final class ReingestTests {
         row.overridesJSON = #"{"manual_distance_m": 25000}"#
         store.renameActivity(id: "garmin:1", name: "Race")
         #expect((row.name, row.distanceKm, row.tss) == ("Race", 20, tss))
-        store.ingest([brick()])
+        await store.ingest([brick()])
         #expect((row.name, row.distanceKm, row.tss) == ("Race", 20, tss))
     }
 
@@ -198,7 +198,7 @@ final class ReingestTests {
             }
         }
         func load() -> [Double?] { ["garmin:1", "garmin:2"].map { store.activity(id: $0)?.tss } }
-        store.ingest(hikes)
+        await store.ingest(hikes)
         let (before, tss) = (zones(), load())
         #expect(before == [[600, 0, 1200, 0, 300], [600, 0, 1200, 0, 300]])
         #expect(tss.allSatisfy { $0 != nil })
@@ -208,7 +208,7 @@ final class ReingestTests {
         #expect(zones() == [[600, 1200, 0, 0, 300], [600, 1200, 0, 0, 300]])
         #expect(load() == tss)
         await store.rescoreAllActivities()
-        store.ingest(hikes)
+        await store.ingest(hikes)
         #expect(zones() == [[600, 1200, 0, 0, 300], [600, 1200, 0, 0, 300]])
         #expect(load() == tss)
 
@@ -218,27 +218,27 @@ final class ReingestTests {
         #expect(load() == tss)
     }
 
-    @Test func correctedStrengthSetsOutliveARefetch() throws {
+    @Test func correctedStrengthSetsOutliveARefetch() async throws {
         let recorded: [String: Any] = ["strength": ["exercises": [["exercise_name": "Squat", "sets": [["reps": 5]]]]]]
-        store.ingest([activity("garmin:1", sport: "strength_training", details: recorded, version: 1)])
+        await store.ingest([activity("garmin:1", sport: "strength_training", details: recorded, version: 1)])
         store.overrideStrengthSets(activityId: "garmin:1", exercises: [["exercise_name": "Front squat", "sets": [["reps": 8]]]])
 
-        store.ingest([activity("garmin:1", sport: "strength_training", details: recorded, version: 2)])
+        await store.ingest([activity("garmin:1", sport: "strength_training", details: recorded, version: 2)])
         let strength = try #require(store.activity(id: "garmin:1")?.details["strength"] as? [String: Any])
         #expect((strength["exercises"] as? [[String: Any]])?.first?["exercise_name"] as? String == "Front squat")
     }
 
     /// A plan paired by hand stays one row with its activity, plan and rating intact; undoing
     /// the pairing afterwards takes the re-fetched actuals along.
-    @Test func aPairingOutlivesARefetch() throws {
+    @Test func aPairingOutlivesARefetch() async throws {
         store.context.insert(WorkoutRecord(id: "local:p", source: "local", date: day, sport: "running", name: "10 km easy",
                                            isPlanned: true, targetTSS: 60, stepsJSON: #"[{"type":"main"}]"#, notes: "stay in z2"))
-        store.ingest([activity("garmin:1", version: 1)])
+        await store.ingest([activity("garmin:1", version: 1)])
         store.linkActual(activityId: "garmin:1", toPlanId: "local:p")
         #expect(store.setWorkoutFeedback(activityId: "local:p", feel: 4, rpe: nil, note: nil))
         #expect(outdated() == ["garmin:1", "garmin:2"])
 
-        store.ingest([activity("garmin:1", paceCurve: curve, version: 2)])
+        await store.ingest([activity("garmin:1", paceCurve: curve, version: 2)])
         let plan = try #require(store.activity(id: "local:p"))
         #expect(store.count == 1)
         #expect(plan.isPlanned)
@@ -254,21 +254,84 @@ final class ReingestTests {
     }
 
     /// The app's own live strength session belongs to no source's re-fetch.
-    @Test func aLiveStrengthSessionIsNeverOutdated() {
-        store.ingest([activity("app:1", sport: "strength", version: 0)])
+    @Test func aLiveStrengthSessionIsNeverOutdated() async {
+        await store.ingest([activity("app:1", sport: "strength", version: 0)])
         #expect(store.oldestOutdatedActivity(source: "garmin", version: 2) == nil)
-        store.ingest([activity("garmin:1", version: 1)])
+        await store.ingest([activity("garmin:1", version: 1)])
         #expect(store.oldestOutdatedActivity(source: "garmin", version: 2) == day)
         #expect(store.count == 2)
     }
 
     /// Garmin and Apple Health runs from before the times were stored are reported, not dropped.
-    @Test func aRunWithoutTimesIsNotLoaded() {
-        store.ingest([activity("garmin:1", version: 1), activity("garmin:2", paceCurve: curve, version: 2),
+    @Test func aRunWithoutTimesIsNotLoaded() async {
+        await store.ingest([activity("garmin:1", version: 1), activity("garmin:2", paceCurve: curve, version: 2),
                       activity("healthkit:1", version: 0), activity("garmin:3", sport: "cycling", version: 2)])
         let result = store.paceCurve(from: day, to: day)
         #expect(result.points.map(\.seconds) == [95.2])
         #expect(result.points.first?.activityId == "garmin:2")
         #expect(result.notLoaded == [.garmin: 1, .appleHealth: 1])
+    }
+
+    // MARK: Changes while an ingest waits for its evaluation
+
+    /// Enough heart rate that its evaluation outlasts that of an activity without streams.
+    private func slow(_ id: String, version: Int) -> IngestedActivity {
+        IngestedActivity(
+            id: id, source: "garmin", date: day, sport: "running", name: "Slow", durationMinutes: 600, distanceKm: 100,
+            detailsJSON: #"{"sport":"running","distance_km":100}"#, powerCurveJSON: "", paceCurveJSON: "", streamsData: Data(),
+            segmentsJSON: "", zoneSamples: [.heartRate: (0..<200_000).map { (value: Double(120 + $0 % 50), seconds: 1) }],
+            legZoneSamples: [:], ingestVersion: version)
+    }
+
+    @Test func ingestsWriteInTheOrderTheyWereCalled() async {
+        async let first: Void = store.ingest([slow("garmin:1", version: 1)])
+        async let second: Void = store.ingest([activity("garmin:1", version: 2)])
+        _ = await (first, second)
+        #expect(store.count == 1 && store.activity(id: "garmin:1")?.ingestVersion == 2)
+    }
+
+    @Test func aPlanDeletedMeanwhileLeavesTheActivityOnItsOwn() async throws {
+        store.ingestScheduled([IngestedScheduledWorkout(
+            id: "local:run", source: "local", date: day, sport: "running", name: "Run", targetDurationMinutes: 60, targetTSS: 60, notes: "")])
+        store.setExternalRef(id: "local:run", target: TrainingDataStore.completedRefKey, externalId: "garmin:1")
+        let ingest = Task { await store.ingest([slow("garmin:1", version: 1)]) }
+        await Task.yield()
+        store.deleteScheduledWorkout(id: "local:run")
+        #expect(store.activity(id: "garmin:1") == nil)
+        await ingest.value
+        let row = try #require(store.activity(id: "garmin:1"))
+        #expect(store.count == 1 && row.id == "garmin:1" && !row.isPlanned)
+    }
+
+    @Test func anEditMadeMeanwhileOutlivesTheIngest() async {
+        await store.ingest([activity("garmin:1", version: 1)])
+        let ingest = Task { await store.ingest([slow("garmin:1", version: 2)]) }
+        await Task.yield()
+        store.renameActivity(id: "garmin:1", name: "Threshold test")
+        #expect(store.activity(id: "garmin:1")?.ingestVersion == 1)
+        await ingest.value
+        #expect(store.activity(id: "garmin:1")?.name == "Threshold test" && store.activity(id: "garmin:1")?.ingestVersion == 2)
+    }
+
+    @Test func deletingEverythingMeanwhileLeavesNothingBehind() async {
+        let ingest = Task { await store.ingest([slow("garmin:1", version: 1)]) }
+        await Task.yield()
+        store.deleteAllData()
+        await ingest.value
+        #expect(store.count == 0)
+    }
+
+    @Test func aLargeIngestStoresEveryActivityOnce() async {
+        let many = (0..<60).map { activity("garmin:\($0)", version: 1) }
+        await store.ingest(many)
+        await store.ingest(many)
+        #expect(store.count == 60)
+    }
+
+    @Test func aFinishedPlanIsLinkedWithItsActivity() async {
+        store.ingestScheduled([IngestedScheduledWorkout(
+            id: "local:gym", source: "local", date: day, sport: "strength", name: "Gym", targetDurationMinutes: 60, targetTSS: nil, notes: "")])
+        await store.ingest([activity("app:1", sport: "strength", version: 0)], completing: "local:gym")
+        #expect(store.count == 1 && store.scheduledWorkout(id: "local:gym")?.isCompleted == true)
     }
 }
