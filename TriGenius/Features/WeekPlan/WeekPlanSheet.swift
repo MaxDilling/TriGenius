@@ -85,12 +85,12 @@ struct WeekPlanSheet: View {
                 VStack(spacing: 0) {
                     if let proposals {
                         ForEach(proposals) { proposal in
-                            if proposal.date != proposals.first?.date { divider }
+                            if proposal.date != proposals.first?.date { WorkoutRow.Separator() }
                             row(proposal)
                         }
                     } else {
                         ForEach(layout.slots) { slot in
-                            if slot.date != layout.slots.first?.date { divider }
+                            if slot.date != layout.slots.first?.date { WorkoutRow.Separator() }
                             WeekPlanRow(date: slot.date, family: slot.family, title: slot.title, summary: slot.summary, reason: nil)
                         }
                     }
@@ -111,10 +111,6 @@ struct WeekPlanSheet: View {
         }
         .safeAreaBar(edge: .bottom) { addButton }
         .animation(.snappy, value: proposals?.count)
-    }
-
-    private var divider: some View {
-        Divider().padding(.leading, WorkoutRow.dividerInset).padding(.trailing, Theme.Spacing.m)
     }
 
     private func row(_ proposal: WeekPlanner.Proposal) -> some View {

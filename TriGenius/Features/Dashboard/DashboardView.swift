@@ -578,7 +578,7 @@ struct DashboardView: View {
                 Group {
                     if let icon { Image(systemName: icon).foregroundStyle(.tint) } else { ProgressView().controlSize(.small) }
                 }
-                .frame(width: 34)
+                .modifier(WorkoutRow.DateColumnWidth())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.subheadline.weight(.semibold))
                     if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
@@ -594,7 +594,7 @@ struct DashboardView: View {
         .buttonStyle(.plain)
         .disabled(action == nil)
         .overlay(alignment: .top) {
-            Divider().padding(.leading, WorkoutRow.dividerInset).padding(.trailing, Theme.Spacing.m)
+            WorkoutRow.Separator()
         }
     }
 
@@ -602,7 +602,7 @@ struct DashboardView: View {
         VStack(spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 if index > 0 {
-                    Divider().padding(.leading, WorkoutRow.dividerInset).padding(.trailing, Theme.Spacing.m)
+                    WorkoutRow.Separator()
                 }
                 upNextRow(item)
             }

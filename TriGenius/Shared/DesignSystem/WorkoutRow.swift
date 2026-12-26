@@ -1,16 +1,14 @@
 import SwiftUI
 
 /// One compact workout row — date column, sport disc, title over summary, chevron —
-/// as the label of a `NavigationLink`. Rows in one card are split by a `Divider`
-/// inset by `dividerInset`, so it starts under the disc.
+/// as the label of a `NavigationLink`. Rows in one card are split by a
+/// `Separator`, which starts under the disc.
 struct WorkoutRow: View {
     let date: Date
     let family: SportFamily
     let title: String
     let summary: String
     var checkmark = false
-
-    static let dividerInset: CGFloat = 62
 
     var body: some View {
         HStack(spacing: Theme.Spacing.m) {
@@ -34,6 +32,24 @@ struct WorkoutRow: View {
         .contentShape(.rect)
     }
 
+    /// The date column's width, which grows with the day number.
+    struct DateColumnWidth: ViewModifier {
+        @ScaledMetric(relativeTo: .title2) private var width = 34
+
+        func body(content: Content) -> some View { content.frame(width: width) }
+    }
+
+    struct Separator: View {
+        var body: some View {
+            HStack(spacing: Theme.Spacing.m) {
+                Color.clear.frame(height: 0).modifier(DateColumnWidth())
+                VStack { Divider() }
+            }
+            .padding(.leading, Theme.Spacing.l)
+            .padding(.trailing, Theme.Spacing.m)
+        }
+    }
+
     struct DateColumn: View {
         let date: Date
 
@@ -46,7 +62,8 @@ struct WorkoutRow: View {
                     .font(.title2.bold())
                     .foregroundStyle(isToday ? Color.accentColor : .primary)
             }
-            .frame(width: 34)
+            .lineLimit(1)
+            .modifier(DateColumnWidth())
         }
     }
 

@@ -99,9 +99,8 @@ enum ProactiveCoach {
 
     // MARK: - Hard session on loaded tissue
 
-    /// The hint about today's or tomorrow's hard session, for a plan the athlete can
-    /// change: no race, no suggestion of the watch. The session of today that a short
-    /// night already speaks about is left alone.
+    /// The hint about today's or tomorrow's hard session. The session of today that a
+    /// short night already speaks about is left alone.
     @MainActor
     static func tissueHint(_ input: TissueCardModel.Input, shortNight: Bool,
                            store: TrainingDataStore = .shared, now: Date = .now) -> TissueHint? {
@@ -109,7 +108,7 @@ enum ProactiveCoach {
         let today = WeekPlanner.hardSessions(from: now, to: now, store: store)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: now).map { WeekPlanner.hardSessions(from: $0, to: $0, store: store) } ?? []
         let sessions = (shortNight ? Array(today.dropFirst()) : today) + tomorrow
-        return TissueHint.make(input, hard: Set(sessions.filter { !$0.isReadOnly }.map(\.id)))
+        return TissueHint.make(input, hard: Set(sessions.map(\.id)))
     }
 
     // MARK: - Weekly target at risk

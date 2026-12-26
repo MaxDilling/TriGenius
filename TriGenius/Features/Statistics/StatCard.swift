@@ -101,7 +101,7 @@ struct StatCardView: View {
     /// Whether the card has something to show.
     static func hasData(_ card: StatCard, in stats: StatisticsViewModel) -> Bool {
         switch card {
-        case .ctl, .atl, .tsb, .ramp: stats.pmc != nil
+        case .ctl, .atl, .tsb, .ramp: stats.pmc?.snapshot != nil
         case .fitnessPlan: !stats.ctlTrend.actual.isEmpty
         case .weeklyTarget: stats.week?.visibleFamilies.isEmpty == false
         case .muscleVolume: stats.muscleVolume != nil

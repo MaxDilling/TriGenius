@@ -25,7 +25,7 @@ struct ActivitiesView: View {
                         VStack(spacing: 0) {
                             ForEach(Array(week.items.enumerated()), id: \.element.id) { index, item in
                                 if index > 0 {
-                                    Divider().padding(.leading, WorkoutRow.dividerInset).padding(.trailing, Theme.Spacing.m)
+                                    WorkoutRow.Separator()
                                 }
                                 NavigationLink { WorkoutDetailDestination(id: item.id) } label: {
                                     WorkoutRow(date: item.start, family: item.family, title: item.name,

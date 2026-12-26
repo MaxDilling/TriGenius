@@ -24,11 +24,11 @@ struct StatisticsView: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
                 card(.season)
 
-                if let pmc = viewModel.pmc {
+                if let today = viewModel.pmc?.snapshot {
                     section("Fitness & Form") {
                         SpanGrid(columns: wide.isWide ? 4 : nil, spacing: Theme.Spacing.m) {
                             ForEach(StatCard.pmcTiles) {
-                                card($0).gridSpan($0.span(wide: wide.isWide, fitnessParts: pmc.snapshot?.showsStrength == true))
+                                card($0).gridSpan($0.span(wide: wide.isWide, fitnessParts: today.showsStrength))
                             }
                         }
                     }

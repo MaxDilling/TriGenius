@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import SwiftData
 @testable import TriGenius
 
 // The planner around the AI, fed canned replies: how a reply is read, that a refused one goes
@@ -77,4 +78,21 @@ private let fitting = layout.slots.map { Int(($0.tss / (0.71 * 0.71 * 100) * 60)
     } catch WeekPlanner.Failure.unreachable {
         #expect(calls == 1)
     }
+}
+
+/// What a short night or a loaded tissue may call into question: never a race, and never a
+/// suggestion of the watch, which plans itself anew every day.
+@Test @MainActor func weekPlanner_hardSessionsAreOnlyTheAthletesOwnPlans() throws {
+    let store = TrainingDataStore(container: try ModelContainer(
+        for: TrainingDataStore.schema,
+        configurations: ModelConfiguration(schema: TrainingDataStore.schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)))
+    func plan(_ id: String, source: String, tss: Double = 200, isSuggestion: Bool = false) -> IngestedScheduledWorkout {
+        IngestedScheduledWorkout(id: id, source: source, date: monday, sport: "cycling", name: id, targetDurationMinutes: 180,
+                                 targetTSS: tss, notes: "", isAdaptiveSuggestion: isSuggestion)
+    }
+    store.ingestScheduled([plan("race:1", source: TrainingDataStore.raceSource),
+                           plan("garmin:1", source: "garmin", isSuggestion: true)])
+    #expect(WeekPlanner.hardSessionToday(store: store, now: monday) == nil)
+    store.ingestScheduled([plan("local:1", source: "local"), plan("local:2", source: "local", tss: 30)])
+    #expect(WeekPlanner.hardSessions(from: monday, to: monday, store: store).map(\.id) == ["local:1"])
 }

@@ -138,10 +138,11 @@ final class WeekPlanner {
         hardSessions(from: now, to: now, store: store).first
     }
 
-    /// The open sessions of these days that are hard ones.
+    /// The open sessions of these days that are hard ones and the athlete's to change: no
+    /// race, no suggestion of the watch.
     static func hardSessions(from: Date, to: Date, store: TrainingDataStore) -> [WorkoutRecord] {
         store.openScheduledWorkouts(from: from, to: to).filter {
-            isHard(steps: WorkoutPayloadBuilder.parseSteps($0.stepsJSON) ?? [], family: $0.family, tss: $0.resolvedTargetTSS, store: store)
+            !$0.isReadOnly && isHard(steps: WorkoutPayloadBuilder.parseSteps($0.stepsJSON) ?? [], family: $0.family, tss: $0.resolvedTargetTSS, store: store)
         }
     }
 
