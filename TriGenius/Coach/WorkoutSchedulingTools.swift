@@ -211,7 +211,8 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
                                         "properties": Self.workoutDataProperties,
                                         "required": ["name", "sport"]
                                     ],
-                                    "date": ["type": "string", "description": "Target date in YYYY-MM-DD format."]
+                                    "date": ["type": "string", "description": "Target date in YYYY-MM-DD format."],
+                                    "deload": ["type": "boolean", "description": "Omit it (default): the app makes this session lighter when its date is in a recovery week of the season plan. true = lighter although it is no recovery week. false = full session although it is one: always false for a test (FTP, CP, threshold), because a shortened test measures nothing."]
                                 ],
                                 "required": ["workout_data", "date"]
                             ]
@@ -370,12 +371,23 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
         return outcome.pushed ? "→ \(outcome.targetName)" : "saved locally, \(outcome.targetName) push failed: \(outcome.pushMessage)"
     }
 
+    private static func deload(_ arguments: [String: Any]) -> Deload.State {
+        (arguments["deload"] as? Bool).map { $0 ? .on : .off } ?? .season
+    }
+
+    /// What the app does to a written plan because of a recovery week.
+    private static func lighter(_ outcome: PlanWriteOutcome) -> String {
+        let plan = TrainingDataStore.shared.scheduledWorkout(id: outcome.planId)
+        if plan?.deload == .applied { return ", made lighter by the app" }
+        return plan?.awaitsDeload(TrainingDataStore.shared.recoveryWeeks()) == true ? ", the app makes it lighter 4 days before" : ""
+    }
+
     private func scheduleTemplate(_ arguments: [String: Any]) async -> String {
         guard let id = Coerce.string(arguments["template_id"]), let template = TrainingDataStore.shared.template(id: id) else {
             return "✗ No template found for that template_id. List them with get_templates first."
         }
         guard let dates = arguments["dates"] as? [String], !dates.isEmpty else { return "✗ Error: dates is missing or empty." }
-        let deload: Deload.State = (arguments["deload"] as? Bool).map { $0 ? .on : .off } ?? .season
+        let deload = Self.deload(arguments)
         var lines: [String] = []
         for dateStr in dates {
             guard let date = DateFormatter.ymd.date(from: dateStr) else {
@@ -388,10 +400,7 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
                 lines.append("- \(dateStr) — ✗ rejected (implausible): \(errors.joined(separator: "; "))")
             case .success(let outcome):
                 onCard(.workout(id: outcome.planId, caption: "Scheduled", undo: .deletePlan(id: outcome.planId)))
-                let plan = TrainingDataStore.shared.scheduledWorkout(id: outcome.planId)
-                let lighter = plan?.deload == .applied ? ", made lighter by the app"
-                    : plan?.awaitsDeload(TrainingDataStore.shared.recoveryWeeks()) == true ? ", the app makes it lighter 4 days before" : ""
-                lines.append("- \(dateStr) \(outcome.name) \(Self.destination(outcome))\(lighter) [id: \(outcome.planId)]")
+                lines.append("- \(dateStr) \(outcome.name) \(Self.destination(outcome))\(Self.lighter(outcome)) [id: \(outcome.planId)]")
             }
         }
         return (["Scheduled '\(template.name)' on \(dates.count) date(s):"] + lines).joined(separator: "\n")
@@ -475,7 +484,7 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
                 lines.append("- \(dateStr) — ✗ invalid date (use YYYY-MM-DD)")
                 continue
             }
-            switch await DataSyncCoordinator.shared.addPlan(workoutData: raw, date: date) {
+            switch await DataSyncCoordinator.shared.addPlan(workoutData: raw, date: date, deload: Self.deload(item)) {
             case .rejected(let errors):
                 lines.append("- \(dateStr) — ✗ rejected (implausible): \(errors.joined(separator: "; "))")
             case .success(let outcome):
@@ -484,7 +493,7 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
                                 undo: .deletePlan(id: outcome.planId)))
                 if outcome.pushed || outcome.heldUntil != nil { ok += 1 }
                 let suffix = outcome.notes.isEmpty ? "" : " (\(outcome.notes.joined(separator: "; ")))"
-                lines.append("- \(dateStr) \(outcome.name) \(Self.destination(outcome))\(suffix) [id: \(outcome.planId)]")
+                lines.append("- \(dateStr) \(outcome.name) \(Self.destination(outcome))\(Self.lighter(outcome))\(suffix) [id: \(outcome.planId)]")
             }
         }
         let mark = ok == items.count ? "✓ " : ""
