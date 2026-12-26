@@ -467,3 +467,11 @@ final class TrainingDataStore {
         UserDefaults.standard.set(true, forKey: flag)
     }
 }
+
+extension PersistentModel {
+    /// Writes only a changed value: any write is saved, exported to iCloud and makes every
+    /// screen reload.
+    func set<Value: Equatable>(_ path: ReferenceWritableKeyPath<Self, Value>, _ value: Value) {
+        if self[keyPath: path] != value { self[keyPath: path] = value }
+    }
+}

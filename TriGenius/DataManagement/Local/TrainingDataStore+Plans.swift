@@ -17,22 +17,23 @@ extension TrainingDataStore {
             let day = cal.startOfDay(for: w.date)
             if let record = (try? context.fetch(
                 FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })))?.first {
-                record.source = w.source
-                record.plannedDate = day
-                if !record.isCompleted { record.date = day }
-                record.sport = w.sport
-                record.name = w.name
-                record.isPlanned = true
-                record.targetDurationMinutes = w.targetDurationMinutes
-                record.targetDistanceMeters = w.targetDistanceMeters
-                record.targetTSS = w.targetTSS
-                record.notes = w.notes
-                record.stepsJSON = w.stepsJSON
-                record.poolLengthMeters = w.poolLengthMeters
-                record.externalRefsJSON = w.externalRefsJSON
-                record.isAdaptiveSuggestion = w.isAdaptiveSuggestion
+                record.set(\.source, w.source)
+                record.set(\.plannedDate, day)
+                if !record.isCompleted { record.set(\.date, day) }
+                record.set(\.sport, w.sport)
+                record.set(\.name, w.name)
+                record.set(\.isPlanned, true)
+                record.set(\.targetDurationMinutes, w.targetDurationMinutes)
+                record.set(\.targetDistanceMeters, w.targetDistanceMeters)
+                record.set(\.targetTSS, w.targetTSS)
+                record.set(\.notes, w.notes)
+                record.set(\.stepsJSON, w.stepsJSON)
+                record.set(\.poolLengthMeters, w.poolLengthMeters)
+                record.set(\.isAdaptiveSuggestion, w.isAdaptiveSuggestion)
+                var refs = w.externalRefsJSON.jsonObject as? [String: String] ?? [:]
+                if let aid = w.associatedActivityId { refs[Self.completedRefKey] = "\(w.source):\(aid)" }
+                if record.externalRefs != refs { record.externalRefsJSON = String(compactJSON: refs) }
                 if let aid = w.associatedActivityId {
-                    record.setExternalRef(target: Self.completedRefKey, externalId: "\(w.source):\(aid)")
                     foldStandaloneCompleted(into: record, source: w.source, rawActivityId: aid)
                 }
             } else {
@@ -54,6 +55,7 @@ extension TrainingDataStore {
                 }
             }
         }
+        guard context.hasChanges else { return }
         dedupeWorkouts()
         try? context.save()
         markChanged()
@@ -606,7 +608,7 @@ extension TrainingDataStore {
     /// Replace all `source`-originated OPEN plans within `[from, to]` with a fresh
     /// batch — used when re-syncing the Garmin calendar so device-side deletions are
     /// reflected. Completed rows (even folded plans) and locally-authored plans from
-    /// other sources are untouched.
+    /// other sources are untouched, and a plan still there keeps its locally-set time of day.
     func replaceScheduled(source: String, from: Date, to: Date, with workouts: [IngestedScheduledWorkout]) {
         let cal = Calendar.current
         let lo = cal.startOfDay(for: from)
@@ -616,21 +618,12 @@ extension TrainingDataStore {
                 predicate: #Predicate { $0.source == source && $0.isPlanned && !$0.isCompleted && $0.date >= lo && $0.date <= hi }
             )
         )) ?? []
-        // Carry over any locally-set time-of-day so it survives the resync.
-        let preservedStart = Dictionary(uniqueKeysWithValues:
-            stale.compactMap { r in r.startMinute.map { (r.id, $0) } })
-        for r in stale { context.delete(r) }
-        try? context.save()
-        ingestScheduled(workouts)
-        for (id, minute) in preservedStart {
-            if let r = try? context.fetch(
-                FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
-            ).first {
-                r.plannedStartMinute = minute
-                if !r.isCompleted { r.startMinute = minute }
-            }
+        let kept = Set(workouts.map(\.id)), gone = stale.filter { !kept.contains($0.id) }
+        if !gone.isEmpty {
+            for r in gone { context.delete(r) }
+            try? context.save()
+            markChanged()
         }
-        if !preservedStart.isEmpty { try? context.save() }
-        markChanged()
+        ingestScheduled(workouts)
     }
 }

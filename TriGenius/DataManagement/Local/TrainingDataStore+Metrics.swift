@@ -16,17 +16,18 @@ extension TrainingDataStore {
                 FetchDescriptor<PerformanceMetricRecord>(predicate: #Predicate { $0.id == id })
             ).first
             if let record = existing {
-                record.metricKey = m.metricKey
-                record.value = m.value
-                record.unit = m.unit
-                record.source = m.source
-                record.date = day
+                record.set(\.metricKey, m.metricKey)
+                record.set(\.value, m.value)
+                record.set(\.unit, m.unit)
+                record.set(\.source, m.source)
+                record.set(\.date, day)
             } else {
                 context.insert(PerformanceMetricRecord(
                     id: id, metricKey: m.metricKey, value: m.value, unit: m.unit, source: m.source, date: day
                 ))
             }
         }
+        guard context.hasChanges else { return }
         dedupe(PerformanceMetricRecord.self) { $0.id }
         try? context.save()
         markChanged()

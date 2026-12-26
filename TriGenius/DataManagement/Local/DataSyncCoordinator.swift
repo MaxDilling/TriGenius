@@ -69,7 +69,11 @@ final class DataSyncCoordinator {
     }
 
     private func markSynced(_ source: DataSource, at date: Date = Date()) {
+        let isFirstThisWeek = lastSync(for: source).map { $0 < TrainingVolume.weekStart(of: date) } ?? true
         UserDefaults.standard.set(date.timeIntervalSince1970, forKey: lastSyncKey(source))
+        // The dashboard counts the last week only from here on, and a sync that brought
+        // nothing new has not made it reload.
+        if isFirstThisWeek { store.markChanged(thresholdInputs: false) }
     }
 
     /// A first sync brings in training of the past weeks along with the rest, and what it
@@ -384,7 +388,8 @@ final class DataSyncCoordinator {
         // Persist the structure verbatim so the UI can render it (see
         // `WorkoutRecord.stepsJSON`). No extra API calls — these steps were
         // already fetched for the TSS estimate above.
-        let stepsJSON = (try? JSONSerialization.data(withJSONObject: steps))
+        // Sorted, so that the same steps are the same string on the next sync.
+        let stepsJSON = (try? JSONSerialization.data(withJSONObject: steps, options: .sortedKeys))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         return IngestedScheduledWorkout(
             id: id,
