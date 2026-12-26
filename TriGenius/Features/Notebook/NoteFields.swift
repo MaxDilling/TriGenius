@@ -39,7 +39,11 @@ struct NoteField: View {
             .onSubmit(finish)
             .onChange(of: draft) { old, new in returnKey(old, new) }
             .onChange(of: isFocused) { if !isFocused { save() } }
-            .onChange(of: scenePhase) { if scenePhase != .active { save() } }
+            .onChange(of: scenePhase) {
+                // Control Center or a call makes the app inactive in the middle of typing, and
+                // saving ends an entry being added.
+                if scenePhase == .background || (scenePhase == .inactive && !adds) { save() }
+            }
             .onChange(of: text) {
                 // The coach or another device changed it: a draft in progress stays.
                 if draft == base { draft = text ?? "" }

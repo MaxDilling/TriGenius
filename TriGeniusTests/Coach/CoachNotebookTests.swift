@@ -80,4 +80,45 @@ struct CoachNotebookStoreTests {
         memory.updateFeedback(id: heavy.id, to: nil)
         #expect(memory.feedbackHistory.map(\.feedback) == ["Felt easy"])
     }
+
+    @Test func whatTheAthleteFillsInIsNoLongerMissing() {
+        let before = memory.facts
+        memory.updateProfile { $0.goals = ["Sub 3"] }
+        let note = CoachMemory.changeNote(from: before, to: memory.facts)
+        #expect(note?.contains("- no longer true: MISSING INFORMATION: training goals") == true)
+        #expect(note?.contains("Goals: [\(MemoryRef.id("Sub 3"))] Sub 3") == true)
+    }
+
+    /// A limit deleted and entered again by hand, with a model switch in between: the new
+    /// prompt holds it, and nothing in the history may call it void.
+    @Test func aChangeNoteGoesWithThePromptItFollowed() async {
+        let limit = HardLimit(sport: .run, entry: .limitation(Limitation(item: "No ice", reason: nil)))
+        memory.replaceLimit(nil, with: limit)
+        let brain = CoachBrain(memory: memory)
+        brain.setBackends(chat: EchoBackend(), plan: nil)
+        let earlier = brain.conversationHistory.count
+        _ = await brain.sendMessage("Hi")
+        memory.replaceLimit(limit, with: nil)
+        _ = await brain.sendMessage("Plan my week")
+        func sent() -> [String] {
+            brain.conversationHistory.dropFirst(earlier).compactMap {
+                if $0.role == .user, case .text(let text)? = $0.parts.first { text } else { nil }
+            }
+        }
+        #expect(sent().last?.contains("no longer true: HARD LIMITS") == true)
+        memory.replaceLimit(nil, with: limit)
+        brain.setBackends(chat: EchoBackend(), plan: nil)
+        #expect(sent() == ["Hi", "Plan my week"])
+        _ = await brain.sendMessage("Go")
+        #expect(sent() == ["Hi", "Plan my week", "Go"])
+    }
+}
+
+private final class EchoBackend: LLMBackend {
+    let displayName = "Echo", modelID = "echo"
+    let supportsTools = false, isAvailable = true
+
+    func complete(systemPrompt: String, turns: [ConversationTurn], tools: [ToolDefinition]) async throws -> LLMCompletion {
+        LLMCompletion(text: "OK", toolCalls: [])
+    }
 }

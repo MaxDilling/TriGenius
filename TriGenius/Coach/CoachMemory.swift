@@ -192,9 +192,12 @@ final class CoachMemory: ObservableObject {
     /// are deliberately NOT requested here — the coach neither asks for nor edits
     /// them. Only profile facts the athlete must supply are listed.
     func missingInfo(performance: PerformanceSnapshot) -> [String] {
+        missingProfile + (performance.maxHR == nil ? ["maximum heart rate"] : [])
+    }
+
+    private var missingProfile: [String] {
         var items: [String] = []
         if userProfile.name == nil { items.append("athlete name") }
-        if performance.maxHR == nil { items.append("maximum heart rate") }
         if userProfile.goals.isEmpty { items.append("training goals (e.g. triathlon, marathon)") }
         if weeklyStructure.maxHours == nil { items.append("maximum training hours per week") }
         return items
@@ -346,10 +349,10 @@ final class CoachMemory: ObservableObject {
         ]
     }
 
-    /// Everything the athlete context says out of this memory, one fact a line. All
-    /// feedback is in it, so a note that only ages out of the prompt is no change.
+    /// Everything the athlete context says out of this memory or asks for, one fact a line.
+    /// All feedback is in it, so a note that only ages out of the prompt is no change.
     var facts: [String] {
-        athleteLines + noteSections(feedback: feedbackHistory).flatMap { section in section.lines.map { "\(section.title): \($0)" } }
+        missingProfile.map { "MISSING INFORMATION: \($0)" } + athleteLines + noteSections(feedback: feedbackHistory).flatMap { section in section.lines.map { "\(section.title): \($0)" } }
     }
 
     /// What tells a running conversation that the facts its frozen prompt holds have
@@ -451,7 +454,7 @@ struct UserProfile: CoachMemorySection {
     }
 }
 
-struct WeeklyStructure: CoachMemorySection {
+struct WeeklyStructure: CoachMemorySection, Equatable {
     var maxHours: Int?
     var preferredRestDay: String?
     var longRunDay: String?

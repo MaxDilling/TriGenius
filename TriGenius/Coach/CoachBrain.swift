@@ -208,6 +208,8 @@ final class CoachBrain {
     /// model knows by now: that, the changes it was told and those its own tools made.
     @ObservationIgnored private var sessionFacts: [String] = []
     @ObservationIgnored private var toldFacts: [String] = []
+    /// The change notes in `conversationHistory`.
+    @ObservationIgnored private var changeNotes: [String] = []
 
     private let maxToolIterations = 8
 
@@ -257,8 +259,20 @@ final class CoachBrain {
     /// (the persisted history) is restored.
     private func reseedBackend() {
         sessionSystemPrompt = nil
+        dropChangeNotes()
         backend.resetConversation()
         backend.seedTranscript(conversationHistory)
+    }
+
+    /// Take the change notes back out of the history. They hold only on top of the prompt they
+    /// followed: under a newer one an old "no longer true" could void what is true again.
+    private func dropChangeNotes() {
+        guard !changeNotes.isEmpty else { return }
+        conversationHistory = conversationHistory.map { turn in
+            guard turn.role == .user, case .text(let text)? = turn.parts.first else { return turn }
+            return .user(changeNotes.reduce(text) { $0.replacingOccurrences(of: $1 + "\n", with: "") })
+        }
+        changeNotes = []
     }
 
     /// (Re)build the tool registry for the active read sources + write target. The
@@ -411,6 +425,7 @@ final class CoachBrain {
         let now = memory.facts
         guard let note = CoachMemory.changeNote(from: toldFacts, to: now) else { return text }
         toldFacts = now
+        changeNotes.append(note)
         return "\(note)\n\(text)"
     }
 
@@ -505,6 +520,7 @@ final class CoachBrain {
         }
         lastTimeStamp = nil
         toldFacts = sessionFacts
+        dropChangeNotes()
         if backend.managesOwnConversation { backend.resetConversation() }
     }
 
