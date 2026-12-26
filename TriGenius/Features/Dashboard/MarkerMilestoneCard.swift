@@ -35,7 +35,7 @@ struct MarkerMilestoneCard: View {
                 .overlay { Circle().strokeBorder(metric.accent, lineWidth: 5) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(milestone.headline(metric)).font(.headline)
-                MilestoneValues(milestone: milestone, metric: metric).font(.title2.bold())
+                ChangeValues(from: milestone.from, to: milestone.to, metric: metric).font(.title2.bold())
                 Text(milestone.cause).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 0)
@@ -55,7 +55,7 @@ struct MilestoneRow: View {
         HStack(spacing: Theme.Spacing.s) {
             Text(milestone.headline(metric)).font(.subheadline.weight(.medium))
             Spacer(minLength: Theme.Spacing.s)
-            MilestoneValues(milestone: milestone, metric: metric).font(.subheadline.weight(.semibold))
+            ChangeValues(from: milestone.from, to: milestone.to, metric: metric).font(.subheadline.weight(.semibold))
             Chevron()
         }
         .padding(.horizontal, Theme.Spacing.l)
@@ -64,16 +64,19 @@ struct MilestoneRow: View {
     }
 }
 
-/// "4:50 → 4:40 /km".
-private struct MilestoneValues: View {
-    let milestone: MarkerMilestone
+/// "4:50 → 4:40 /km"; without a `from` only the value.
+struct ChangeValues: View {
+    var from: Double?
+    let to: Double
     let metric: PerformanceMetric
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
-            Text(metric.format(milestone.from)).foregroundStyle(.secondary)
-            Image(systemName: "arrow.right").imageScale(.small).foregroundStyle(.secondary).fontWeight(.semibold)
-            Text(metric.format(milestone.to))
+            if let from {
+                Text(metric.format(from)).foregroundStyle(.secondary)
+                Image(systemName: "arrow.right").imageScale(.small).foregroundStyle(.secondary).fontWeight(.semibold)
+            }
+            Text(metric.format(to))
             Text(metric.unit).font(.caption).foregroundStyle(.secondary)
         }
         .monospacedDigit()

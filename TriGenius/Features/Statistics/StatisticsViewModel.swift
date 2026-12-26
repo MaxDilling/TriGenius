@@ -18,6 +18,9 @@ final class StatisticsViewModel {
     /// The cards to load for; nil loads them all (the Statistics screen).
     var cards: [StatCard]?
 
+    /// The running calendar year beside the last, whatever the range; nil before the first
+    /// workout ever.
+    private(set) var season: SeasonComparison?
     private(set) var pmc: PMCResult?
     /// Actual vs planned fitness over the range, plus the plan just ahead.
     private(set) var ctlTrend = CTLTrendModel(actual: [], planned: [])
@@ -59,6 +62,10 @@ final class StatisticsViewModel {
         week = WeeklyTargets.thisWeek(weeklyStructure: weeklyStructure, atpPlan: plan,
                                       creditFactor: AppSettings.storedCreditFactor(), today: now)
         weeks = range.weeks(first: result.points.first?.date)
+        if cards?.contains(.season) ?? true {
+            season = TrainingDataStore.shared.firstWorkoutDate == nil ? nil
+                : .current(year: Calendar.current.component(.year, from: now), today: now)
+        }
         if cards?.contains(.muscleVolume) ?? true { muscleVolume = TrainingDataStore.shared.muscleVolume(today: now) }
         if cards?.contains(.routes) ?? true {
             routeLoad?.cancel()

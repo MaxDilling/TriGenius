@@ -10,6 +10,7 @@ import SwiftUI
 struct StatCard: Hashable, Identifiable {
     let id: String
 
+    static let season = StatCard(id: "season")
     static let ctl = StatCard(id: "ctl")
     static let atl = StatCard(id: "atl")
     static let tsb = StatCard(id: "tsb")
@@ -26,7 +27,7 @@ struct StatCard: Hashable, Identifiable {
 
     private static let metricPrefix = "metric:"
     private static let fixedTitles: [StatCard: String] = [
-        .ctl: "Fitness (CTL)", .atl: "Fatigue (ATL)", .tsb: "Form (TSB)", .ramp: "Ramp rate",
+        .season: "Season", .ctl: "Fitness (CTL)", .atl: "Fatigue (ATL)", .tsb: "Form (TSB)", .ramp: "Ramp rate",
         .fitnessPlan: CTLTrendModel.title, .weeklyTarget: "Weekly Target",
         .sportShare: "Sport share", .timeInZone: "Time in zone", .powerCurve: "Power curve",
         .paceCurve: "Pace curve",
@@ -40,6 +41,7 @@ struct StatCard: Hashable, Identifiable {
 
     /// Every card, as the layout editor lists them.
     static let groups: [(title: String, cards: [StatCard])] = [
+        ("Progress", [.season]),
         ("Fitness & Form", pmcTiles),
         ("Plan", [.fitnessPlan, .weeklyTarget]),
         ("Training Mix", workoutCards + [.paceCurve, .muscleVolume, .routes]),
@@ -103,12 +105,15 @@ struct StatCardView: View {
         case .fitnessPlan: !stats.ctlTrend.actual.isEmpty
         case .weeklyTarget: stats.week?.visibleFamilies.isEmpty == false
         case .muscleVolume: stats.muscleVolume != nil
+        case .season: stats.season != nil
         default: card.metric.map { stats.histories[$0.key] != nil } ?? true
         }
     }
 
     @ViewBuilder private var content: some View {
         switch card {
+        case .season:
+            if let season = stats.season { SeasonCard(comparison: season) }
         case .ctl, .atl, .tsb, .ramp:
             if let pmc = stats.pmc {
                 PMCTile(card: card, result: pmc, range: stats.range, maxRampRate: stats.plan?.maxRampRate)

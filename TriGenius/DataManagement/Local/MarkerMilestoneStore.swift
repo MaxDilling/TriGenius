@@ -107,10 +107,7 @@ final class MarkerMilestoneStore {
     ) -> [Finding] {
         var readings: [String: MarkerReading] = [:]
         for key in MarkerMilestone.rules.keys { readings[key] = history.markerReading(key, asOf: now) }
-        // Estimated FTP is CP in another unit: one improvement, told once.
-        if case .estimate = readings["cycling_ftp"]?.basis, case .estimate = readings["critical_power"]?.basis {
-            readings["critical_power"] = nil
-        }
+        MarkerMilestone.dropTwin(&readings)
         return readings.compactMap { key, reading in
             let baseline = baselines[key]
             let then = baseline.flatMap { history.markerReading(key, asOf: $0.date) }

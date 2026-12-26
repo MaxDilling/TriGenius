@@ -1,0 +1,401 @@
+import SwiftUI
+import Charts
+
+// MARK: - Season progress
+//
+// A calendar year in three answers: what the athlete did, what they can do, and what it
+// cost. Facts from `Analytics/SeasonProgress.swift`, declines worded like improvements.
+
+extension SeasonComparison {
+    @MainActor
+    static func current(year: Int, today: Date = .now) -> SeasonComparison {
+        let perf = Perf.begin("SeasonComparison.current"); defer { Perf.end(perf) }
+        let store = TrainingDataStore.shared
+        let season = Season(year: year, today: today)
+        return SeasonComparison(store.activityListItems(since: season.previous().start), season: season,
+                                firstWorkout: store.firstWorkoutDate, today: today)
+    }
+
+    /// "15:28h more": how a total compares with the year before, nil where both read the same.
+    static func difference(_ value: Double, _ before: Double, _ format: (Double) -> String) -> String? {
+        format(value) == format(before) ? nil : "\(format(abs(value - before))) \(value > before ? "more" : "less")"
+    }
+
+    /// The year before, cut to the days this season has had.
+    var previousName: String {
+        season.isRunning ? "by this day in \(String(season.year - 1))" : "in \(String(season.year - 1))"
+    }
+}
+
+private extension Season {
+    var isRunning: Bool { Calendar.current.component(.year, from: .now) == year }
+}
+
+// MARK: - Statistics card
+
+/// The running season's hours, leading to the whole page.
+struct SeasonCard: View {
+    let comparison: SeasonComparison
+
+    var body: some View {
+        NavigationLink { SeasonProgressView() } label: {
+            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                if comparison.volume.workouts > 0 {
+                    SeasonHours(comparison: comparison)
+                    SeasonHoursChart(comparison: comparison, height: 120)
+                } else {
+                    Text("No completed workouts yet.").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            .cardTitle("\(String(comparison.season.year)) so far") { Chevron() }
+            .contentCard()
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The hours as the headline, and how they compare.
+private struct SeasonHours: View {
+    let comparison: SeasonComparison
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
+                Text(durationHM(comparison.volume.minutes)).font(.title.bold()).monospacedDigit()
+                Text("in \(comparison.volume.workouts) \(comparison.volume.workouts == 1 ? "workout" : "workouts")")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            if let previous = comparison.previous {
+                Text(SeasonComparison.difference(comparison.volume.minutes, previous.minutes, durationHM)
+                        .map { "\($0) than \(comparison.previousName)" }
+                     ?? "As much as \(comparison.previousName)")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// The hours adding up over the year, the year before as a grey line behind them.
+private struct SeasonHoursChart: View {
+    let comparison: SeasonComparison
+    let height: CGFloat
+    @State private var scrubDate: Date?
+
+    private var domain: ClosedRange<Date> {
+        let start = comparison.season.start
+        return start...(Calendar.current.date(byAdding: .year, value: 1, to: start) ?? comparison.season.end)
+    }
+
+    var body: some View {
+        Chart {
+            LinePlot(comparison.previousHours, x: .value("Date", \.date), y: .value("Before", \.hours),
+                     series: .value("Series", "Before"))
+                .foregroundStyle(Theme.Palette.plan.opacity(0.45))
+                .lineStyle(StrokeStyle(lineWidth: 3))
+            LinePlot(comparison.volume.hours, x: .value("Date", \.date), y: .value("Hours", \.hours),
+                     series: .value("Series", "Season"))
+                .foregroundStyle(Theme.Palette.fitness)
+                .lineStyle(StrokeStyle(lineWidth: 2.5))
+            if let day = scrubDate {
+                RuleMark(x: .value("Scrub", day))
+                    .foregroundStyle(.secondary.opacity(0.6))
+                    .lineStyle(StrokeStyle(lineWidth: 1))
+                    .annotation(position: .top, spacing: 0,
+                                overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))) { tooltip(day) }
+            }
+        }
+        .chartXScale(domain: domain)
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .month, count: 3)) {
+                AxisGridLine()
+                AxisValueLabel(format: .dateTime.month(.abbreviated))
+            }
+        }
+        .chartYAxis {
+            AxisMarks(values: .automatic(desiredCount: 3)) { value in
+                AxisGridLine()
+                AxisValueLabel { if let hours = value.as(Double.self) { Text("\(hours.formatted()) h") } }
+            }
+        }
+        .frame(height: height)
+        .chartScrubbing($scrubDate) { date in
+            let day = Calendar.current.startOfDay(for: date)
+            return hours(comparison.volume.hours, day) ?? hours(comparison.previousHours, day) == nil ? nil : day
+        }
+    }
+
+    private func hours(_ days: [SeasonVolume.Day], _ day: Date) -> Double? { days.first { $0.date == day }?.hours }
+
+    private func tooltip(_ day: Date) -> ChartTooltip {
+        let year = comparison.season.year
+        let lines = [(year, comparison.volume.hours, Theme.Palette.fitness), (year - 1, comparison.previousHours, Theme.Palette.plan)]
+        return ChartTooltip(title: day.formatted(.dateTime.day().month(.abbreviated)), rows: lines.compactMap { year, days, color in
+            hours(days, day).map { .init(color: color, label: String(year), value: durationHM($0 * 60)) }
+        })
+    }
+}
+
+// MARK: - Page
+
+struct SeasonProgressView: View {
+    @State private var year = Calendar.current.component(.year, from: .now)
+    @State private var years: [Int] = []
+    @State private var comparison: SeasonComparison?
+    @State private var signals: [SeasonSignal] = []
+    /// Nil while they are being computed.
+    @State private var markers: [SeasonMarker]?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
+                if let comparison {
+                    if comparison.volume.workouts == 0 {
+                        Text("No completed workouts in \(String(year)).")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentCard()
+                    } else {
+                        did(comparison)
+                    }
+                    canDo(comparison.season)
+                    if comparison.volume.workouts > 0 || !signals.isEmpty { cost(comparison) }
+                }
+            }
+            .padding(Theme.Spacing.l)
+        }
+        .background(Color.appBackground)
+        .navigationTitle("Season")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            if years.count > 1 {
+                ToolbarItem(placement: .primaryAction) {
+                    Picker("Season", selection: $year) {
+                        ForEach(years, id: \.self) { Text(String($0)).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
+        }
+        .task(id: year) { await load() }
+        .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in
+            Task { await load() }
+        }
+    }
+
+    private func load() async {
+        let store = TrainingDataStore.shared
+        let year = year
+        years = Season.all(firstWorkout: store.firstWorkoutDate, today: .now).map(\.year)
+        let new = SeasonComparison.current(year: year)
+        if comparison?.season.year != year { markers = nil }
+        comparison = new
+        signals = PerformanceMetric.all.filter { $0.group == .recovery || $0.key == "weight_kg" }.compactMap { metric in
+            SeasonSignal(metric.key, points: store.storedHistory(metric.key, since: new.season.start),
+                         season: new.season, minChange: metric.minDelta)
+        }
+        let history = store.performanceHistory()
+        // The CP posterior behind the cycling markers takes too long for the main actor.
+        let found = await Task.detached(priority: .userInitiated) {
+            let perf = Perf.begin("SeasonMarker.all"); defer { Perf.end(perf) }
+            return SeasonMarker.all(history, season: new.season)
+        }.value
+        guard !Task.isCancelled, year == self.year else { return }
+        markers = found
+    }
+
+    // MARK: What you did
+
+    private func did(_ comparison: SeasonComparison) -> some View {
+        section("What You Did") {
+            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                SeasonHours(comparison: comparison)
+                SeasonHoursChart(comparison: comparison, height: 180)
+                if comparison.previous != nil {
+                    HStack(spacing: Theme.Spacing.l) {
+                        legend(comparison.season.year, Theme.Palette.fitness)
+                        legend(comparison.season.year - 1, Theme.Palette.plan.opacity(0.6))
+                    }
+                }
+            }
+            .contentCard()
+            rows(comparison.volume.sports) { sport in
+                sportRow(sport, comparison)
+            }
+        }
+    }
+
+    private func legend(_ year: Int, _ color: Color) -> some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            Capsule().fill(color).frame(width: 14, height: 4)
+            Text(String(year)).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func sportRow(_ sport: SeasonVolume.Sport, _ comparison: SeasonComparison) -> some View {
+        // A sport without a distance is told by its time.
+        let byDistance = sport.distanceKm > 0 && SportFamily.triathlon.contains(sport.family)
+        let format: (Double) -> String = byDistance ? { sport.family.distanceLabel($0, decimals: 0) } : durationHM
+        func total(_ sport: SeasonVolume.Sport) -> Double { byDistance ? sport.distanceKm : sport.minutes }
+        let before = comparison.previous.map { $0.sports.first { $0.family == sport.family } }
+        let change = before.map { before in
+            before.map { SeasonComparison.difference(total(sport), total($0), format) ?? "As much" }
+                ?? "None \(comparison.previousName)"
+        }
+        let sessions = "\(sport.sessions) \(sport.sessions == 1 ? "session" : "sessions")"
+        return HStack(spacing: Theme.Spacing.m) {
+            Image(systemName: sport.family.icon).foregroundStyle(sport.family.color).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(sport.family.displayName).font(.subheadline.weight(.medium))
+                Text(change.map { "\($0) · \(sessions)" } ?? sessions).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Theme.Spacing.s)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(format(total(sport))).font(.subheadline.weight(.semibold))
+                if byDistance { Text(durationHM(sport.minutes)).font(.caption).foregroundStyle(.secondary) }
+            }
+            .monospacedDigit()
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.m)
+    }
+
+    // MARK: What you can do
+
+    @ViewBuilder private func canDo(_ season: Season) -> some View {
+        if let markers {
+            let ordered = PerformanceMetric.all.compactMap { metric in markers.first { $0.key == metric.key } }
+            if !ordered.isEmpty {
+                section("What You Can Do") {
+                    rows(ordered) { marker in
+                        if let metric = PerformanceMetric.metric(for: marker.key) {
+                            NavigationLink { MetricDetailDestination(metric: metric, range: .reaching(season.start)) } label: {
+                                markerRow(marker, metric)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        } else {
+            section("What You Can Do") {
+                ProgressView().frame(maxWidth: .infinity).contentCard()
+            }
+        }
+    }
+
+    private func markerRow(_ marker: SeasonMarker, _ metric: PerformanceMetric) -> some View {
+        HStack(spacing: Theme.Spacing.m) {
+            outcomeMark(marker.outcome).frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(metric.title).font(.subheadline.weight(.medium))
+                Text(caption(marker)).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Theme.Spacing.s)
+            VStack(alignment: .trailing, spacing: 2) {
+                ChangeValues(from: marker.from, to: marker.value, metric: metric).font(.subheadline.weight(.semibold))
+                if marker.isEstimate { Text("estimated").font(.caption).foregroundStyle(.secondary) }
+            }
+            Chevron()
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.m)
+        .contentShape(.rect)
+    }
+
+    /// Up is always better, for a pace too.
+    private func outcomeMark(_ outcome: SeasonMarker.Outcome) -> some View {
+        let (icon, color): (String, Color) = switch outcome {
+        case .improved: ("arrow.up.circle.fill", Theme.Palette.success)
+        case .declined: ("arrow.down.circle.fill", Theme.Palette.warning)
+        case .steady: ("equal.circle.fill", .secondary)
+        case .unknown, .unsettled: ("circle.dotted", .secondary)
+        }
+        return Image(systemName: icon).font(.title3).foregroundStyle(color)
+    }
+
+    private func caption(_ marker: SeasonMarker) -> String {
+        let since = marker.since.map { "since \($0.formatted(.dateTime.day().month(.abbreviated)))" } ?? ""
+        return switch marker.outcome {
+        case .improved: "Better \(since)"
+        case .declined: "Lower \(since)"
+        case .steady: "No clear change \(since)"
+        case .unknown: "Nothing earlier in the season to compare with"
+        case .unsettled: "Too few recent efforts to compare"
+        }
+    }
+
+    // MARK: What it cost
+
+    private func cost(_ comparison: SeasonComparison) -> some View {
+        section("What It Cost") {
+            if let week = comparison.volume.biggestWeek {
+                StatStrip(stats: [
+                    ("Average week", durationHM(comparison.volume.weeklyMinutes)),
+                    ("Biggest week", durationHM(week.minutes)),
+                    ("Week of", week.start.formatted(.dateTime.day().month(.abbreviated))),
+                ])
+            }
+            if !signals.isEmpty {
+                rows(signals) { signal in
+                    if let metric = PerformanceMetric.metric(for: signal.key) {
+                        NavigationLink { MetricDetailDestination(metric: metric, range: .reaching(comparison.season.start)) } label: {
+                            signalRow(signal, metric)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Text(comparison.season.isRunning
+                     ? "Averages of the first four weeks with readings and of the last four."
+                     : "Averages of the first four weeks with readings and of the year's last four.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .padding(.horizontal, Theme.Spacing.l)
+            }
+        }
+    }
+
+    private func signalRow(_ signal: SeasonSignal, _ metric: PerformanceMetric) -> some View {
+        let isRise = signal.change.isRise
+        let since = "since \(signal.since.formatted(.dateTime.day().month(.abbreviated)))"
+        return HStack(spacing: Theme.Spacing.m) {
+            Image(systemName: signal.isReal ? (isRise ? "arrow.up" : "arrow.down") : "equal")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(signal.isReal ? metric.color(isRise: isRise) : .secondary)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(metric.title).font(.subheadline.weight(.medium))
+                Text("\(signal.isReal ? (isRise ? "Higher" : "Lower") : "No clear change") \(since)")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: Theme.Spacing.s)
+            ChangeValues(from: signal.change.before, to: signal.change.recent, metric: metric).font(.subheadline.weight(.semibold))
+            Chevron()
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.m)
+        .contentShape(.rect)
+    }
+
+    // MARK: Building blocks
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            SectionHeading(title)
+            content()
+        }
+    }
+
+    private func rows<Item: Identifiable, Row: View>(_ items: [Item], @ViewBuilder row: @escaping (Item) -> Row) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 { Divider().padding(.leading, Theme.Spacing.l) }
+                row(item)
+            }
+        }
+        .contentCard(padding: 0)
+    }
+}

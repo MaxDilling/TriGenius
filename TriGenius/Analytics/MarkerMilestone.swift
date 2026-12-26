@@ -78,6 +78,13 @@ nonisolated extension MarkerMilestone {
         "swim_css_speed": Rule(step: 2, paceMeters: 100),
     ]
 
+    /// Estimated FTP is CP in another unit: one marker, told once.
+    static func dropTwin(_ readings: inout [String: MarkerReading]) {
+        if case .estimate = readings["cycling_ftp"]?.basis, case .estimate = readings["critical_power"]?.basis {
+            readings["critical_power"] = nil
+        }
+    }
+
     enum Verdict: Equatable, Sendable {
         /// Nothing to say; the baseline stands, so small gains add up.
         case wait

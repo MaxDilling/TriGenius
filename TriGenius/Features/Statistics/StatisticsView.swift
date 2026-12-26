@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Statistics
 //
 // The analysis screen behind the dashboard's "All Stats" link, grouped by the
-// question it answers: Fitness & Form (am I fit and fresh), Plan (am I on plan),
+// question it answers: the season so far (what did I do), Fitness & Form (am I fit and fresh), Plan (am I on plan),
 // Training Mix (is my training balanced), Power and Pace Curve, Performance / Recovery
 // (am I actually faster) — every card a `StatCard`. One range control beneath the
 // navigation bar governs every card below it and opens each detail page at the
@@ -22,6 +22,8 @@ struct StatisticsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
+                card(.season)
+
                 if let pmc = viewModel.pmc {
                     section("Fitness & Form") {
                         SpanGrid(columns: wide.isWide ? 4 : nil, spacing: Theme.Spacing.m) {
