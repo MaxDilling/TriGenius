@@ -259,7 +259,7 @@ struct PerformanceMetricsSection: View {
 
     private func grid(_ metrics: [PerformanceMetric]) -> some View {
         LazyVGrid(columns: SummaryTile.columns(wide: wide.isWide), spacing: Theme.Spacing.m) {
-            ForEach(metrics) { StatCardView(card: .metric($0), stats: stats) }
+            ForEach(metrics) { StatCardView(card: .metric($0), stats: stats).modifier(PinMenu(card: .metric($0))) }
         }
     }
 }

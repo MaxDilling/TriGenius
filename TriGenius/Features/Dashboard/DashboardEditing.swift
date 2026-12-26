@@ -2,18 +2,13 @@ import SwiftUI
 
 // MARK: - Dashboard edit mode
 //
-// Reordering the dashboard in place, as on the iOS Home Screen: long-press a card →
-// "Edit Dashboard", then drag cards and sections, or take one off with its minus.
+// Reordering the dashboard in place, as on the iOS Home Screen: long-press a card, then
+// drag cards, and sections by their handle, or take one off with its minus.
 // `DashboardLayoutView` stays the place to add cards.
 //
 // Pinned cards move with SwiftUI's `reorderable`. Sections can't: a reorder container
 // around another one traps as soon as one of its items is lifted. They follow a
 // `SectionDrag` instead.
-
-extension EnvironmentValues {
-    /// Whether the dashboard is in its edit mode; nil on every other screen.
-    @Entry var dashboardEditing: Binding<Bool>?
-}
 
 extension View {
     /// A dashboard card that can be edited: while editing its own controls are off, it
@@ -25,9 +20,6 @@ extension View {
 
     /// Shows only the top of a taller view, fading into `surface` so the cut reads as "more".
     func cutShort(_ limit: CGFloat?, surface: Color) -> some View { modifier(CutShort(limit: limit, surface: surface)) }
-
-    /// The long-press menu of a dashboard card without one of its own.
-    func editDashboardMenu() -> some View { modifier(EditDashboardMenu()) }
 }
 
 /// The minus on a card's top left corner.
@@ -154,9 +146,11 @@ struct FollowsFinger: ViewModifier {
     func body(content: Content) -> some View { content.offset(y: position.top) }
 }
 
-/// Press and hold (on the Mac: drag) to move a section; locations are in `space`.
+/// Press and hold to start editing and, moving on, to move a section; `hold` is 0 for the
+/// section's handle. Locations are in `space`.
 struct SectionHandle: ViewModifier {
-    let isEnabled: Bool
+    @Binding var isEditing: Bool
+    var hold: TimeInterval = 0.3
     let space: String
     let onChange: (CGPoint) -> Void
     let onEnd: () -> Void
@@ -165,12 +159,40 @@ struct SectionHandle: ViewModifier {
         content
             .contentShape(.rect)
             #if os(iOS)
-            .gesture(HoldAndDrag(isEnabled: isEnabled, space: space, onChange: onChange, onEnd: onEnd))
+            .gesture(HoldAndDrag(isEditing: $isEditing, hold: hold, space: space, onChange: onChange, onEnd: onEnd))
             #else
+            .modifier(HoldToEdit(isEditing: $isEditing))
             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(space))
                 .onChanged { onChange($0.location) }
-                .onEnded { _ in onEnd() }, isEnabled: isEnabled)
+                .onEnded { _ in onEnd() }, isEnabled: isEditing)
             #endif
+    }
+}
+
+/// The mark on a section's heading that drags it.
+struct SectionGrip: View {
+    var body: some View {
+        Image(systemName: "line.3.horizontal")
+            .font(.title3.weight(.medium)).foregroundStyle(.secondary)
+            .frame(width: 44, height: 44)
+            .accessibilityLabel("Move section")
+    }
+}
+
+/// How long a press takes to start the edit mode, as on the Home Screen.
+private nonisolated let editHold: TimeInterval = 0.5
+
+/// Press and hold a pinned card to start editing; dragging it is up to `reorderable()`.
+struct HoldToEdit: ViewModifier {
+    @Binding var isEditing: Bool
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.gesture(HoldBesideDrag { isEditing = true })
+        #else
+        content.simultaneousGesture(LongPressGesture(minimumDuration: editHold).onEnded { _ in isEditing = true },
+                                    isEnabled: !isEditing)
+        #endif
     }
 }
 
@@ -181,28 +203,111 @@ final class SectionFrames { var frames: [DashboardSection: CGRect] = [:] }
 /// UIKit's long press rather than a SwiftUI sequence, which would keep the page from
 /// scrolling under a swipe that starts on a card.
 private struct HoldAndDrag: UIGestureRecognizerRepresentable {
-    let isEnabled: Bool
+    @Binding var isEditing: Bool
+    let hold: TimeInterval
     let space: String
     let onChange: (CGPoint) -> Void
     let onEnd: () -> Void
 
+    final class Coordinator: BesideOthers {
+        /// Where the press that started the edit mode began, until the finger moves on.
+        var start: CGPoint?
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
         let recognizer = UILongPressGestureRecognizer()
-        recognizer.minimumPressDuration = 0.3
+        recognizer.delegate = context.coordinator
         return recognizer
     }
 
     func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context: Context) {
-        recognizer.isEnabled = isEnabled
+        recognizer.minimumPressDuration = isEditing ? hold : editHold
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        let location = context.converter.location(in: .named(space))
         switch recognizer.state {
-        case .began, .changed: onChange(context.converter.location(in: .named(space)))
-        case .ended, .cancelled, .failed: onEnd()
+        case .began where !isEditing:
+            context.coordinator.start = location
+            isEditing = true
+        case .began, .changed:
+            if let start = context.coordinator.start {
+                guard hypot(location.x - start.x, location.y - start.y) > 10 else { return }
+                context.coordinator.start = nil
+            }
+            onChange(location)
+        case .ended, .cancelled, .failed:
+            context.coordinator.start = nil
+            onEnd()
         default: break
         }
     }
+}
+
+/// Lets a press run beside the gestures of what it starts on, which would swallow it, but
+/// not beside scrolling: a page that moves along takes the places away from under a section.
+private class BesideOthers: NSObject, UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        !(other is UIPanGestureRecognizer)
+    }
+
+    /// A link or button waits for the press to fail, or it would open on letting go. Not
+    /// another press: a section's and its handle's would wait for each other, and the
+    /// system's couldn't lift a pinned card.
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer,
+                           shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        other.view === recognizer.view && !(other is UIPanGestureRecognizer) && !(other is UILongPressGestureRecognizer)
+    }
+}
+
+/// A long press that leaves the system's drag of the same card alone.
+private struct HoldBesideDrag: UIGestureRecognizerRepresentable {
+    let onHold: () -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> BesideOthers { BesideOthers() }
+
+    func makeUIGestureRecognizer(context: Context) -> HoldRecognizer {
+        let recognizer = HoldRecognizer()
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: HoldRecognizer, context: Context) {
+        if recognizer.state == .began { onHold() }
+    }
+}
+
+/// Not a `UILongPressGestureRecognizer`: UIKit lets one wait until the drag of the same
+/// view has failed, so it would begin only once the finger lets go.
+private final class HoldRecognizer: UIGestureRecognizer {
+    private var start = CGPoint.zero
+    private var timer: Timer?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard numberOfTouches == 1, timer == nil else { return end() }
+        start = location(in: nil)
+        timer = .scheduledTimer(withTimeInterval: editHold, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.state = .began }
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        let location = location(in: nil)
+        if state == .possible, hypot(location.x - start.x, location.y - start.y) > 10 { state = .failed }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { end() }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { end() }
+
+    override func reset() {
+        timer?.invalidate()
+        timer = nil
+    }
+
+    private func end() { state = state == .possible ? .failed : .ended }
 }
 #endif
 
@@ -231,28 +336,6 @@ private struct Wiggle: ViewModifier {
         #else
         content
         #endif
-    }
-}
-
-struct EditDashboardButton: View {
-    @Binding var isEditing: Bool
-
-    var body: some View {
-        Button("Edit Dashboard", systemImage: "square.grid.2x2") { isEditing = true }
-    }
-}
-
-private struct EditDashboardMenu: ViewModifier {
-    @Environment(\.dashboardEditing) private var editing
-
-    func body(content: Content) -> some View {
-        content
-            #if os(iOS)
-            .contentShape(.contextMenuPreview, .rect(cornerRadius: Theme.Radius.l, style: .continuous))
-            #endif
-            .contextMenu {
-                if let editing { EditDashboardButton(isEditing: editing) }
-            }
     }
 }
 

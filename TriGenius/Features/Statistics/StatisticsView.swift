@@ -73,7 +73,7 @@ struct StatisticsView: View {
     }
 
     private func card(_ card: StatCard) -> some View {
-        StatCardView(card: card, stats: viewModel)
+        StatCardView(card: card, stats: viewModel).modifier(PinMenu(card: card))
     }
 
     private func section<Content: View>(_ title: String,

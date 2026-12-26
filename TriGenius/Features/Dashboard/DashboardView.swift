@@ -16,8 +16,8 @@ import Combine
 //   • Tissue Load: the structural load card → its grid / group detail.
 //   • AI insight: the coach's one-line read on the week → chat, prefilled.
 //
-// "Edit Dashboard" (beneath them, or a long press on any card) starts the edit mode of
-// `DashboardEditing.swift`; its "+" opens `DashboardLayoutView` as a sheet.
+// A long press on any card, or "Edit Dashboard" beneath them, starts the edit mode of
+// `DashboardEditing.swift`; its "+" opens what isn't on the dashboard as a sheet.
 //
 // Everything that leads somewhere carries a `Chevron`.
 //
@@ -130,7 +130,7 @@ struct DashboardView: View {
         }
         .sheet(isPresented: $showsLayout) {
             NavigationStack {
-                DashboardLayoutView(settings: settings)
+                DashboardLayoutView(settings: settings, addsOnly: true)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) { Button("Done") { showsLayout = false } }
                     }
@@ -196,7 +196,6 @@ struct DashboardView: View {
         .sensoryFeedback(.impact(weight: .medium), trigger: drag?.section) { $1 != nil }
         .sensoryFeedback(.selection, trigger: drag?.order) { $0 != nil && $1 != nil }
         .background(Color.appBackground)
-        .environment(\.dashboardEditing, $isEditing)
         .sensoryFeedback(.impact, trigger: isEditing)
         .onAppear { isOnScreen = true }
         .onDisappear {
@@ -246,7 +245,10 @@ struct DashboardView: View {
             guard let frame = frames.frames[section] else { return }
             lifted.top = frame.minY
             withAnimation(.snappy) {
-                self.drag = SectionDrag(section: section, order: visibleSections, grab: location.y - frame.minY)
+                // The press that starts the edit mode may leave the section cut shorter
+                // than where the finger is.
+                self.drag = SectionDrag(section: section, order: visibleSections,
+                                        grab: min(max(location.y - frame.minY, 0), frame.height))
             }
             return
         }
@@ -269,9 +271,23 @@ struct DashboardView: View {
         }
     }
 
-    private func sectionHandle(_ section: DashboardSection) -> some ViewModifier {
-        SectionHandle(isEnabled: isEditing, space: Self.space,
+    private func sectionHandle(_ section: DashboardSection, hold: TimeInterval = 0.3) -> some ViewModifier {
+        SectionHandle(isEditing: $isEditing, hold: hold, space: Self.space,
                       onChange: { dragSection(section, to: $0) }, onEnd: dropSection)
+    }
+
+    /// A section's heading, with its handle while editing.
+    private func heading<Accessory: View>(_ section: DashboardSection,
+                                          @ViewBuilder accessory: () -> Accessory = { EmptyView() }) -> some View {
+        SectionHeading(section.displayName) {
+            if isEditing {
+                SectionGrip().modifier(sectionHandle(section, hold: 0))
+                    // No taller than the heading, which would push the cards down.
+                    .padding(.vertical, -Theme.Spacing.s)
+            } else {
+                accessory()
+            }
+        }
     }
 
     /// Renders one configurable dashboard section (order + visibility come from
@@ -381,16 +397,14 @@ struct DashboardView: View {
 
     private var pinned: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            SectionHeading("Pinned") {
-                if !isEditing {
-                    NavigationLink { StatisticsView(weeklyStructure: weeklyStructure) } label: {
-                        HStack(spacing: Theme.Spacing.xs) {
-                            Text("All Stats").font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
-                            Chevron()
-                        }
+            heading(.pinned) {
+                NavigationLink { StatisticsView(weeklyStructure: weeklyStructure) } label: {
+                    HStack(spacing: Theme.Spacing.xs) {
+                        Text("All Stats").font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
+                        Chevron()
                     }
-                    .buttonStyle(.plain)
                 }
+                .buttonStyle(.plain)
             }
             // Below it, a press lifts a card.
             .modifier(sectionHandle(.pinned))
@@ -410,6 +424,7 @@ struct DashboardView: View {
                 }
                 .reorderable()
             }
+            .modifier(HoldToEdit(isEditing: $isEditing))
             // Every section short, so any place is in reach without scrolling.
             .cutShort(drag == nil ? nil : Self.editingHeight, surface: .appBackground)
         }
@@ -419,10 +434,12 @@ struct DashboardView: View {
 
     @ViewBuilder private var streak: some View {
         if let streak = viewModel.streak {
-            NavigationLink { StreakDetailView(streak: streak) } label: { StreakCard(streak: streak) }
-                .buttonStyle(.plain)
-                .editDashboardMenu()
-                .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.streak) }
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                if isEditing { heading(.streak) }
+                NavigationLink { StreakDetailView(streak: streak) } label: { StreakCard(streak: streak) }
+                    .buttonStyle(.plain)
+                    .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.streak) }
+            }
         }
     }
 
@@ -431,9 +448,8 @@ struct DashboardView: View {
     @ViewBuilder private var trends: some View {
         if !viewModel.trends.isEmpty {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                SectionHeading("Trends")
+                heading(.trends)
                 TrendsGrid(trends: viewModel.trends)
-                    .editDashboardMenu()
                     .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.trends) }
             }
         }
@@ -446,7 +462,7 @@ struct DashboardView: View {
     @ViewBuilder private var tissueLoad: some View {
         if let model = viewModel.tissueCard {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                SectionHeading("Tissue Load")
+                heading(.tissueLoad)
                 // Wide layouts have the room for the whole grid, so they skip the
                 // card's edit down to three rows.
                 TissueLoadCard(mode: $tissueMode, model: model, chronic: viewModel.tissueChronic,
@@ -455,7 +471,6 @@ struct DashboardView: View {
                                onAskCoach: { router.openChat(prefill: $0) })
                     .contentShape(Rectangle())
                     .onTapGesture { showsTissueGrid = true }
-                    .editDashboardMenu()
                     .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.tissueLoad) }
             }
         }
@@ -470,23 +485,25 @@ struct DashboardView: View {
     @ViewBuilder private var aiInsightCard: some View {
         if let insight = viewModel.insight, !insight.isEmpty {
             let parsed = DashboardInsight.parse(insight)
-            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                CardHeader(title: "Coach", color: .accentColor)
-                Text(parsed.text).font(.body.weight(.medium))
-                // Its own button consumes the tap, so it routes the coach's specific
-                // message rather than the card's generic follow-up.
-                if let action = parsed.action {
-                    Button(action.label) { router.openChat(prefill: action.message) }
-                        .font(.footnote.weight(.semibold))
-                        .buttonStyle(.glass)
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                if isEditing { heading(.aiInsight) }
+                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                    CardHeader(title: "Coach", color: .accentColor)
+                    Text(parsed.text).font(.body.weight(.medium))
+                    // Its own button consumes the tap, so it routes the coach's specific
+                    // message rather than the card's generic follow-up.
+                    if let action = parsed.action {
+                        Button(action.label) { router.openChat(prefill: action.message) }
+                            .font(.footnote.weight(.semibold))
+                            .buttonStyle(.glass)
+                    }
                 }
+                .contentCard()
+                .coachAccent()
+                .contentShape(Rectangle())
+                .onTapGesture { router.openChat(prefill: viewModel.insightFollowUpPrompt) }
+                .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.aiInsight) }
             }
-            .contentCard()
-            .coachAccent()
-            .contentShape(Rectangle())
-            .onTapGesture { router.openChat(prefill: viewModel.insightFollowUpPrompt) }
-            .editDashboardMenu()
-            .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.aiInsight) }
         }
     }
 
@@ -509,7 +526,7 @@ struct DashboardView: View {
 
     private var upNext: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            SectionHeading("Up Next")
+            heading(.upNext)
 
             let items = upNextItems
             VStack(spacing: 0) {
@@ -544,7 +561,6 @@ struct DashboardView: View {
             }
             .contentCard(padding: 0)
             .sheet(isPresented: $showsWeekPlan) { WeekPlanSheet() }
-            .editDashboardMenu()
             .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.upNext) }
         }
     }

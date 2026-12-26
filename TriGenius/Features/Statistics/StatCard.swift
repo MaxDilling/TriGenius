@@ -75,27 +75,12 @@ struct StatCard: Hashable, Identifiable {
 // MARK: - View
 
 /// Any `StatCard` from the view model's state; nothing while the card has no data to
-/// show. A long press (right click) pins it to the dashboard or unpins it.
+/// show.
 struct StatCardView: View {
     let card: StatCard
     @Bindable var stats: StatisticsViewModel
     /// The marker tiles' window when it differs from the view model's range.
     var markerRange: TimeRange?
-    @EnvironmentObject private var settings: AppSettings
-    @Environment(\.dashboardEditing) private var editing
-
-    var body: some View {
-        content
-            #if os(iOS)
-            .contentShape(.contextMenuPreview, .rect(cornerRadius: Theme.Radius.l, style: .continuous))
-            #endif
-            .contextMenu {
-                let pinned = settings.pinnedCards.contains(card)
-                Button(pinned ? "Unpin from Dashboard" : "Pin to Dashboard",
-                       systemImage: pinned ? "pin.slash" : "pin") { settings.togglePin(card) }
-                if let editing { EditDashboardButton(isEditing: editing) }
-            }
-    }
 
     /// Whether the card has something to show.
     static func hasData(_ card: StatCard, in stats: StatisticsViewModel) -> Bool {
@@ -109,7 +94,7 @@ struct StatCardView: View {
         }
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder var body: some View {
         switch card {
         case .season:
             if let season = stats.season { SeasonCard(comparison: season) }
@@ -235,5 +220,23 @@ struct StatCardView: View {
             .contentCard()
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Statistics' long press (right click) on a card: pins it to the dashboard or unpins it.
+struct PinMenu: ViewModifier {
+    let card: StatCard
+    @EnvironmentObject private var settings: AppSettings
+
+    func body(content: Content) -> some View {
+        content
+            #if os(iOS)
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: Theme.Radius.l, style: .continuous))
+            #endif
+            .contextMenu {
+                let pinned = settings.pinnedCards.contains(card)
+                Button(pinned ? "Unpin from Dashboard" : "Pin to Dashboard",
+                       systemImage: pinned ? "pin.slash" : "pin") { settings.togglePin(card) }
+            }
     }
 }
