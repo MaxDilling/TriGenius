@@ -385,7 +385,7 @@ extension TrainingDataStore {
     /// The coach database of the store as it is now: the last one while nothing changed and
     /// the day is the same, else a new one.
     func coachDatabase() async -> CoachDatabase? {
-        let state = StoreState(revision: revision, day: Calendar.current.startOfDay(for: .now))
+        let state = state()
         if let built = builtCoachDatabase, built.state == state { return await built.task.value }
         let task = Task { await CoachDatabase.build(coachDatabaseSource()) }
         builtCoachDatabase = (state, task)
@@ -396,6 +396,10 @@ extension TrainingDataStore {
     struct StoreState: Equatable {
         let revision: Int
         let day: Date
+    }
+
+    func state(on day: Date = .now) -> StoreState {
+        StoreState(revision: revision, day: Calendar.current.startOfDay(for: day))
     }
 
     private func coachDatabaseSource() async -> CoachDatabase.Source {

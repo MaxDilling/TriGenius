@@ -198,6 +198,9 @@ final class TrainingDataStore {
     private(set) var erasures = 0
     var builtCoachDatabase: (state: StoreState, task: Task<CoachDatabase?, Never>)?
     var builtBikeRaceSpeed: (state: StoreState, speed: BikeRaceSpeed)?
+    var builtFitness: (state: StoreState, days: Int, history: PMCResult)?
+    var builtRecoveryWeeks: (state: StoreState, weeks: Set<Date>)?
+    var builtSeason: (state: StoreState, comparison: SeasonComparison)?
     /// `thresholdInputs: false` is for a write that touches neither a metric nor a
     /// completed workout, so nothing `performanceHistory()` reads.
     func markChanged(thresholdInputs: Bool = true) {

@@ -720,4 +720,15 @@ extension TrainingDataStore {
             .map { DailyLoad(date: $0.key, load: $0.value) }
             .sorted { $0.date < $1.date }
     }
+
+    /// The PMC up to `today` without a forecast, resolved once per store state: every screen
+    /// that shows fitness starts from it.
+    func fitnessHistory(days: Int, today: Date) -> PMCResult {
+        let state = state(on: today)
+        if let builtFitness, builtFitness.state == state, builtFitness.days == days { return builtFitness.history }
+        let from = Calendar.current.date(byAdding: .day, value: -days, to: today) ?? today
+        let history = PMCEngine.compute(dailyLoad: dailyLoad(from: from, to: today), today: today)
+        builtFitness = (state, days, history)
+        return history
+    }
 }

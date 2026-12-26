@@ -58,9 +58,14 @@ extension TrainingDataStore {
         atpParams().map { ATPPeriodization.layout(params: $0, events: atpEvents()) } ?? []
     }
 
-    /// The Mondays of the season plan's recovery weeks. Never a taper or race week.
+    /// The Mondays of the season plan's recovery weeks. Never a taper or race week. Resolved
+    /// once per store state: every row that names a plan's target asks.
     func recoveryWeeks() -> Set<Date> {
-        Set(seasonLayout().filter(\.isRecovery).map(\.weekStart))
+        let state = state()
+        if let builtRecoveryWeeks, builtRecoveryWeeks.state == state { return builtRecoveryWeeks.weeks }
+        let weeks = Set(seasonLayout().filter(\.isRecovery).map(\.weekStart))
+        builtRecoveryWeeks = (state, weeks)
+        return weeks
     }
 
     func atpEvent(id: String) -> ATPEventInput? {
@@ -155,7 +160,7 @@ extension TrainingDataStore {
     func bikeRaceSpeed(for legs: [RaceLeg]) -> BikeRaceSpeed {
         guard legs.contains(where: { $0.sport == .bike && ($0.goalMinutes ?? 0) <= 0 }) else { return .typical }
         let today = Date.now
-        let state = StoreState(revision: revision, day: Calendar.current.startOfDay(for: today))
+        let state = state(on: today)
         if let builtBikeRaceSpeed, builtBikeRaceSpeed.state == state { return builtBikeRaceSpeed.speed }
         let from = today.addingTimeInterval(-Double(BikeRaceSpeed.rideMaxAgeDays) * 86_400)
         let minutes = BikeRaceSpeed.rideMinMinutes

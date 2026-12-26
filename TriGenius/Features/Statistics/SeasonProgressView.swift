@@ -7,13 +7,17 @@ import Charts
 // and what it cost. Facts from `Analytics/SeasonProgress.swift`, declines worded like improvements.
 
 extension SeasonComparison {
+    /// Resolved once per store state: the dashboard, Statistics and the season page show the same.
     @MainActor
     static func current(year: Int, today: Date = .now) -> SeasonComparison {
-        let perf = Perf.begin("SeasonComparison.current"); defer { Perf.end(perf) }
-        let store = TrainingDataStore.shared
+        let store = TrainingDataStore.shared, state = store.state(on: today)
         let season = Season(year: year, today: today)
-        return SeasonComparison(store.activityListItems(since: season.previous().start), season: season,
-                                firstWorkout: store.firstWorkoutDate, today: today)
+        if let built = store.builtSeason, built.state == state, built.comparison.season == season { return built.comparison }
+        let perf = Perf.begin("SeasonComparison.current"); defer { Perf.end(perf) }
+        let comparison = SeasonComparison(store.activityListItems(since: season.previous().start), season: season,
+                                          firstWorkout: store.firstWorkoutDate, today: today)
+        store.builtSeason = (state, comparison)
+        return comparison
     }
 
     /// "15:28h more": how a total compares with the year before, nil where both read the same.

@@ -207,9 +207,7 @@ enum PMCEngine {
         let perf = Perf.begin("PMCEngine.current"); defer { Perf.end(perf) }
         let store = store ?? .shared
         let cal = Calendar.current
-        let from = cal.date(byAdding: .day, value: -historyDays, to: today) ?? today
-        let daily = store.dailyLoad(from: from, to: today)
-        let result = compute(dailyLoad: daily, today: today)
+        let result = store.fitnessHistory(days: historyDays, today: today)
 
         guard forecastDays > 0 else { return result }
         let startDay = cal.startOfDay(for: today)
@@ -221,7 +219,7 @@ enum PMCEngine {
             today: today,
             maxHorizonDays: forecastDays
         )
-        return PMCResult(points: result.points, forecast: forecast, snapshot: result.snapshot, dailyLoad: daily)
+        return PMCResult(points: result.points, forecast: forecast, snapshot: result.snapshot, dailyLoad: result.dailyLoad)
     }
 
     // MARK: - Seeded simulation (ATP)
