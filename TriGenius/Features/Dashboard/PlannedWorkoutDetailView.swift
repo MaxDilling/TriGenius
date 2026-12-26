@@ -273,10 +273,12 @@ struct PlannedWorkoutDetailView: View {
             metrics.append(HeroMetric(value: "\(Int(points.rounded()))", label: "Points",
                                       note: "\(Int(StrengthPoints.perHardSet)) points per planned hard set; warm-ups and stretches don't count"))
         } else if targetTSS > 0 {
-            let basis = isEstimatedTSS
+            let basis = workout.raceLoad != nil
+                ? "expected from the race's distances, goal times and effort"
+                : isEstimatedTSS
                 ? "estimated from duration × typical intensity"
                 : "computed from the planned structure & intensity targets"
-            metrics.append(HeroMetric(value: "\(Int(targetTSS.rounded()))", label: "TSS target",
+            metrics.append(HeroMetric(value: "\(isEstimatedTSS ? "~" : "")\(Int(targetTSS.rounded()))", label: "TSS target",
                                       note: "TSS target \(basis)" + (workout.family == .strength
                                           ? ". Without planned sets it counts in the strength part of your Fitness." : "")))
         }

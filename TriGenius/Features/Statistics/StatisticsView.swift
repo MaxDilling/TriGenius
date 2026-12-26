@@ -12,10 +12,12 @@ import SwiftUI
 // absence, never a fabricated distribution.
 
 struct StatisticsView: View {
+    private let weeklyStructure: WeeklyStructure
     @State private var viewModel: StatisticsViewModel
     private var wide = WideLayout()
 
     init(weeklyStructure: WeeklyStructure) {
+        self.weeklyStructure = weeklyStructure
         _viewModel = State(initialValue: StatisticsViewModel(weeklyStructure: weeklyStructure))
     }
 
@@ -64,6 +66,11 @@ struct StatisticsView: View {
         .task { await viewModel.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in
             Task { await viewModel.refresh() }
+        }
+        // Not in the store's revision, so `refresh` wouldn't see it.
+        .onChange(of: weeklyStructure) {
+            viewModel.weeklyStructure = weeklyStructure
+            viewModel.load()
         }
     }
 
