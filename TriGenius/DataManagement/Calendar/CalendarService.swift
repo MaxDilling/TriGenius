@@ -13,7 +13,7 @@ import EventKit
 // not one of the swappable `DataSource` options.
 
 /// A single busy block on the athlete's calendar.
-struct BusyWindow: Sendable, Identifiable {
+nonisolated struct BusyWindow: Sendable, Identifiable {
     let id: String
     let title: String
     let start: Date
@@ -24,7 +24,7 @@ struct BusyWindow: Sendable, Identifiable {
 }
 
 /// Aggregated availability for a single calendar day.
-struct DayAvailability: Sendable, Identifiable {
+nonisolated struct DayAvailability: Sendable, Identifiable {
     let date: Date          // start of day
     let busyMinutes: Int
     let allDay: Bool        // an all-day event covers this day
@@ -46,16 +46,17 @@ struct CalendarInfo: Sendable, Identifiable {
 final class CalendarService {
     static let shared = CalendarService()
 
-    private let store = EKEventStore()
+    /// Unsafe only to the compiler: EventKit documents its queries for use on other threads.
+    private nonisolated(unsafe) let store = EKEventStore()
     private init() {}
 
     // MARK: - Authorization
 
-    enum AccessState {
+    nonisolated enum AccessState {
         case notDetermined, denied, authorized
     }
 
-    var accessState: AccessState {
+    nonisolated var accessState: AccessState {
         switch EKEventStore.authorizationStatus(for: .event) {
         case .fullAccess, .authorized: return .authorized
         case .notDetermined: return .notDetermined
@@ -81,10 +82,10 @@ final class CalendarService {
     /// *out* of. We store the exclusion set (not the inclusion set) so that
     /// calendars added after the athlete made their choice are included by
     /// default — the common case is wanting to drop a few shared calendars.
-    private static let excludedKey = "calendar_excluded_identifiers"
+    private nonisolated static let excludedKey = "calendar_excluded_identifiers"
 
     /// Identifiers of calendars excluded from availability checks.
-    var excludedCalendarIdentifiers: Set<String> {
+    nonisolated var excludedCalendarIdentifiers: Set<String> {
         get { Set(UserDefaults.standard.stringArray(forKey: Self.excludedKey) ?? []) }
         set { UserDefaults.standard.set(Array(newValue), forKey: Self.excludedKey) }
     }
@@ -107,7 +108,7 @@ final class CalendarService {
     }
 
     /// The EKCalendars to query, or `nil` for "all" (when nothing is excluded).
-    private func includedCalendars() -> [EKCalendar]? {
+    private nonisolated func includedCalendars() -> [EKCalendar]? {
         let excluded = excludedCalendarIdentifiers
         guard !excluded.isEmpty else { return nil }
         return store.calendars(for: .event)
@@ -118,7 +119,7 @@ final class CalendarService {
 
     /// Busy windows (timed + all-day events) overlapping the `[from, to]` range,
     /// across the athlete's included calendars, ascending by start.
-    func busyWindows(from: Date, to: Date) -> [BusyWindow] {
+    nonisolated func busyWindows(from: Date, to: Date) -> [BusyWindow] {
         guard accessState == .authorized else { return [] }
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: includedCalendars())
         return store.events(matching: predicate)
@@ -138,7 +139,7 @@ final class CalendarService {
 
     /// Per-day availability for each day in `[from, to]`. Days with no events get
     /// a zero-busy entry, so callers can render a complete range.
-    func availability(from: Date, to: Date) -> [DayAvailability] {
+    nonisolated func availability(from: Date, to: Date) -> [DayAvailability] {
         let cal = Calendar.current
         let startDay = cal.startOfDay(for: from)
         let endDay = cal.startOfDay(for: to)
@@ -166,10 +167,16 @@ final class CalendarService {
         return out
     }
 
+    /// `availability` off the main actor, for a range of months: EventKit answers it in
+    /// tens of milliseconds.
+    @concurrent nonisolated func loadAvailability(from: Date, to: Date) async -> [DayAvailability] {
+        availability(from: from, to: to)
+    }
+
     // MARK: - Helpers
 
     /// Whether the athlete (the calendar owner) declined this event.
-    private func isDeclined(_ event: EKEvent) -> Bool {
+    private nonisolated func isDeclined(_ event: EKEvent) -> Bool {
         event.attendees?.contains {
             $0.isCurrentUser && $0.participantStatus == .declined
         } ?? false

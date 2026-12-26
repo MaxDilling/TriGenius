@@ -66,6 +66,7 @@ final class CalendarViewModel {
     private(set) var loadedMaxAllDayCount: Int = 0
     /// The day range currently loaded into the dictionaries above.
     private var loadedRange: ClosedRange<Date>?
+    private var calendarLoad: Task<Void, Never>?
 
     /// True when calendar access hasn't been granted, so the UI can offer to ask.
     private(set) var needsCalendarAccess: Bool = false
@@ -248,7 +249,10 @@ final class CalendarViewModel {
 
         loadCalendar(from: start, to: end)
         loadedRange = cal.startOfDay(for: start)...cal.startOfDay(for: end)
+        countAllDayRows()
+    }
 
+    private func countAllDayRows() {
         let days = Set(completedByDay.keys).union(plannedByDay.keys).union(busyByDay.keys)
         loadedMaxAllDayCount = days.map { day in
             (completedByDay[day]?.count ?? 0) + (plannedByDay[day]?.count ?? 0)
@@ -256,10 +260,11 @@ final class CalendarViewModel {
         }.max() ?? 0
     }
 
-    /// Load EventKit busy windows + derived segment states for the range. Skipped
-    /// (and flagged) when access hasn't been granted.
+    /// Load EventKit busy windows + derived segment states for the range, a moment after
+    /// the workouts: EventKit answers off the main actor. Skipped (and flagged) when
+    /// access hasn't been granted.
     private func loadCalendar(from start: Date, to end: Date) {
-        let perf = Perf.begin("Calendar.loadCalendar"); defer { Perf.end(perf) }
+        calendarLoad?.cancel()
         let service = CalendarService.shared
         guard service.accessState == .authorized else {
             needsCalendarAccess = true
@@ -268,15 +273,14 @@ final class CalendarViewModel {
             return
         }
         needsCalendarAccess = false
-        var busy: [Date: DayAvailability] = [:]
-        var segs: [Date: [TimeOfDaySegment: SegmentState]] = [:]
-        for day in service.availability(from: start, to: end) {
-            let key = cal.startOfDay(for: day.date)
-            busy[key] = day
-            segs[key] = DaySegments.states(for: day, calendar: cal)
+        calendarLoad = Task {
+            let perf = Perf.begin("Calendar.loadCalendar"); defer { Perf.end(perf) }
+            let days = await service.loadAvailability(from: start, to: end)
+            guard !Task.isCancelled else { return }
+            busyByDay = Dictionary(days.map { (cal.startOfDay(for: $0.date), $0) }) { $1 }
+            segmentsByDay = busyByDay.mapValues { DaySegments.states(for: $0, calendar: cal) }
+            countAllDayRows()
         }
-        busyByDay = busy
-        segmentsByDay = segs
     }
 
     /// Request EventKit access from an inline prompt, then reload on success.
