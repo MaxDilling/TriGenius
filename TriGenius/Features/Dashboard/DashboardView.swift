@@ -10,6 +10,7 @@ import Combine
 // athlete's configured order/visibility (`AppSettings.dashboardLayout`):
 //   • Up Next: the next four workouts — today's completed, then upcoming
 //     planned — one row per workout → its detail screen.
+//   • Weeks on Plan: the streak (`PlanStreak`), only with `AppSettings.gamification`.
 //   • Pinned: the athlete's pick of `StatCard`s (`AppSettings.pinnedCards`), each
 //     opening its own detail; the heading's "All Stats" → StatisticsView.
 //   • Trends: what has left its usual level (`Trend`) → the marker's page or Activities.
@@ -59,6 +60,7 @@ struct DashboardView: View {
             makeBackend: makeBackend,
             aiInsightEnabled: settings.isVisible(.aiInsight),
             trendsEnabled: settings.isVisible(.trends),
+            streakEnabled: settings.isVisible(.streak),
             pinnedCards: settings.pinnedCards
         )
     }
@@ -119,6 +121,7 @@ struct DashboardView: View {
             Task { await viewModel.load(context: context) }
         }
         .onChange(of: settings.isVisible(.trends)) { viewModel.loadTrends(context: context) }
+        .onChange(of: settings.isVisible(.streak)) { viewModel.loadStreak(context: context) }
         .onChange(of: settings.pinnedCards) { old, new in
             if !Set(new).isSubset(of: old) { Task { await viewModel.loadPinned(context: context) } }
         }
@@ -201,7 +204,7 @@ struct DashboardView: View {
     }
 
     private var visibleSections: [DashboardSection] {
-        settings.dashboardLayout.filter(\.isVisible).map(\.section)
+        settings.dashboardLayout.map(\.section).filter(settings.isVisible)
     }
 
     // MARK: Moving a section
@@ -239,7 +242,7 @@ struct DashboardView: View {
     private func dropSection() {
         guard let drag, !drag.isLanding else { return }
         let next = drag.order.drop { $0 != drag.section }.dropFirst().first
-        settings.dashboardLayout.move([drag.section], before: next, isShown: \.isVisible)
+        settings.dashboardLayout.move([drag.section], before: next, isShown: { settings.isVisible($0.section) })
         withAnimation(.snappy) {
             self.drag?.isLanding = true
             if let slot = frames.frames[drag.section] { self.drag?.top = slot.minY }
@@ -258,6 +261,7 @@ struct DashboardView: View {
     @ViewBuilder private func sectionView(_ section: DashboardSection) -> some View {
         switch section {
         case .upNext: upNext.modifier(sectionHandle(section))
+        case .streak: streak.modifier(sectionHandle(section))
         case .pinned: pinned
         case .trends: trends.modifier(sectionHandle(section))
         case .tissueLoad: tissueLoad.modifier(sectionHandle(section))
@@ -396,6 +400,17 @@ struct DashboardView: View {
             }
             // Every section short, so any place is in reach without scrolling.
             .cutShort(drag == nil ? nil : Self.editingHeight, surface: .appBackground)
+        }
+    }
+
+    // MARK: Streak
+
+    @ViewBuilder private var streak: some View {
+        if let streak = viewModel.streak {
+            NavigationLink { StreakDetailView(streak: streak) } label: { StreakCard(streak: streak) }
+                .buttonStyle(.plain)
+                .editDashboardMenu()
+                .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.streak) }
         }
     }
 

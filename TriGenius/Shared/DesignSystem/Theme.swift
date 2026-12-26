@@ -58,6 +58,9 @@ enum Theme {
         /// The strength part of Fitness, stacked on the endurance part's `fitness` blue.
         static let strength = Color.appAdaptive(light: 0x00A08A, dark: 0x2FC9AE)
 
+        /// The playful layer (`AppSettings.gamification`): a flame, redder than the run orange.
+        static let streak = Color.appAdaptive(light: 0xE8481C, dark: 0xFF7043)
+
         /// Planned / reference series, drawn behind the actual one it is compared to.
         static let plan = Color.gray
 

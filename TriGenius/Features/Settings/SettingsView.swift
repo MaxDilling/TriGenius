@@ -75,7 +75,7 @@ struct SettingsView: View {
                      : "Your coach asks before it plans your free days: the dashboard offers it under Up Next.")
             }
 
-            Section("App") {
+            Section {
                 row("Dashboard layout", icon: "rectangle.grid.1x2") {
                     DashboardLayoutView(settings: settings)
                 }
@@ -92,6 +92,13 @@ struct SettingsView: View {
                     }
                     .tint(.primary)
                 }
+                Toggle(isOn: $settings.gamification) {
+                    Label("Gamification", systemImage: "flame")
+                }
+            } header: {
+                Text("App")
+            } footer: {
+                Text("Gamification counts your weeks on plan, as a streak on the dashboard. Rest days and breaks never cost you anything.")
             }
 
             // Privacy & Data — user-facing controls Apple review expects: the
@@ -166,7 +173,8 @@ struct SettingsView: View {
                                 weeklyStructure: memory.weeklyStructure,
                                 makeBackend: settings.makeSummaryBackend,
                                 aiInsightEnabled: settings.isVisible(.aiInsight),
-                                trendsEnabled: false
+                                trendsEnabled: false,
+                                streakEnabled: false
                             ))
                         }
                     } label: {

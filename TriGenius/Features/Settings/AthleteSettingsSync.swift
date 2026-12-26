@@ -14,8 +14,9 @@ import Foundation
 //
 // The heart-rate zone model rides it too, but moves no threshold and no load.
 //
-// The dashboard layout and the tab bar ride the same mirror, so the athlete arranges them once. No
-// threshold reads them, so they take their own path past the re-resolve.
+// The dashboard layout, the tab bar and the gamification switch ride the same mirror, so the
+// athlete arranges them once. No threshold reads them, so they take their own path past the
+// re-resolve.
 
 enum AthleteSettingsSync {
     private static let cloud = NSUbiquitousKeyValueStore.default
@@ -33,7 +34,7 @@ enum AthleteSettingsSync {
 
     /// Only the changed key: a layout this device never set would erase the cloud's.
     static func layoutDidChange(_ key: String) {
-        cloud.set(UserDefaults.standard.string(forKey: key), forKey: key)
+        cloud.set(UserDefaults.standard.object(forKey: key), forKey: key)
     }
 
     /// One athlete setting changed on this device: mirror it, and re-resolve.
@@ -79,6 +80,13 @@ enum AthleteSettingsSync {
             guard let value = cloud.string(forKey: key), UserDefaults.standard.string(forKey: key) != value else { continue }
             UserDefaults.standard.set(value, forKey: key)
             layoutChanged = true
+        }
+        if cloud.object(forKey: AppSettings.gamificationKey) != nil {
+            let value = cloud.bool(forKey: AppSettings.gamificationKey)
+            if UserDefaults.standard.bool(forKey: AppSettings.gamificationKey) != value {
+                UserDefaults.standard.set(value, forKey: AppSettings.gamificationKey)
+                layoutChanged = true
+            }
         }
         if layoutChanged { settings.reloadLayout() }
 

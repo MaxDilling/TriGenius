@@ -11,14 +11,19 @@ struct DashboardLayoutView: View {
     @ObservedObject var settings: AppSettings
 
     var body: some View {
+        let sections = $settings.dashboardLayout.filter { settings.isOffered($0.wrappedValue.section) }
         List {
             Section {
-                ForEach($settings.dashboardLayout) { $item in
+                ForEach(sections) { $item in
                     Toggle(isOn: $item.isVisible) {
                         Label(item.section.displayName, systemImage: item.section.icon)
                     }
                 }
-                .onMove { settings.dashboardLayout.move(fromOffsets: $0, toOffset: $1) }
+                .onMove { source, target in
+                    settings.dashboardLayout.move(source.map { sections[$0].id },
+                                                  before: target < sections.count ? sections[target].id : nil,
+                                                  isShown: { settings.isOffered($0.section) })
+                }
             } header: {
                 Text("Sections")
             } footer: {

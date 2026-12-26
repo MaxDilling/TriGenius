@@ -232,6 +232,27 @@ extension TrainingDataStore {
         return (try? context.fetch(descriptor)) ?? []
     }
 
+    /// The weeks on plan (`PlanStreak`). A deleted or moved plan leaves no trace, so it
+    /// counts where it stands now. Reads half a year, and everything only for a streak
+    /// that reaches further back.
+    func planStreak(isSynced: Bool, today: Date = .now) -> PlanStreak {
+        let perf = Perf.begin("PlanStreak"); defer { Perf.end(perf) }
+        let breaks = Set(atpOverrides().filter { $0.pinnedTSS == 0 }.map { TrainingVolume.weekStart(of: $0.weekStart) })
+        func streak(since: Date) -> PlanStreak {
+            var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate {
+                $0.isPlanned && ($0.plannedDate ?? $0.date) >= since
+            })
+            descriptor.propertiesToFetch = [\.date, \.plannedDate, \.isCompleted, \.isAdaptiveSuggestion, \.source]
+            let sessions = ((try? context.fetch(descriptor)) ?? []).compactMap {
+                PlanStreak.Session(day: $0.plannedDate ?? $0.date, isDone: $0.isCompleted,
+                                   isSuggestion: $0.isAdaptiveSuggestion, isRace: $0.source == Self.raceSource)
+            }
+            return PlanStreak(sessions, breaks: breaks, isSynced: isSynced, today: today)
+        }
+        let recent = streak(since: TrainingVolume.recentWeekStarts(weeks: 26, today: today).first ?? .distantPast)
+        return recent.weeks.contains { $0.state == .missed } ? recent : streak(since: .distantPast)
+    }
+
     /// Fetch a single planned workout by id, or nil if it no longer exists.
     func scheduledWorkout(id: String) -> WorkoutRecord? {
         try? context.fetch(

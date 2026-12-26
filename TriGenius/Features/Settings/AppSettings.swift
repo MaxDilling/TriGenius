@@ -7,6 +7,8 @@ import SwiftUI
 /// order is the default display order.
 enum DashboardSection: String, CaseIterable, Identifiable {
     case upNext = "up_next"
+    /// Only with `AppSettings.gamification`.
+    case streak = "streak"
     case pinned = "pinned"
     case trends = "trends"
     case tissueLoad = "tissue_load"
@@ -16,6 +18,7 @@ enum DashboardSection: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .upNext: return "Up Next"
+        case .streak: return "Weeks on Plan"
         case .pinned: return "Pinned"
         case .trends: return "Trends"
         case .tissueLoad: return "Tissue Load"
@@ -25,6 +28,7 @@ enum DashboardSection: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .upNext: return "calendar.day.timeline.left"
+        case .streak: return "flame"
         case .pinned: return "pin"
         case .trends: return "chart.line.uptrend.xyaxis"
         case .tissueLoad: return "figure.strengthtraining.traditional"
@@ -143,6 +147,20 @@ final class AppSettings: ObservableObject {
         }
     }
     static let dashboardSectionsKey = "dashboard_sections"
+    /// The playful layer: the streak of weeks on plan. Off by default; while off, nothing
+    /// of it is computed or shown.
+    @Published var gamification: Bool {
+        didSet {
+            UserDefaults.standard.set(gamification, forKey: Self.gamificationKey)
+            AthleteSettingsSync.layoutDidChange(Self.gamificationKey)
+            // Switched on, the card is there, even if it was once taken off the dashboard.
+            if gamification, !oldValue, !isVisible(.streak),
+               let index = dashboardLayout.firstIndex(where: { $0.section == .streak }) {
+                dashboardLayout[index].isVisible = true
+            }
+        }
+    }
+    static let gamificationKey = "gamification"
     /// The cards of the dashboard's Pinned section, in order — a CSV of `StatCard` ids.
     @Published var pinnedCards: [StatCard] {
         didSet {
@@ -343,6 +361,7 @@ final class AppSettings: ObservableObject {
         proactiveNotifications = UserDefaults.standard.bool(forKey: Self.proactiveNotificationsKey)
         fillsFreeDays = UserDefaults.standard.bool(forKey: "fills_free_days")
         dashboardLayout = Self.loadDashboardLayout()
+        gamification = UserDefaults.standard.bool(forKey: Self.gamificationKey)
         pinnedCards = Self.loadPinnedCards()
         tabBar = Self.loadTabBar()
         crossTrainingCreditFactor = Self.loadCreditFactor()
@@ -366,6 +385,7 @@ final class AppSettings: ObservableObject {
     /// Re-read the layouts another device changed (`AthleteSettingsSync`).
     func reloadLayout() {
         assign(\.dashboardLayout, Self.loadDashboardLayout())
+        assign(\.gamification, UserDefaults.standard.bool(forKey: Self.gamificationKey))
         assign(\.pinnedCards, Self.loadPinnedCards())
         assign(\.tabBar, Self.loadTabBar())
     }
@@ -380,8 +400,11 @@ final class AppSettings: ObservableObject {
 
     /// Whether a dashboard section is currently shown.
     func isVisible(_ section: DashboardSection) -> Bool {
-        dashboardLayout.first { $0.section == section }?.isVisible ?? false
+        isOffered(section) && dashboardLayout.first { $0.section == section }?.isVisible ?? false
     }
+
+    /// Whether the athlete's other settings leave a section to arrange at all.
+    func isOffered(_ section: DashboardSection) -> Bool { section != .streak || gamification }
 
     /// The cross-training credit factor, defaulting to 0.5 when never set (a bare
     /// `double(forKey:)` returns 0, which would silently disable the feature).
@@ -408,10 +431,15 @@ final class AppSettings: ObservableObject {
         } else {
             // First run: Tissue Load and the AI summary are opt-in.
             items = DashboardSection.allCases.map {
-                DashboardLayoutItem(section: $0, isVisible: [.upNext, .pinned, .trends].contains($0))
+                DashboardLayoutItem(section: $0, isVisible: [.upNext, .streak, .pinned, .trends].contains($0))
             }
         }
         // Sections the app gained after the layout was stored surface at the end.
+        // The streak only appears once switched on, so it takes its default place then.
+        if !items.contains(where: { $0.section == .streak }) {
+            let place = items.firstIndex { $0.section == .upNext }.map { $0 + 1 } ?? 0
+            items.insert(DashboardLayoutItem(section: .streak, isVisible: true), at: place)
+        }
         let known = Set(items.map(\.section))
         items += DashboardSection.allCases.filter { !known.contains($0) }.map { DashboardLayoutItem(section: $0, isVisible: true) }
         return items

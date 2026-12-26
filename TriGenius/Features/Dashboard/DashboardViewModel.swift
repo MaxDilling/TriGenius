@@ -15,6 +15,7 @@ struct DashboardContext {
     /// Whether the athlete opted into the AI insight card (Settings → Dashboard).
     let aiInsightEnabled: Bool
     let trendsEnabled: Bool
+    let streakEnabled: Bool
     /// The Pinned section's cards — the only ones `stats` loads for.
     var pinnedCards: [StatCard] = []
 }
@@ -45,6 +46,8 @@ final class DashboardViewModel {
     /// The free days of the coming week, for the offer to plan them.
     var freeDays: WeekLayout?
     private(set) var trends: [Trend] = []
+    /// Nil while the athlete has it switched off.
+    private(set) var streak: PlanStreak?
     /// Set when last night was too short for today's hard session.
     var sleepSignal: ProactiveSignal?
     var insight: String?
@@ -110,6 +113,7 @@ final class DashboardViewModel {
                                       tissue: tissue.input, form: stats.pmc?.snapshot?.tsb)
         sleepSignal = ProactiveCoach.sleepSignal()
         loadTrends(context: context)
+        loadStreak(context: context)
 
         hasLoaded = true
         isLoading = false
@@ -119,13 +123,20 @@ final class DashboardViewModel {
         await stats.loadMetrics()
     }
 
-    /// The last full week counts once every source was read after it ended.
     func loadTrends(context: DashboardContext) {
+        trends = context.trendsEnabled ? Trend.current(isSynced: Self.isLastWeekSynced(context)) : []
+    }
+
+    func loadStreak(context: DashboardContext) {
+        streak = context.streakEnabled ? TrainingDataStore.shared.planStreak(isSynced: Self.isLastWeekSynced(context)) : nil
+    }
+
+    /// The last full week counts once every source was read after it ended.
+    private static func isLastWeekSynced(_ context: DashboardContext) -> Bool {
         let thisWeek = TrainingVolume.weekStart(of: .now)
-        let isSynced = !context.readSources.isEmpty && context.readSources.allSatisfy {
+        return !context.readSources.isEmpty && context.readSources.allSatisfy {
             DataSyncCoordinator.shared.lastSync(for: $0).map { $0 >= thisWeek } ?? false
         }
-        trends = context.trendsEnabled ? Trend.current(isSynced: isSynced) : []
     }
 
     /// A newly pinned card needs its data; nothing else on the dashboard moved.
