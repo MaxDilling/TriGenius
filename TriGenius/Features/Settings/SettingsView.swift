@@ -56,7 +56,7 @@ struct SettingsView: View {
                 }
             }
 
-            Section("Coach") {
+            Section {
                 row("AI model", icon: "sparkles", value: aiModelIssue ?? settings.selectedBackend.displayName,
                     warning: aiModelIssue != nil) {
                     AIModelSettingsView(settings: settings, onBackendChanged: onBackendChanged)
@@ -64,6 +64,15 @@ struct SettingsView: View {
                 row("Notifications", icon: "bell.badge", value: notificationsValue) {
                     NotificationSettingsView(settings: settings)
                 }
+                Toggle(isOn: $settings.fillsFreeDays) {
+                    Label("Fill free days", systemImage: "calendar.badge.plus")
+                }
+            } header: {
+                Text("Coach")
+            } footer: {
+                Text(settings.fillsFreeDays
+                     ? "At the first launch of a day your coach plans the free days of the next 7 days. It never changes, moves or deletes a session. This sends your training data to your AI model, at most two requests a day."
+                     : "Your coach asks before it plans your free days: the dashboard offers it under Up Next.")
             }
 
             Section("App") {
@@ -323,6 +332,7 @@ struct SettingsView: View {
         TrainingDataStore.shared.builtCoachDatabase = nil
         DashboardInsight.clearCache()
         WeeklyTargetSnapshotWriter.delete()
+        WeekPlanner.deleteAll()
         MarkerMilestoneStore.shared.deleteAll()
         IgnoredWorkouts.clearAll()
         await GarminAuth.shared.logout()

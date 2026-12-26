@@ -290,6 +290,7 @@ final class CalendarViewModel {
     /// The editor the calendar presents — from its "+", a day's menu or a workout's.
     var editor: WorkoutEditorContext?
     var showingLibrary = false
+    var showingWeekPlan = false
     /// The day a tapped library template is planned on.
     private(set) var libraryDay = Date()
     /// A workout copied from its menu, pasted onto a day from the day's.

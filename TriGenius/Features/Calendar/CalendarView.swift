@@ -93,6 +93,7 @@ struct CalendarView: View {
             if useColumns { library.inspectorColumnWidth(min: 260, ideal: 300, max: 400) }
         }
         .sheet(isPresented: showsLibrary(asColumn: false)) { library }
+        .sheet(isPresented: $viewModel.showingWeekPlan) { WeekPlanSheet() }
         .templateSaveAlert($viewModel.templateSave)
         .alert("Can't Plan Workout", isPresented: Binding(get: { viewModel.planRejection != nil },
                                                           set: { if !$0 { viewModel.planRejection = nil } })) {

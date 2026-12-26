@@ -37,6 +37,8 @@ A workout without a date (`DataManagement/Local/WorkoutTemplate.swift`): name, s
 - A plan made to repeat becomes the first slot of its series: its row takes the slot id. Its template is the one it came from while the content is the same and that one doesn't repeat yet, else a new one; one template has one rule.
 - Ending a series (`deleteSeries`, `setRecurrence(nil)`) and deleting a repeating template (`deleteTemplate(_:withWorkouts:)`, which else turns the open workouts into plans of their own) clean up at once.
 
+**Days the app filled itself** (`WeekPlanner.fillFreeDays`) have the id `local:auto-<day>` (`WeekLayout.planId`): two devices filling the same day end up with one plan, and with two parts it never reads as a series' slot. They are held like a recurring plan. Sessions the athlete accepted in the sheet are ordinary plans with a random id.
+
 ### Multisport segments
 
 A triathlon or brick is **one row** (`sport: "multi_sport"`) whose legs live in `segmentsJSON`: an ordered `[{offset_s, source_id, tss, tss_basis, details, streams}]`. Each leg's `details` is shaped **exactly like a single-sport row's `detailsJSON`** — that identity is the whole design: `TSSScoring.score`, `ZoneDistribution.zoneSeconds` and the detail view's metric rows run unchanged on a leg, so the bike leg scores power TL and the run leg rTL with no parallel implementation. A transition carries duration only; nothing is substituted for the intensity it never measured.

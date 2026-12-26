@@ -368,11 +368,12 @@ extension WorkoutRecord {
     /// The plan is one day of a repeating template.
     var isRecurring: Bool { Recurrence.slot(ofPlan: id) != nil }
 
-    /// The plan is not pushed yet: it leaves values to the app, or repeats and its day
-    /// is further off than `PlanResolution.freezeDays` — a series would fill the watch's
-    /// limited schedule, and two devices planning it at once would push it twice.
+    /// The plan is not pushed yet: it leaves values to the app, or the app planned it on its
+    /// own (a series, a free day it filled) and its day is further off than
+    /// `PlanResolution.freezeDays` — a series would fill the watch's limited schedule, and
+    /// two devices planning the same day at once would push it twice.
     @MainActor var isHeld: Bool {
-        hasAutomaticValues || (isRecurring && !PlanResolution.isDue(date)
+        hasAutomaticValues || ((isRecurring || WeekLayout.isFilled(planId: id)) && !PlanResolution.isDue(date)
             && !WriteTarget.allCases.contains { externalId(for: $0) != nil })
     }
 

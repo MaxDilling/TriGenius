@@ -31,7 +31,7 @@ enum ProactiveCoach {
 
     // Heuristic thresholds for TSB (Form). These are coaching rules of thumb,
     // not hard science — labelled as heuristics in the prompt section.
-    private static let tsbOvertrainedThreshold = -30.0   // deep fatigue / overreaching
+    static let tsbOvertrainedThreshold = -30.0   // deep fatigue / overreaching
     private static let tsbFreshThreshold = 15.0           // very fresh / detraining-leaning
     private static let ctlDetrainingThreshold = 20.0      // low chronic load
 
@@ -61,6 +61,35 @@ enum ProactiveCoach {
         }
 
         return out
+    }
+
+    // MARK: - Poor sleep before a hard session
+
+    private static let shortNightHours = 6.0
+    private static let shortNightGap = 1.5       // hours below the athlete's own mean
+    private static let leastNights = 7
+
+    /// A suggestion, never a change: last night was short, by any measure and by the
+    /// athlete's own, and today's session is a hard one. `nights` are hours slept by the
+    /// day they ended on; the mean is that of the 28 days before `today`.
+    static func sleepSignal(nights: [MetricPoint], today: Date, hardSession: String?, calendar: Calendar = .current) -> ProactiveSignal? {
+        guard let hardSession, let last = nights.last(where: { calendar.isDate($0.date, inSameDayAs: today) })?.value,
+              let since = calendar.date(byAdding: .day, value: -28, to: today) else { return nil }
+        let before = nights.filter { $0.date >= since && !calendar.isDate($0.date, inSameDayAs: today) && $0.date < today }.map(\.value)
+        guard before.count >= leastNights else { return nil }
+        let mean = before.reduce(0, +) / Double(before.count)
+        guard last > 0, last < shortNightHours, mean - last >= shortNightGap else { return nil }
+        return ProactiveSignal(
+            severity: .info,
+            message: "Only \(durationHM(last * 60)) of sleep, you usually get \(durationHM(mean * 60)). \(hardSession) can wait or be easier today.",
+            followUpPrompt: "I slept badly. Suggest an easier version of today's \(hardSession) or a better day for it. Change nothing before I agree."
+        )
+    }
+
+    @MainActor
+    static func sleepSignal(store: TrainingDataStore = .shared, now: Date = .now) -> ProactiveSignal? {
+        sleepSignal(nights: store.metricHistory("sleep_duration_h"), today: Calendar.current.startOfDay(for: now),
+                    hardSession: WeekPlanner.hardSessionToday(store: store, now: now)?.name)
     }
 
     // MARK: - Weekly target at risk

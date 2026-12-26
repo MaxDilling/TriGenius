@@ -72,6 +72,18 @@ The **strength profile** (`StrengthProfile`) is the one structured part of a spo
 
 `contextSummary(history:)` is injected into the system prompt: markers annotated with their as-of-3-months-ago value (`(was …)`, step-function reads from `PerformanceHistory`, never interpolated; Garmin running power deliberately not rendered), every removable entry tagged with its `MemoryRef` handle, and feedback windowed to the last 8 weeks (`feedbackWindowWeeks` — rows persist, only the prompt forgets; the MEMORY prompt section tells the coach to promote durable facts to the profile). "MISSING INFORMATION" drives onboarding — that prompt section renders exactly while key info is missing (no completion flag). An unanswered sports question joins that list, but alone it only adds the short `SPORTS_QUESTION_SECTION` (answer first, then ask once per conversation), so an athlete with a complete profile isn't onboarded again. `set_atp_event` tells the coach when a race includes a sport that is off; nothing switches it on by itself.
 
+## WeekPlanner (`Coach/WeekPlanner.swift`)
+
+Sessions for the free days of the next 7 days, in three steps: `WeekLayout` sets the frame (which days are free, sport, kind and load of each; `docs/analytics.md`), one AI call without tools writes the sessions and a reason each as one JSON object, `PlanCheck` has the last word. What the check objects to goes back to the AI exactly once; what still fails is left out. The call uses the plan model where one is set, else the chat's. Rules the code must keep:
+- **Ask first.** By default nothing is sent until the athlete opens `WeekPlanSheet` (Up Next on the dashboard, "+" in the calendar) and nothing is written until they accept there.
+- **Filling without asking is an opt-in** (`AppSettings.fillsFreeDays`, off). `fillFreeDays` runs in the foreground after the launch or return sync, not from the background task and independent of the notification switch, at most once a day over all devices, and only when a day is free. Each filled day is remembered (`week_planner_filled_days`, `UserDefaults` + iCloud KVS): a session the athlete deletes there does not come back.
+- **Only free days.** Every write checks again that the day is still empty; nothing existing is changed, moved or deleted.
+- **No AI, no plan.** Without consent, key or connection the days stay empty and one line says why. There is no rule-based plan in its place.
+- The reason is stored as the session's description unless the AI wrote one.
+- The chat's own planning (`add_workouts`, `schedule_template`) does not pass `PlanCheck`.
+
 ## ProactiveCoach (`Coach/ProactiveCoach.swift`)
 
 Evaluates current state (PMC/form) and emits proactive signals; split from the chat loop so one evaluation feeds two sinks (a system-prompt section now, push notifications later).
+
+**Short night** (`sleepSignal`): last night under 6 h and at least 1.5 h below the athlete's own 28-day mean (7 nights at least), with a hard session planned today. A suggestion under Up Next and in the daily digest whose tap opens the chat with the question ready; it never changes the session.

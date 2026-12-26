@@ -609,21 +609,21 @@ final class DataSyncCoordinator {
     /// target, unless its automatic values wait to be set. `templateId` links it
     /// to the library template it came from. Rejected (implausible) input is
     /// never written. A plan already due is lightened at once where `deload` or the
-    /// season plan says so. `onStored` gets the plan's id once it is stored, before the push.
+    /// season plan says so. `id` is a new plan's own (`WeekLayout.planId`), never one that
+    /// exists. `onStored` gets the plan's id once it is stored, before the push.
     func addPlan(workoutData raw: [String: Any], date: Date, startMinute: Int? = nil,
-                 templateId: String? = nil, deload: Deload.State = .season,
+                 templateId: String? = nil, deload: Deload.State = .season, id: String = "local:\(UUID().uuidString)",
                  onStored: (String) -> Void = { _ in }) async -> PlanWriteResult {
         let writeTarget = AppSettings.storedWriteTarget()
         let lightens = isLightened(deload, sport: raw["sport"], on: date)
         let (workoutData, notes, errors) = prepared(raw, on: date, lightened: lightens)
         guard errors.isEmpty else { return .rejected(errors) }
-        let id = "local:\(UUID().uuidString)"
         store.ingestScheduled([makePlan(id: id, workoutData: workoutData, date: date, deload: lightens ? .applied : deload)])
         if let startMinute { store.setScheduledStartMinute(id: id, minute: startMinute) }
         if let templateId { store.linkTemplate(planId: id, templateId: templateId) }
         onStored(id)
         let name = workoutData["name"] as? String ?? "Workout"
-        if PlanResolution.isRelative(workoutData["steps"] as? [[String: Any]] ?? []) {
+        if store.scheduledWorkout(id: id)?.isHeld == true {
             return .success(.held(planId: id, name: name, notes: notes, target: writeTarget, date: date))
         }
         let payload = PlannedWorkout(workoutData: workoutData, date: DateFormatter.ymd.string(from: date))

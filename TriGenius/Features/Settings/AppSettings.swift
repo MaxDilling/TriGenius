@@ -124,6 +124,11 @@ final class AppSettings: ObservableObject {
         didSet { UserDefaults.standard.set(proactiveNotifications, forKey: Self.proactiveNotificationsKey) }
     }
     static let proactiveNotificationsKey = "proactive_notifications"
+    /// Whether `WeekPlanner` may fill free days without asking. Off by default: it costs an
+    /// AI request a day.
+    @Published var fillsFreeDays: Bool {
+        didSet { UserDefaults.standard.set(fillsFreeDays, forKey: "fills_free_days") }
+    }
     /// Dashboard section order + visibility (`DashboardLayoutView`). Persisted as an
     /// order-preserving CSV under `dashboard_sections`, hidden sections prefixed `-`.
     /// Hiding the AI summary also skips its LLM call (the card is off by default — it
@@ -333,6 +338,7 @@ final class AppSettings: ObservableObject {
         lmStudioModel = UserDefaults.standard.string(forKey: "lmstudio_model") ?? "local-model"
         debugMode = UserDefaults.standard.bool(forKey: "debug_mode")
         proactiveNotifications = UserDefaults.standard.bool(forKey: Self.proactiveNotificationsKey)
+        fillsFreeDays = UserDefaults.standard.bool(forKey: "fills_free_days")
         dashboardLayout = Self.loadDashboardLayout()
         pinnedCards = Self.loadPinnedCards()
         tabBar = Self.loadTabBar()

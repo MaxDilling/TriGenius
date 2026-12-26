@@ -44,6 +44,7 @@ struct DashboardView: View {
     @State private var drag: SectionDrag?
     @State private var frames = SectionFrames()
     @State private var showsLayout = false
+    @State private var showsWeekPlan = false
     @State private var isOnScreen = false
     @Environment(\.scenePhase) private var scenePhase
     private let milestones = MarkerMilestoneStore.shared
@@ -339,7 +340,7 @@ struct DashboardView: View {
     private var canCelebrate: Bool {
         !milestones.hasPlayed && !milestones.milestones.isEmpty && router.celebration.isEmpty
             && isOnScreen && scenePhase == .active && router.selectedTab == .area(.dashboard)
-            && router.feedbackWorkoutID == nil && !showsLayout && !isEditing && drag == nil
+            && router.feedbackWorkoutID == nil && !showsLayout && !showsWeekPlan && !isEditing && drag == nil
             && !LiveStrengthController.shared.isPresented
     }
 
@@ -467,11 +468,12 @@ struct DashboardView: View {
             SectionHeading("Up Next")
 
             let items = upNextItems
-            Group {
+            VStack(spacing: 0) {
                 if items.isEmpty {
                     Text("No workouts logged or planned.")
                         .font(.subheadline).foregroundStyle(.secondary)
-                        .contentCard()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Theme.Spacing.l)
                 } else if wide.isWide, items.count > 3 {
                     // Split in halves rather than interleaved: the agenda is date-sorted,
                     // so each column stays chronological on its own.
@@ -481,13 +483,64 @@ struct DashboardView: View {
                         Divider()
                         upNextColumn(Array(items.dropFirst(split)))
                     }
-                    .contentCard(padding: 0)
                 } else {
-                    upNextColumn(items).contentCard(padding: 0)
+                    upNextColumn(items)
                 }
+                if let sleep = viewModel.sleepSignal {
+                    noteRow("bed.double", title: "Short night", detail: sleep.message) {
+                        router.openChat(prefill: sleep.followUpPrompt ?? "")
+                    }
+                }
+                freeDaysRow
             }
+            .contentCard(padding: 0)
+            .sheet(isPresented: $showsWeekPlan) { WeekPlanSheet() }
             .editDashboardMenu()
             .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.upNext) }
+        }
+    }
+
+    /// The free days of the coming week: the offer to plan them, and what became of the
+    /// automatic planning. Without an AI there is nothing to offer.
+    @ViewBuilder private var freeDaysRow: some View {
+        let planner = WeekPlanner.shared
+        if planner.isFilling {
+            noteRow(nil, title: "Planning your free days…", detail: nil, action: nil)
+        } else if let slots = viewModel.freeDays?.slots, !slots.isEmpty,
+                  settings.canCoachAnswer || planner.automaticFailure != nil {
+            noteRow("calendar.badge.plus",
+                    title: slots.count == 1 ? "Plan your free day" : "Plan \(slots.count) free days",
+                    detail: planner.automaticFailure
+                        ?? slots.map { $0.date.formatted(.dateTime.weekday(.abbreviated)) }.formatted(.list(type: .and))) {
+                showsWeekPlan = true
+            }
+        }
+    }
+
+    /// A line under the workouts, its icon in their date column; without one it is busy.
+    private func noteRow(_ icon: String?, title: String, detail: String?, action: (() -> Void)?) -> some View {
+        Button { action?() } label: {
+            HStack(spacing: Theme.Spacing.m) {
+                Group {
+                    if let icon { Image(systemName: icon).foregroundStyle(.tint) } else { ProgressView().controlSize(.small) }
+                }
+                .frame(width: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold))
+                    if let detail { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if action != nil { Chevron() }
+            }
+            .padding(.vertical, Theme.Spacing.m)
+            .padding(.horizontal, Theme.Spacing.l)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(action == nil)
+        .overlay(alignment: .top) {
+            Divider().padding(.leading, WorkoutRow.dividerInset).padding(.trailing, Theme.Spacing.m)
         }
     }
 

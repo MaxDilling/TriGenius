@@ -305,7 +305,7 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
     /// model to be planned. Filters are exact enum values (`TissueGroup`, `Exercise.Equipment`) — an
     /// unknown one is an error rather than a near miss, so the model never plans
     /// off a silent substitution.
-    private static func exerciseCatalog(group: String?, equipment: String?, profile: StrengthProfile) -> String {
+    static func exerciseCatalog(group: String?, equipment: String?, profile: StrengthProfile) -> String {
         let wanted = group.flatMap(TissueGroup.init(rawValue:))
         let gear = equipment.flatMap(Exercise.Equipment.init(rawValue:))
         if group != nil && wanted == nil { return "✗ Error: unknown group \(group!)." }

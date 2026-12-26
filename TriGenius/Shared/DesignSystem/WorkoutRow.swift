@@ -14,15 +14,8 @@ struct WorkoutRow: View {
 
     var body: some View {
         HStack(spacing: Theme.Spacing.m) {
-            dateColumn
-
-            ZStack {
-                Circle().fill(family.color.opacity(0.25))
-                Image(systemName: family.icon)
-                    .font(.headline)
-                    .foregroundStyle(family.color)
-            }
-            .frame(width: 44, height: 44)
+            DateColumn(date: date)
+            SportBadge(family: family)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline).lineLimit(1)
@@ -41,15 +34,31 @@ struct WorkoutRow: View {
         .contentShape(.rect)
     }
 
-    private var dateColumn: some View {
-        let isToday = Calendar.current.isDateInToday(date)
-        return VStack(spacing: 2) {
-            Text(date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
-                .font(.caption).foregroundStyle(isToday ? Color.accentColor : .secondary)
-            Text(date.formatted(.dateTime.day()))
-                .font(.title2.bold())
-                .foregroundStyle(isToday ? Color.accentColor : .primary)
+    struct DateColumn: View {
+        let date: Date
+
+        var body: some View {
+            let isToday = Calendar.current.isDateInToday(date)
+            VStack(spacing: 2) {
+                Text(date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
+                    .font(.caption).foregroundStyle(isToday ? Color.accentColor : .secondary)
+                Text(date.formatted(.dateTime.day()))
+                    .font(.title2.bold())
+                    .foregroundStyle(isToday ? Color.accentColor : .primary)
+            }
+            .frame(width: 34)
         }
-        .frame(width: 34)
+    }
+
+    struct SportBadge: View {
+        let family: SportFamily
+
+        var body: some View {
+            Image(systemName: family.icon)
+                .font(.headline)
+                .foregroundStyle(family.color)
+                .frame(width: 44, height: 44)
+                .background(family.color.opacity(0.25), in: .circle)
+        }
     }
 }

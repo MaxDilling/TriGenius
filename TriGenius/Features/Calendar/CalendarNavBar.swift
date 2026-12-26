@@ -5,8 +5,8 @@ import SwiftUI
 // The floating glass control layer above the grid, mirroring Apple Calendar. The
 // control row carries the month on the left — a back pill that zooms out in week
 // mode, the screen's big title in month mode — and on the right the "+" menu (a new
-// plan per sport, on today while it is on screen) and, on a wide layout, the library
-// toggle; iPhone keeps the library in the "+" menu. Below it, week mode shows a date strip of the visible week that
+// plan per sport, on today while it is on screen; the week's free days) and, on a wide
+// layout, the library toggle; iPhone keeps the library in the "+" menu. Below it, week mode shows a date strip of the visible week that
 // highlights the selected day and the columns currently on screen and tabs to a
 // day; month mode shows the weekday letters.
 
@@ -101,8 +101,9 @@ struct CalendarNavBar: View {
     private var controls: some View {
         Menu {
             SportMenuItems { viewModel.newPlan(on: newPlanDay, sport: $0) }
+            Divider()
+            Button("Plan Free Days", systemImage: "calendar.badge.plus") { viewModel.showingWeekPlan = true }
             if !wide {
-                Divider()
                 Button("From Library", systemImage: "square.stack") { viewModel.openLibrary(on: newPlanDay) }
             }
         } label: {

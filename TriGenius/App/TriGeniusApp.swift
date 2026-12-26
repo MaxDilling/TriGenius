@@ -117,6 +117,7 @@ struct TriGeniusApp: App {
             // Re-register OS-scheduled reminders — pending requests are cleared on
             // reboot / app update, so reconcile on every launch.
             await ReminderScheduler.shared.reconcile()
+            await WeekPlanner.shared.fillFreeDays(settings: settings)
         }
     }
 
@@ -132,7 +133,11 @@ struct TriGeniusApp: App {
             guard let last = coordinator.lastSync(for: source) else { return true }
             return Date().timeIntervalSince(last) > Self.staleForegroundSyncInterval
         }
-        guard stale else { return }
+        guard stale else {
+            // An app left open overnight begins its day here.
+            Task { await WeekPlanner.shared.fillFreeDays(settings: settings) }
+            return
+        }
         isForegroundSyncing = true
         let writeTarget = settings.writeTarget
         Task {
@@ -140,6 +145,7 @@ struct TriGeniusApp: App {
             askForWorkoutFeedback()
             await coordinator.reconcileWriteTarget(writeTarget)
             isForegroundSyncing = false
+            await WeekPlanner.shared.fillFreeDays(settings: settings)
         }
     }
 

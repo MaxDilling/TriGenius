@@ -41,6 +41,10 @@ final class DashboardViewModel {
     var tissueInput: TissueCardModel.Input?
     var tissueGrid: TissueGridModel?
     var tissueChronic: TissueChronicModel?
+    /// The free days of the coming week, for the offer to plan them.
+    var freeDays: WeekLayout?
+    /// Set when last night was too short for today's hard session.
+    var sleepSignal: ProactiveSignal?
     var insight: String?
     var isLoading = false
     var errorMessage: String?
@@ -99,6 +103,10 @@ final class DashboardViewModel {
         tissueCard = TissueCardModel.make(tissue.input)
         tissueGrid = TissueGridModel.make(tissue.input)
         tissueChronic = tissue.chronic.flatMap { TissueChronicModel.make(history: $0) }
+
+        freeDays = WeekPlanner.layout(weeklyStructure: context.weeklyStructure, atpPlan: atpPlan,
+                                      tissue: tissue.input, form: stats.pmc?.snapshot?.tsb)
+        sleepSignal = ProactiveCoach.sleepSignal()
 
         hasLoaded = true
         isLoading = false

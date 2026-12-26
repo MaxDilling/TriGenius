@@ -122,6 +122,19 @@ enum PlannedTSS {
         return total.rounded()
     }
 
+    // MARK: Hard work
+
+    /// From here on a step counts as hard: just below threshold, above what an
+    /// untargeted step of any sport is assumed to be done at.
+    static let hardIF = 0.91
+
+    /// Seconds of the plan prescribed at `hardIF` or above.
+    static func hardSeconds(compactSteps: [[String: Any]], family: SportFamily, thresholds: PerformanceSnapshot) -> Double {
+        leaves(compactSteps)
+            .filter { !isWallRest($0, family: family) && intensity(for: $0, family: family, thresholds: thresholds) >= hardIF }
+            .reduce(0) { $0 + durationSeconds(for: $1, family: family, thresholds: thresholds) }
+    }
+
     // MARK: Total distance (display)
 
     /// Estimated total distance for a planned workout plus how it was obtained.

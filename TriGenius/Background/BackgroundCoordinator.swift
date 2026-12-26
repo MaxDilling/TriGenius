@@ -116,6 +116,8 @@ final class BackgroundCoordinator {
                                           creditFactor: AppSettings.storedCreditFactor())
         signals += ProactiveCoach.weeklyTargetSignals(targets: week.targets, projection: week.projections)
 
+        if let sleep = ProactiveCoach.sleepSignal() { signals.append(sleep) }
+
         // Refresh the Home Screen widget's snapshot from the same numbers, so it
         // stays current even when the app is only woken in the background.
         WeeklyTargetSnapshotWriter.write(week)
