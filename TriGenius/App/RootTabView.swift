@@ -62,7 +62,6 @@ struct RootTabView: View {
                 // Nothing else leads to Settings, so it can't be taken off the sidebar.
                 .customizationBehavior(AppArea.fixedTabs.contains(area) || area == .settings ? .disabled : .automatic, for: .sidebar)
                 #endif
-                .defaultVisibility(AppArea.defaultTabBar.contains(area) || area == .settings ? .automatic : .hidden, for: .tabBar)
             }
 
             if hasMoreTab {
