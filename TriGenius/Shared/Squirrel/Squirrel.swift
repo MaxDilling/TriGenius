@@ -43,9 +43,9 @@ nonisolated struct Squirrel {
     }
 
     private func draw(in c: GraphicsContext) {
-        tail(c)
         leg(c, pose.farLeg, isNear: false)
         arm(c, pose.farArm, isNear: false)
+        tail(c)
         torso(c)
         if let acorn = pose.acorn { Self.acorn(in: c, at: CGPoint(x: acorn.x, y: acorn.y), angle: .degrees(acorn.angle)) }
         head(c)
@@ -132,25 +132,27 @@ nonisolated struct Squirrel {
     private static let muzzle = Path.outline("50,-17 37,-16 28,-12 20,-6 13,4 10,20 50,20")
     private static let nose = Path.outline("33.5,-22 38,-23.5 42.5,-20 40.5,-15.5 36.5,-16.5")
     private static let closedEye = Path.outline("7.5,-21.5 14.5,-17 21.5,-20.5", isClosed: false)
-    private static let ear = Path.outline("*-12,8 -14,-8 -11,-23 -3,-33 5,-27 10,-12 *12,8")
-    private static let earInside = Path.outline("*-6,4 -7.5,-9 -3.5,-23 3.5,-12 *6,4")
-    /// The long hair on a red squirrel's ears.
-    private static let tuft = Path.outline("*-11,-20 -12,-33 -13,-44 *-10,-55 -4,-47 *-1.5,-40 1,-44 *4.5,-48 5.5,-37 *5,-24 -3,-29")
+    private static let ear = Path.outline("*-13,9 -12.5,-3 -9,-14 -3,-22.5 4,-17.5 9,-7 *12,9")
+    private static let earInside = Path.outline("*-0.5,-16.5 -4,-9 -3.5,-1 1,2 5,-2 4,-10")
+    /// The long winter hair at the tip of a red squirrel's ear, bent back, with a strand loose behind.
+    private static let tuft = Path.outline("*-10,-11 -11.5,-18 *-15.5,-25 *-11.5,-24 -13.5,-31 *-20.5,-39.5 -8,-34 0,-27 *3,-18.5 -3.5,-17.5")
 
     private func head(_ context: GraphicsContext) {
         var c = context
         c.translateBy(x: pose.neck.x, y: pose.neck.y)
         c.rotate(by: .degrees(pose.tilt))
-        for (x, y, turn, isNear) in [(9.0, -34.0, pose.ears + 13, false), (-8, -30, pose.ears, true)] {
-            var ear = c
-            ear.translateBy(x: x, y: y)
-            ear.rotate(by: .degrees(turn))
-            ear.fill(Self.tuft, with: .color(isNear ? coat.shade : coat.far))
-            guard isNear else { ear.fill(Self.ear, with: .color(coat.far)); continue }
-            Self.fill(ear, Self.ear, coat.fur, coat.shade, depth: 3.5)
-            ear.fill(Self.earInside, with: .color(coat.shade))
+        func placed(_ x: Double, _ y: Double, _ turn: Double) -> CGAffineTransform {
+            CGAffineTransform(translationX: x, y: y).rotated(by: turn * .pi / 180)
         }
-        Self.fill(c, Self.skull, coat.fur, coat.shade, depth: 7)
+        let far = placed(8, -37, pose.ears + 12), near = placed(-5, -32, pose.ears)
+        c.fill(Self.tuft.applying(far), with: .color(coat.shade))
+        c.fill(Self.ear.applying(far), with: .color(coat.fur.mix(with: coat.shade, by: 0.55)))
+        c.fill(Self.tuft.applying(near), with: .color(coat.shade))
+        // One shape with the skull, so that no edge parts them.
+        Self.fill(c, Self.skull.union(Self.ear.applying(near)), coat.fur, coat.shade, depth: 7)
+        // The ear is too narrow for as much shade.
+        c.fill(Self.ear.intersection(Self.ear.offsetBy(dx: 4, dy: 0)).intersection(Path(CGRect(x: -20, y: -30, width: 40, height: 28))).applying(near), with: .color(coat.fur))
+        c.fill(Self.earInside.applying(near), with: .color(coat.shade))
         var inside = c
         inside.clip(to: Self.skull)
         inside.fill(Self.muzzle, with: .color(Self.cream))
