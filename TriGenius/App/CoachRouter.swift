@@ -34,6 +34,10 @@ final class CoachRouter {
     var activityFilter: ActivityFilter?
     /// The workout whose feedback sheet is up — the post-workout question in the foreground.
     var feedbackWorkoutID: String?
+    /// What an update brought and the athlete has not seen; the dashboard decides when.
+    var news: WhatsNew.News?
+    /// The same while its sheet is up.
+    var openedNews: WhatsNew.News?
     /// The improvements being celebrated over the whole app; empty when none are.
     var celebration: [MarkerMilestone] = []
     /// The improvement whose marker page the dashboard shows.

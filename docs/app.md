@@ -21,7 +21,13 @@ The season plan (`ATPView`) is also pushed from the dashboard's plan line and th
 
 ## Milestone celebration (`Features/Dashboard/MilestoneCelebration.swift`)
 
-Improvements that wait in `MarkerMilestoneStore` play once, over the whole app: `DashboardView.canCelebrate` says when nothing but the dashboard is in front of the athlete, `CoachRouter.celebration` hands them to `RootTabView`, whose overlay covers the tab bar. The celebration counts as played once the ring has closed; left before that, it plays again. Afterwards the dashboard keeps `MarkerMilestoneCard` for the day. `Fireworks.swift` draws the show in one `Canvas`: a fixed number of sparks, each a function of time alone, stroked per colour and blurred once for the glow; the view leaves the screen with the last spark. Reduce Motion shows the end state without fireworks.
+Improvements that wait in `MarkerMilestoneStore` play once, over the whole app: `DashboardView.moment` says when nothing but the dashboard is in front of the athlete, `CoachRouter.celebration` hands them to `RootTabView`, whose overlay covers the tab bar. The celebration counts as played once the ring has closed; left before that, it plays again. Afterwards the dashboard keeps `MarkerMilestoneCard` for the day. `Fireworks.swift` draws the show in one `Canvas`: a fixed number of sparks, each a function of time alone, stroked per colour and blurred once for the glow; the view leaves the screen with the last spark. Reduce Motion shows the end state without fireworks.
+
+## What's new (`Features/WhatsNew/`)
+
+After an update the dashboard shows `WhatsNewView` once, with every release since the version last seen (`WhatsNew` in `Analytics/`; `whats_new_seen_version`, device-local). It never appears on a first install, and `DashboardView.moment` brings it before a waiting celebration, never with one. It counts as seen when it opens. Only the version number counts, so a second TestFlight build of one version shows nothing.
+
+**The next version's entry:** before the first build of a new version leaves the Mac, add a `Release` at the top of `WhatsNew.releases` (`WhatsNewReleases.swift`): its `version` exactly the coming `MARKETING_VERSION`, at most seven features with an SF Symbol, a short title and one sentence on what the athlete notices (`git log v<last>..HEAD`). `release.sh` without a version raises the patch number, so pass the entry's version. A version without an entry shows nothing.
 
 ## Free days (`Features/WeekPlan/WeekPlanSheet.swift`)
 

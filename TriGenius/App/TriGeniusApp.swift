@@ -99,6 +99,7 @@ struct TriGeniusApp: App {
         // Live read of Debug Mode — captured once so toggling never resets the chat.
         b.isDebugEnabled = { [weak settings] in settings?.debugMode ?? false }
         applyBackend(to: b)
+        router.news = WhatsNew.atLaunch()
         // Reveal the UI immediately from the cached SwiftData store — the migrations
         // above are local and instant; the network sync must NOT gate first paint.
         brain = b

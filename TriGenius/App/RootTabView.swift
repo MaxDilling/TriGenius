@@ -127,7 +127,11 @@ struct RootTabView: View {
         .onChange(of: router.selectedTab) { old, new in
             Perf.event("tabSwitch", "\(old)→\(new)")
         }
-        .sheet(isPresented: Binding(get: { router.feedbackWorkoutID != nil },
+        .sheet(item: $router.openedNews) { news in
+            WhatsNewView(news: news) { router.openedNews = nil }
+        }
+        // Waits for the news: a second sheet over the first would never come up.
+        .sheet(isPresented: Binding(get: { router.feedbackWorkoutID != nil && router.openedNews == nil },
                                     set: { if !$0 { router.feedbackWorkoutID = nil } })) {
             if let id = router.feedbackWorkoutID { WorkoutFeedbackPrompt(id: id) }
         }

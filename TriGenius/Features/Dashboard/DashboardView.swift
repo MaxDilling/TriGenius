@@ -68,10 +68,16 @@ struct DashboardView: View {
     var body: some View {
         @Bindable var router = router
         page
-        .task(id: canCelebrate) {
+        .task(id: moment) {
             // The screen settles first.
-            guard canCelebrate, (try? await Task.sleep(for: .seconds(0.6))) != nil else { return }
-            router.celebration = milestones.milestones
+            guard let moment, (try? await Task.sleep(for: .seconds(0.6))) != nil else { return }
+            switch moment {
+            case .news:
+                (router.openedNews, router.news) = (router.news, nil)
+                WhatsNew.markSeen()
+            case .celebration:
+                router.celebration = milestones.milestones
+            }
         }
         .navigationDestination(item: $router.openedMilestone) { milestone in
             if let metric = PerformanceMetric.metric(for: milestone.key) {
@@ -341,15 +347,19 @@ struct DashboardView: View {
         return "Hi there"
     }
 
-    // MARK: Milestones
+    // MARK: Moments
 
-    /// Whether improvements wait to be celebrated and nothing but the dashboard is in
-    /// front of the athlete.
-    private var canCelebrate: Bool {
-        !milestones.hasPlayed && !milestones.milestones.isEmpty && router.celebration.isEmpty
-            && isOnScreen && scenePhase == .active && router.selectedTab == .area(.dashboard)
-            && router.feedbackWorkoutID == nil && !showsLayout && !showsWeekPlan && !isEditing && drag == nil
-            && !LiveStrengthController.shared.isPresented
+    private enum Moment { case news, celebration }
+
+    /// What comes over the dashboard next, one at a time and only while nothing else is in
+    /// front of the athlete: what an update brought, then the improvements to celebrate.
+    private var moment: Moment? {
+        guard router.celebration.isEmpty, router.openedNews == nil, router.feedbackWorkoutID == nil,
+              isOnScreen, scenePhase == .active, router.selectedTab == .area(.dashboard),
+              !showsLayout, !showsWeekPlan, !isEditing, drag == nil,
+              !LiveStrengthController.shared.isPresented else { return nil }
+        if router.news != nil { return .news }
+        return !milestones.hasPlayed && !milestones.milestones.isEmpty ? .celebration : nil
     }
 
     @ViewBuilder private var milestoneCard: some View {
