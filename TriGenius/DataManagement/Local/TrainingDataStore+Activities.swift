@@ -22,11 +22,12 @@ extension TrainingDataStore {
     /// after every pause between two slices, since the athlete, another sync or an iCloud
     /// import may change any of them meanwhile. Passes write in the order they were called,
     /// or an older reading could overwrite a newer one.
-    /// `planId` is linked to the activity in the same pass (`saveLiveStrength`).
-    func ingest(_ activities: [IngestedActivity], completing planId: String? = nil) async {
+    /// `planId` is linked to the activity in the same pass (`saveLiveStrength`). A sync
+    /// passes the `erasures` it started with: what it read before one is not written after it.
+    func ingest(_ activities: [IngestedActivity], completing planId: String? = nil, unlessErasedSince started: Int? = nil) async {
         guard !activities.isEmpty else { return }
         let earlier = lastIngest
-        let erasures = erasures
+        let erasures = started ?? erasures
         let pass = Task {
             let evaluated = await Task.detached { activities.map(EvaluatedActivity.init) }.value
             await earlier?.value
@@ -512,16 +513,20 @@ extension TrainingDataStore {
         (try? JSONSerialization.data(withJSONObject: obj)).flatMap { String(data: $0, encoding: .utf8) }
     }
 
-    /// Delete `source`-originated completed activities on/after `from` whose id is
-    /// not in `keep`. Reconciles the Apple Health import after dropping
-    /// Garmin-mirrored workouts at the source. Plan rows (even folded ones) are
-    /// untouched — only standalone completed rows are pruned.
-    func pruneActivities(source: String, from: Date, keeping keep: Set<String>) {
-        let stale = (try? context.fetch(
-            FetchDescriptor<WorkoutRecord>(
-                predicate: #Predicate { $0.source == source && $0.date >= from && $0.isCompleted && !$0.isPlanned }
-            )
-        ))?.filter { !keep.contains($0.id) } ?? []
+    /// The ids of `source`'s standalone completed activities on/after `from`. Plan rows,
+    /// even folded ones, are left out.
+    func completedOnlyIds(source: String, from: Date) -> Set<String> {
+        Set(((try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.source == source && $0.date >= from && $0.isCompleted && !$0.isPlanned }
+        ))) ?? []).map(\.id))
+    }
+
+    /// Delete the standalone completed activities among `ids`: what a source no longer
+    /// returns. Plan rows, even folded ones, are untouched.
+    func deleteCompletedOnly(ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        let stale = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { ids.contains($0.id) && $0.isCompleted && !$0.isPlanned }))) ?? []
         guard !stale.isEmpty else { return }
         for r in stale { context.delete(r) }
         try? context.save()

@@ -121,6 +121,8 @@ nonisolated struct StrengthSession: Codable, Hashable, Sendable {
 
     // MARK: Reading
 
+    /// The completed activity this session is stored as, the same however often it is saved.
+    var activityId: String { "app:\(Int((startedAt.timeIntervalSince1970 * 1000).rounded()))" }
     var performed: [SetRow] { log.map(\.set) }
     var totalSets: Int { units.reduce(0) { $0 + $1.sets.count } }
     var doneSets: Int { units.reduce(0) { $0 + $1.done } }

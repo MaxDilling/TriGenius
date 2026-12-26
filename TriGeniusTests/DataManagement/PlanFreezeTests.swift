@@ -252,6 +252,24 @@ struct GarminTakeOverTests {
         #expect(plan.name == "Run" && plan.targetDurationMinutes == 60 && plan.templateId == template.id)
     }
 
+    /// The coach or a card may still hold the id it had at Garmin.
+    @Test func theOldIdMovesChangesAndDeletesThePlan() async throws {
+        _ = await sync.repeatPlan(id: "garmin:77", rule: rule)
+        let id = try #require(store.scheduledWorkout(id: "garmin:77")?.id)
+        let later = Calendar.current.date(byAdding: .day, value: 1, to: tomorrow)!
+        #expect(await sync.movePlan(id: "garmin:77", to: later)?.planId == id)
+        #expect(store.scheduledWorkout(id: id)?.date == later && garmin.moves == [DateFormatter.ymd.string(from: later)])
+        guard case .success(let outcome)? = await sync.updatePlan(id: "garmin:77", workoutData: ["name": "Tempo"]) else {
+            Issue.record("not updated")
+            return
+        }
+        #expect(outcome.planId == id && store.scheduledWorkout(id: id)?.name == "Tempo")
+        #expect(await sync.deletePlan(id: "garmin:77") && garmin.deletes == ["77"])
+        #expect(store.scheduledWorkout(id: id) == nil)
+        let template = try #require(store.templates().first)
+        #expect(Recurrence(json: template.recurrenceJSON)?.skipped == [DateFormatter.ymd.string(from: tomorrow)])
+    }
+
     @Test func theNextSyncBringsNoSecondOne() async throws {
         _ = await sync.repeatPlan(id: "garmin:77", rule: rule)
         garminSync()

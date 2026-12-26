@@ -54,6 +54,58 @@ final class ReingestTests {
         #expect(outdated() == ["garmin:2"])
     }
 
+    /// "Delete all my data" while a sync still holds workouts it has fetched.
+    @Test func whatWasReadBeforeAnErasureIsNotWritten() async {
+        let started = store.erasures
+        store.deleteTrainingAndATP()
+        await store.ingest([activity("garmin:1", version: 1)], unlessErasedSince: started)
+        #expect(store.count == 0)
+        await store.ingest([activity("garmin:1", version: 1)], unlessErasedSince: store.erasures)
+        #expect(store.count == 1)
+    }
+
+    /// Two overlapping Apple Health syncs: the earlier one deletes only what was stored when it began.
+    @Test func aWorkoutAnotherSyncAddedMeanwhileStays() async {
+        await store.ingest([activity("healthkit:a", version: 1), activity("healthkit:b", version: 1), activity("garmin:1", version: 1)])
+        let stored = store.completedOnlyIds(source: "healthkit", from: .distantPast)
+        #expect(stored == ["healthkit:a", "healthkit:b"])
+        await store.ingest([activity("healthkit:new", version: 1)])
+        store.deleteCompletedOnly(ids: stored.subtracting(["healthkit:a"]))
+        #expect(store.completedOnlyIds(source: "healthkit", from: .distantPast) == ["healthkit:a", "healthkit:new"])
+        #expect(store.activity(id: "garmin:1") != nil)
+    }
+
+    // MARK: Live strength session
+
+    private func finishedSession() -> StrengthSession {
+        let start = day.addingTimeInterval(64_800.123)
+        var session = StrengthSession(planId: "local:s", planName: "Strength", sport: "strength_training", plannedMinutes: 40,
+                                      steps: [["type": "exercise", "exercise": "Push-up", "sets": 1, "reps": 10]], at: start)
+        session.endedAt = start.addingTimeInterval(1800)
+        return session
+    }
+
+    @Test func aSessionSavedAgainAfterAKillIsStoredOnce() async throws {
+        store.ingestScheduled([IngestedScheduledWorkout(id: "local:s", source: "local", date: day, sport: "strength_training", name: "Strength",
+                                                        targetDurationMinutes: 40, targetTSS: nil, notes: "", stepsJSON: "[]")])
+        let sync = DataSyncCoordinator(store: store) { UnavailableWorkoutTarget(target: $0) }
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try JSONEncoder().encode(finishedSession()).write(to: file)
+
+        // Killed before it was stored: offered again, and its id outlives the file.
+        let restored = try #require(LiveStrengthController.restored(from: file, store: store))
+        #expect(restored.activityId == finishedSession().activityId)
+        await sync.saveLiveStrength(finishedSession(), workout: nil)
+        await sync.saveLiveStrength(restored, workout: nil)
+        let rows = try store.context.fetch(FetchDescriptor<WorkoutRecord>())
+        #expect(rows.map(\.id) == ["local:s"] && rows.first?.isCompleted == true)
+
+        // Killed after it: nothing left to save.
+        #expect(LiveStrengthController.restored(from: file, store: store) == nil)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
     private let scorable: [String: Any] = ["duration_minutes": 50, "hr_zones_seconds": ["z2": 1800]]
 
     @Test func anEnteredTSSOutlivesEveryRescoreAndCanBeTakenBack() async throws {

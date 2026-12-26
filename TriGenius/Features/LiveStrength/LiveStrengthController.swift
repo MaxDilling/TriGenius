@@ -25,6 +25,8 @@ final class LiveStrengthController {
     var isPresented = false
 
     @ObservationIgnored private var deadline: Task<Void, Never>?
+    /// Whether the session was begun before this launch.
+    @ObservationIgnored private var isRestored = false
     @ObservationIgnored private var lifted: [String: StrengthProgression.Session?] = [:]
     #if os(iOS)
     @ObservationIgnored private var recorder: LiveWorkoutRecorder?
@@ -36,13 +38,27 @@ final class LiveStrengthController {
     }()
 
     private init() {
-        session = (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode(StrengthSession.self, from: $0) }
+        session = Self.restored(from: fileURL, store: .shared)
+        isRestored = session != nil
         changed()
+    }
+
+    /// The session a killed app left behind, to resume or, once ended, to save. The app may
+    /// have been killed between storing it and deleting its file: then nothing is left to do.
+    static func restored(from file: URL, store: TrainingDataStore) -> StrengthSession? {
+        guard let session = (try? Data(contentsOf: file)).flatMap({ try? JSONDecoder().decode(StrengthSession.self, from: $0) })
+        else { return nil }
+        guard session.endedAt == nil || store.activity(id: session.activityId) == nil else {
+            try? FileManager.default.removeItem(at: file)
+            return nil
+        }
+        return session
     }
 
     /// Start a session of `plan`, or open the one already running.
     func start(_ plan: WorkoutRecord) {
         if session == nil {
+            isRestored = false
             session = StrengthSession(planId: plan.id, planName: plan.name, sport: plan.sport,
                                       plannedMinutes: plan.plannedDurationMinutes,
                                       steps: WorkoutPayloadBuilder.parseSteps(plan.stepsJSON) ?? [], at: .now)
@@ -59,28 +75,46 @@ final class LiveStrengthController {
     }
 
     /// Write the session to the store as the plan's completed session, with the
-    /// heart rate of its Apple Health workout.
+    /// heart rate of its Apple Health workout. The view closes at once; the file goes only
+    /// when the session is stored, since a running import can hold that up until iOS ends the app.
     func save() async {
         guard let session else { return }
         var workout: HKWorkout?
         #if os(iOS)
-        // Taken before `close`, which would discard it.
+        // Taken before `end`, which would discard it.
         let recorder = self.recorder
         self.recorder = nil
-        close()
-        workout = await recorder?.finish(at: session.endedAt ?? .now)
+        end()
+        // A save cut short may have left its workout in Apple Health already.
+        if isRestored { workout = await HealthKitService.shared.liveWorkout(startedAt: session.startedAt) }
+        if workout == nil {
+            workout = await recorder?.finish(at: session.endedAt ?? .now)
+        } else {
+            recorder?.discard()
+        }
         #else
-        close()
+        end()
         #endif
         await DataSyncCoordinator.shared.saveLiveStrength(session, workout: workout)
+        // By now the file may hold the next session.
+        if self.session == nil { deleteFile() }
     }
 
     /// Drop the session; the plan stays exactly as it was.
     func close() {
+        end()
+        deleteFile()
+    }
+
+    private func end() {
         session = nil
         lifted = [:]
         isPresented = false
         changed()
+    }
+
+    private func deleteFile() {
+        try? FileManager.default.removeItem(at: fileURL)
     }
 
     /// The live heart rate, nil without a current reading.
@@ -104,8 +138,6 @@ final class LiveStrengthController {
     private func changed() {
         if let session, let data = try? JSONEncoder().encode(session) {
             try? data.write(to: fileURL, options: .atomic)
-        } else {
-            try? FileManager.default.removeItem(at: fileURL)
         }
         #if os(iOS)
         UIApplication.shared.isIdleTimerDisabled = session != nil

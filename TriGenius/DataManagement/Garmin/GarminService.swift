@@ -388,6 +388,7 @@ nonisolated final class GarminService: Sendable {
     /// sync retries it.
     func syncActivities(startDate: String, endDate: String, force: Bool = false,
                         progress: SyncProgressHandler? = nil) async -> Int? {
+        let erasures = await TrainingDataStore.shared.erasures
         guard let listed = try? await client.getActivitiesByDate(start: startDate, end: endDate) else { return nil }
         let ids = Set(listed.compactMap(Self.storedId))
         let needed = force ? ids : await TrainingDataStore.shared.idsNeedingFetch(
@@ -405,11 +406,11 @@ nonisolated final class GarminService: Sendable {
                 log.error("\(Self.storedId(activity) ?? "activity", privacy: .public) not stored: \(error.localizedDescription, privacy: .public)")
             }
             if batch.count == Self.ingestBatch {
-                await TrainingDataStore.shared.ingest(batch)
+                await TrainingDataStore.shared.ingest(batch, unlessErasedSince: erasures)
                 batch = []
             }
         }
-        await TrainingDataStore.shared.ingest(batch)
+        await TrainingDataStore.shared.ingest(batch, unlessErasedSince: erasures)
         await progress?(toFetch.count, toFetch.count)
         return failed == 0 ? toFetch.count : nil
     }

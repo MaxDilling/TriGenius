@@ -116,6 +116,7 @@ final class DataSyncCoordinator {
         let perf = Perf.begin("sync", source.rawValue); defer { Perf.end(perf) }
         // Number of days back to fetch. nil = full backfill (first sync).
         let days = windowDays(since: lastSync(for: source))
+        let erasures = store.erasures
 
         switch source {
         case .garmin:
@@ -127,6 +128,7 @@ final class DataSyncCoordinator {
                 try await HealthKitService.shared.requestAuthorization()
                 prepareBackfill(source)
                 let since = days.map { Calendar.current.date(byAdding: .day, value: -$0, to: Calendar.current.startOfDay(for: Date()))! }
+                let stored = store.completedOnlyIds(source: "healthkit", from: since ?? .distantPast)
                 // On a full backfill, fetch generously so the reconcile below has
                 // the complete keep-set and doesn't drop legitimate older records.
                 let count = since == nil ? max(syncCount, 1000) : syncCount
@@ -146,10 +148,12 @@ final class DataSyncCoordinator {
                 let dtos = try await withProgress(.appleHealth) {
                     try await HealthKitService.shared.fetchActivities(count: count, since: since, progress: $0)
                 }
-                await store.ingest(dtos)
+                await store.ingest(dtos, unlessErasedSince: erasures)
+                guard store.erasures == erasures else { return nil }
                 // Reconcile: remove HealthKit records no longer returned within the
-                // synced window — deleted there, or authored by Garmin Connect.
-                store.pruneActivities(source: "healthkit", from: since ?? .distantPast, keeping: Set(dtos.map(\.id)))
+                // synced window — deleted there, or authored by Garmin Connect. Only what
+                // was stored before the read: an overlapping sync may have added newer ones.
+                store.deleteCompletedOnly(ids: stored.subtracting(dtos.map(\.id)))
                 // Apple Health daily wellness (sleep / resting HR / HRV) → the same
                 // `MetricKeys.wellness` series the Garmin path populates.
                 if metricsFromHere {
@@ -200,6 +204,7 @@ final class DataSyncCoordinator {
     func syncGarmin(from: Date) async -> Int? {
         guard await GarminAuth.shared.isAuthenticated else { return nil }
         prepareBackfill(.garmin)
+        let erasures = store.erasures
         let today = Date()
         let outdated = store.oldestOutdatedActivity(source: "garmin", version: GarminService.ingestVersion)
         let start = min(Calendar.current.startOfDay(for: from), outdated ?? .distantFuture)
@@ -220,9 +225,9 @@ final class DataSyncCoordinator {
                 endDate: DateFormatter.ymd.string(from: today),
                 progress: progress)
             Perf.end(ap)
-            // Only advance the watermark on success, else a network failure would
-            // skip the failed window on the next (now smaller) incremental sync.
-            guard fetched != nil else { return nil }
+            // Only advance the watermark on success, else a network failure (or "Delete all
+            // my data" meanwhile) would skip the window on the next (now smaller) incremental sync.
+            guard fetched != nil, store.erasures == erasures else { return nil }
             // Mirror planned calendar workouts into the local scheduled store so
             // the dashboard Agenda, calendar screen and weekly targets reflect them.
             let sp = Perf.begin("garmin.scheduled")
@@ -606,7 +611,8 @@ final class DataSyncCoordinator {
     // tools and the calendar's workout editor: every write lands in the local store
     // first (source of truth), then pushes to the active write target. A failed push
     // keeps the local plan; `reconcileWriteTarget` re-pushes it. A read-only row
-    // (`WorkoutRecord.isReadOnly`) is not a plan here.
+    // (`WorkoutRecord.isReadOnly`) is not a plan here. A caller may hold the id a plan had
+    // at its provider (`scheduledWorkout(id:)`): every write goes on with the row's own.
 
     private func editablePlan(id: String) -> WorkoutRecord? {
         store.scheduledWorkout(id: id).flatMap { $0.isReadOnly ? nil : $0 }
@@ -675,9 +681,10 @@ final class DataSyncCoordinator {
     /// edits leave the stored plan untouched. `replacing` takes `raw` as the whole
     /// content: what it lacks is cleared. `deload` sets whether the plan is lightened,
     /// and does it at once when its day is due; without it an edit never does.
-    func updatePlan(id: String, workoutData raw: [String: Any], replacing: Bool = false,
+    func updatePlan(id requested: String, workoutData raw: [String: Any], replacing: Bool = false,
                     deload: Deload.State? = nil) async -> PlanWriteResult? {
-        guard let existing = editablePlan(id: id) else { return nil }
+        guard let existing = editablePlan(id: requested) else { return nil }
+        let id = existing.id
         let writeTarget = pushTarget(for: existing)
         let lightens = !existing.isCompleted && deload.map { isLightened($0, sport: existing.sport, on: existing.date) } == true
             && existing.source == "local"
@@ -752,8 +759,9 @@ final class DataSyncCoordinator {
     /// Move a plan to a new day locally, then on the active write target (content
     /// unchanged) — a plan whose automatic values wait is frozen once the new
     /// day is due. Returns nil when no plan with `id` exists.
-    func movePlan(id: String, to date: Date) async -> PlanWriteOutcome? {
-        guard let rec = editablePlan(id: id) else { return nil }
+    func movePlan(id requested: String, to date: Date) async -> PlanWriteOutcome? {
+        guard let rec = editablePlan(id: requested) else { return nil }
+        let id = rec.id
         let writeTarget = pushTarget(for: rec)
         let fromDate = DateFormatter.ymd.string(from: rec.date)
         let toDate = DateFormatter.ymd.string(from: date)
@@ -805,8 +813,9 @@ final class DataSyncCoordinator {
     /// is now the Apple Watch would otherwise be orphaned on Garmin. One day of a
     /// series is skipped in its rule, or it would be planned again.
     @discardableResult
-    func deletePlan(id: String) async -> Bool {
-        if editablePlan(id: id) != nil, let slot = Recurrence.slot(ofPlan: id), let template = store.template(id: slot.template),
+    func deletePlan(id requested: String) async -> Bool {
+        guard let id = editablePlan(id: requested)?.id else { return false }
+        if let slot = Recurrence.slot(ofPlan: id), let template = store.template(id: slot.template),
            var rule = Recurrence(json: template.recurrenceJSON), !rule.skipped.contains(slot.day) {
             rule.skipped.append(slot.day)
             store.setRecurrence(rule, of: template)
@@ -829,8 +838,9 @@ final class DataSyncCoordinator {
     /// folds it in like any linked activity and scores it the same way. Its heart
     /// rate (and so its TL) is read from the session's Apple Health `workout` by
     /// the same extraction as any Apple Health activity; without one it has none.
+    /// Saving a session again writes the same activity.
     func saveLiveStrength(_ session: StrengthSession, workout: HKWorkout?) async {
-        let id = "app:\(UUID().uuidString)"
+        let id = session.activityId
         let start = session.startedAt
         let end = session.endedAt ?? .now
         let minutes = (session.elapsed(at: end) / 6).rounded() / 10

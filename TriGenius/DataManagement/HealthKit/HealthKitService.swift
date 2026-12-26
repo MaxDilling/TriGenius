@@ -94,6 +94,19 @@ final class HealthKitService {
         }
     }
 
+    /// The Apple Health workout this app recorded for the live strength session begun at `start`.
+    func liveWorkout(startedAt start: Date) async -> HKWorkout? {
+        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForObjects(from: .default()),
+            HKQuery.predicateForSamples(withStart: start.addingTimeInterval(-1), end: start.addingTimeInterval(1), options: .strictStartDate),
+        ])
+        return await withCheckedContinuation { continuation in
+            store.execute(HKSampleQuery(sampleType: .workoutType(), predicate: predicate, limit: 1, sortDescriptors: nil) { _, samples, _ in
+                continuation.resume(returning: samples?.first as? HKWorkout)
+            })
+        }
+    }
+
     /// Recent workouts as scored-ready DTOs. The store scores TSS and buckets the
     /// zone streams at ingest, against the thresholds current on each workout's date.
     func fetchActivities(count: Int = 10, since: Date? = nil,
