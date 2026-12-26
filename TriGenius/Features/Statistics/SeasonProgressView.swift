@@ -3,8 +3,8 @@ import Charts
 
 // MARK: - Season progress
 //
-// A calendar year in three answers: what the athlete did, what they can do, and what it
-// cost. Facts from `Analytics/SeasonProgress.swift`, declines worded like improvements.
+// A calendar year in four answers: what the athlete did, what they can do, how they move,
+// and what it cost. Facts from `Analytics/SeasonProgress.swift`, declines worded like improvements.
 
 extension SeasonComparison {
     @MainActor
@@ -29,6 +29,36 @@ extension SeasonComparison {
 
 private extension Season {
     var isRunning: Bool { Calendar.current.component(.year, from: .now) == year }
+}
+
+private extension SeasonTechnique.Figure {
+    var title: String {
+        switch self {
+        case .metresPerBeat: "Distance per heartbeat"
+        case .groundContact: "Ground contact time"
+        case .verticalRatio: "Vertical ratio"
+        case .strideLength: "Stride length"
+        case .swolf: "SWOLF"
+        }
+    }
+
+    var unit: String {
+        switch self {
+        case .metresPerBeat, .strideLength: "m"
+        case .groundContact: "ms"
+        case .verticalRatio: "%"
+        case .swolf: ""
+        }
+    }
+
+    func format(_ value: Double) -> String {
+        switch self {
+        case .metresPerBeat: String(format: "%.2f", value)
+        case .strideLength: String(format: "%.2f", value / 100)
+        case .verticalRatio: String(format: "%.1f", value)
+        case .groundContact, .swolf: String(format: "%.0f", value)
+        }
+    }
 }
 
 // MARK: - Statistics card
@@ -236,6 +266,7 @@ struct SeasonProgressView: View {
     @State private var years: [Int] = []
     @State private var comparison: SeasonComparison?
     @State private var rescore: SeasonRescore?
+    @State private var technique: SeasonTechnique?
     @State private var signals: [SeasonSignal] = []
     /// Nil while they are being computed.
     @State private var markers: [SeasonMarker]?
@@ -253,6 +284,7 @@ struct SeasonProgressView: View {
                         did(comparison)
                     }
                     canDo(comparison.season)
+                    if let technique { howYouMove(technique) }
                     if comparison.volume.workouts > 0 || !signals.isEmpty { cost(comparison) }
                 }
             }
@@ -284,28 +316,29 @@ struct SeasonProgressView: View {
         let year = year
         years = Season.all(firstWorkout: store.firstWorkoutDate, today: .now).map(\.year)
         let new = SeasonComparison.current(year: year)
-        if comparison?.season.year != year { (markers, rescore) = (nil, nil) }
+        if comparison?.season.year != year { (markers, rescore, technique) = (nil, nil, nil) }
         comparison = new
         signals = PerformanceMetric.all.filter { $0.group == .recovery || $0.key == "weight_kg" }.compactMap { metric in
             SeasonSignal(metric.key, points: store.storedHistory(metric.key, since: new.season.start),
                          season: new.season, minChange: metric.minDelta)
         }
         let history = store.performanceHistory()
-        let workouts = new.previous == nil ? [] : store.seasonWorkouts(since: new.season.previous().start)
+        let hasPrevious = new.previous != nil
+        let workouts = store.seasonWorkouts(since: hasPrevious ? new.season.previous().start : new.season.start)
         // The CP posterior behind the cycling markers and thresholds takes too long for the
-        // main actor, as does scoring two seasons.
-        async let rescored = Task.detached(priority: .userInitiated) {
-            let perf = Perf.begin("SeasonRescore"); defer { Perf.end(perf) }
-            return workouts.isEmpty ? nil
-                : SeasonRescore(workouts, season: new.season, snapshot: history.snapshot(asOf: .now, resolving: nil))
+        // main actor, as does reading the details of two seasons.
+        async let read = Task.detached(priority: .userInitiated) {
+            let perf = Perf.begin("SeasonWorkouts.read"); defer { Perf.end(perf) }
+            return (hasPrevious ? SeasonRescore(workouts, season: new.season, snapshot: history.snapshot(asOf: .now, resolving: nil)) : nil,
+                    SeasonTechnique(workouts, season: new.season))
         }.value
         let found = await Task.detached(priority: .userInitiated) {
             let perf = Perf.begin("SeasonMarker.all"); defer { Perf.end(perf) }
             return SeasonMarker.all(history, season: new.season)
         }.value
-        let load = await rescored
+        let details = await read
         guard !Task.isCancelled, year == self.year else { return }
-        (markers, rescore) = (found, load)
+        (markers, rescore, technique) = (found, details.0, details.1)
     }
 
     // MARK: What you did
@@ -434,6 +467,52 @@ struct SeasonProgressView: View {
         }
     }
 
+    // MARK: How you move
+
+    @ViewBuilder private func howYouMove(_ technique: SeasonTechnique) -> some View {
+        let found = (technique.runs?.rows ?? []) + (technique.swims?.rows ?? [])
+        if !found.isEmpty {
+            section("How You Move") {
+                rows(found) { techniqueRow($0) }
+                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    if let runs = technique.runs { Text(Self.about(runs)) }
+                    if let swims = technique.swims { Text(Self.about(swims)) }
+                }
+                .font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Theme.Spacing.l)
+            }
+        }
+    }
+
+    private func techniqueRow(_ row: SeasonTechnique.Row) -> some View {
+        let isRise = row.change.isRise
+        let color = row.figure.higherIsBetter.map { $0 == isRise ? Theme.Palette.success : Theme.Palette.warning } ?? .secondary
+        return changeRow(title: row.figure.title, isRise: row.isReal ? isRise : nil, color: color, since: row.since) {
+            ChangeValues(from: row.figure.format(row.change.before), to: row.figure.format(row.change.recent), unit: row.figure.unit)
+        }
+    }
+
+    private static func about(_ runs: SeasonTechnique.Group<ClosedRange<Double>>) -> String {
+        let pace = [runs.basis.upperBound, runs.basis.lowerBound].compactMap { MMSS.pace(speed: $0, over: 1000) }.joined(separator: " and ")
+        guard !runs.rows.isEmpty else {
+            return runs.sessions < 2 * SeasonTechnique.perSide
+                ? "Running form needs \(2 * SeasonTechnique.perSide) runs at a similar pace to compare. This season: \(runs.sessions) between \(pace) /km."
+                : "Running form is not compared: the season's runs between \(pace) /km lie too close together or changed in pace."
+        }
+        return "Averages of the season's first and last \(SeasonTechnique.perSide) runs between \(pace) /km, since these figures change with pace. Vertical ratio is the bounce as a share of the stride."
+    }
+
+    private static func about(_ swims: SeasonTechnique.Group<SeasonTechnique.Swimming>) -> String {
+        let kind = "\(swims.basis.stroke) swims in a \(Int(swims.basis.poolMeters.rounded())) m pool"
+        guard !swims.rows.isEmpty else {
+            return swims.sessions < 2 * SeasonTechnique.perSide
+                ? "SWOLF needs \(2 * SeasonTechnique.perSide) swims in the same stroke and pool length to compare. The most this season: \(swims.sessions) \(kind)."
+                : "SWOLF is not compared: the season's \(kind) lie too close together."
+        }
+        return "SWOLF is the seconds plus the strokes of a length, here the average of the season's first and last \(SeasonTechnique.perSide) \(kind). Swimming faster lowers it too."
+    }
+
     // MARK: What it cost
 
     private func cost(_ comparison: SeasonComparison) -> some View {
@@ -465,27 +544,34 @@ struct SeasonProgressView: View {
 
     private func signalRow(_ signal: SeasonSignal, _ metric: PerformanceMetric) -> some View {
         let isRise = signal.change.isRise
-        let since = "since \(signal.since.formatted(.dateTime.day().month(.abbreviated)))"
-        return HStack(spacing: Theme.Spacing.m) {
-            Image(systemName: signal.isReal ? (isRise ? "arrow.up" : "arrow.down") : "equal")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(signal.isReal ? metric.color(isRise: isRise) : .secondary)
-                .frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(metric.title).font(.subheadline.weight(.medium))
-                Text("\(signal.isReal ? (isRise ? "Higher" : "Lower") : "No clear change") \(since)")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: Theme.Spacing.s)
-            ChangeValues(from: signal.change.before, to: signal.change.recent, metric: metric).font(.subheadline.weight(.semibold))
+        return changeRow(title: metric.title, isRise: signal.isReal ? isRise : nil, color: metric.color(isRise: isRise), since: signal.since) {
+            ChangeValues(from: signal.change.before, to: signal.change.recent, metric: metric)
             Chevron()
         }
-        .padding(.horizontal, Theme.Spacing.l)
-        .padding(.vertical, Theme.Spacing.m)
         .contentShape(.rect)
     }
 
     // MARK: Building blocks
+
+    /// An average that rose, fell or (`isRise` nil) did neither clearly.
+    private func changeRow<Values: View>(title: String, isRise: Bool?, color: Color, since: Date,
+                                         @ViewBuilder values: () -> Values) -> some View {
+        HStack(spacing: Theme.Spacing.m) {
+            Image(systemName: isRise.map { $0 ? "arrow.up" : "arrow.down" } ?? "equal")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(isRise == nil ? .secondary : color)
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.medium))
+                Text("\(isRise.map { $0 ? "Higher" : "Lower" } ?? "No clear change") since \(since.formatted(.dateTime.day().month(.abbreviated)))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: Theme.Spacing.s)
+            values().font(.subheadline.weight(.semibold))
+        }
+        .padding(.horizontal, Theme.Spacing.l)
+        .padding(.vertical, Theme.Spacing.m)
+    }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {

@@ -102,7 +102,7 @@ private func workout(_ day: Date, _ sport: String = "running", minutes: Double =
 private func stored(_ day: Date, _ details: [String: Any], segments: [WorkoutSegment] = [], histogram: Data = Data(),
                     entered: Bool = false) -> SeasonWorkout {
     SeasonWorkout(start: day, family: SportFamily(sportKey: details["sport"] as? String ?? ""),
-                  minutes: Coerce.double(details["duration_minutes"]) ?? 0, detailsJSON: String(compactJSON: details),
+                  provider: "garmin", minutes: Coerce.double(details["duration_minutes"]) ?? 0, detailsJSON: String(compactJSON: details),
                   segmentsJSON: segments.isEmpty ? "" : WorkoutSegments.encode(segments), zoneHistogramData: histogram,
                   hasEnteredTSS: entered)
 }

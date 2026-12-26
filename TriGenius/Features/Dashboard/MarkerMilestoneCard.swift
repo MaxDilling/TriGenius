@@ -66,18 +66,24 @@ struct MilestoneRow: View {
 
 /// "4:50 → 4:40 /km"; without a `from` only the value.
 struct ChangeValues: View {
-    var from: Double?
-    let to: Double
-    let metric: PerformanceMetric
+    let from: String?
+    let to: String
+    let unit: String
+
+    init(from: String?, to: String, unit: String) { (self.from, self.to, self.unit) = (from, to, unit) }
+
+    init(from: Double? = nil, to: Double, metric: PerformanceMetric) {
+        self.init(from: from.map(metric.format), to: metric.format(to), unit: metric.unit)
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
             if let from {
-                Text(metric.format(from)).foregroundStyle(.secondary)
+                Text(from).foregroundStyle(.secondary)
                 Image(systemName: "arrow.right").imageScale(.small).foregroundStyle(.secondary).fontWeight(.semibold)
             }
-            Text(metric.format(to))
-            Text(metric.unit).font(.caption).foregroundStyle(.secondary)
+            Text(to)
+            if !unit.isEmpty { Text(unit).font(.caption).foregroundStyle(.secondary) }
         }
         .monospacedDigit()
         .lineLimit(1)

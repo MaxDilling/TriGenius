@@ -50,6 +50,8 @@ nonisolated struct Season: Hashable, Identifiable, Sendable {
 nonisolated struct SeasonWorkout: Sendable {
     let start: Date
     let family: SportFamily
+    /// Who recorded it: "garmin", "healthkit".
+    let provider: String
     let minutes: Double
     let detailsJSON: String, segmentsJSON: String
     let zoneHistogramData: Data

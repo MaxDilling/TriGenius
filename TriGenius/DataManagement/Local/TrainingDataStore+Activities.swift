@@ -665,10 +665,11 @@ extension TrainingDataStore {
     func seasonWorkouts(since: Date) -> [SeasonWorkout] {
         let perf = Perf.begin("seasonWorkouts"); defer { Perf.end(perf) }
         var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted && $0.date >= since })
-        descriptor.propertiesToFetch = [\.date, \.startMinute, \.sport, \.durationMinutes, \.tssBasis,
+        descriptor.propertiesToFetch = [\.id, \.externalRefsJSON, \.date, \.startMinute, \.sport, \.durationMinutes, \.tssBasis,
                                         \.detailsJSON, \.segmentsJSON, \.zoneHistogramData]
         return ((try? context.fetch(descriptor)) ?? []).map {
             SeasonWorkout(start: $0.date.addingTimeInterval(Double($0.startMinute ?? 0) * 60), family: $0.family,
+                          provider: String($0.completedActivityId.prefix { $0 != ":" }),
                           minutes: $0.durationMinutes, detailsJSON: $0.detailsJSON, segmentsJSON: $0.segmentsJSON,
                           zoneHistogramData: $0.zoneHistogramData, hasEnteredTSS: $0.hasEnteredTSS)
         }
