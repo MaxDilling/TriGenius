@@ -77,18 +77,12 @@ struct AIModelSettingsView: View {
                 }
             }
 
-            Picker("Model", selection: $settings.openRouterModel) {
-                ForEach(AppSettings.availableOpenRouterModels, id: \.model) { entry in
-                    Text(entry.model).tag(entry.model)
-                }
-            }
+            modelPicker("Model", selection: $settings.openRouterModel,
+                        offered: AppSettings.availableOpenRouterModels.map(\.model))
             .onChange(of: settings.openRouterModel) { onBackendChanged() }
 
-            Picker("Plan model", selection: $settings.openRouterPlanModel) {
-                ForEach(AppSettings.availableOpenRouterModels, id: \.model) { entry in
-                    Text(entry.model).tag(entry.model)
-                }
-            }
+            modelPicker("Plan model", selection: $settings.openRouterPlanModel,
+                        offered: AppSettings.availableOpenRouterModels.map(\.model))
             .onChange(of: settings.openRouterPlanModel) { onBackendChanged() }
             Text(settings.openRouterPlanModel == settings.openRouterModel
                  ? "Same as the chat's model, so plan mode and the long-term coach are off. Pick a stronger model here to use them."
@@ -96,11 +90,8 @@ struct AIModelSettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
-            Picker("Summary model", selection: $settings.openRouterSummaryModel) {
-                ForEach(AppSettings.availableSummaryModels, id: \.model) { entry in
-                    Text(entry.model).tag(entry.model)
-                }
-            }
+            modelPicker("Summary model", selection: $settings.openRouterSummaryModel,
+                        offered: AppSettings.availableSummaryModels.map(\.model))
 
             Toggle("Web search", isOn: $settings.openRouterWebSearch)
                 .onChange(of: settings.openRouterWebSearch) { onBackendChanged() }
@@ -137,6 +128,20 @@ struct AIModelSettingsView: View {
                 }
                 .font(.caption)
             }
+        }
+    }
+
+    /// A stored model the list no longer has stays selected and says so; the athlete picks the new one.
+    @ViewBuilder
+    private func modelPicker(_ title: String, selection: Binding<String>, offered: [String]) -> some View {
+        let isOffered = offered.contains(selection.wrappedValue)
+        Picker(title, selection: selection) {
+            ForEach(isOffered ? offered : [selection.wrappedValue] + offered, id: \.self) { Text($0).tag($0) }
+        }
+        if !isOffered {
+            Label("No longer offered. Pick another model.", systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(Theme.Palette.warning)
+                .font(.caption)
         }
     }
 
