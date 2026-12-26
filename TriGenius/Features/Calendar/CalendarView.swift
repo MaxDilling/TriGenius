@@ -87,10 +87,12 @@ struct CalendarView: View {
             }
         }
         .sheet(item: $viewModel.editor) { WorkoutEditorSheet(context: $0) }
-        .inspector(isPresented: $viewModel.showingLibrary) {
-            TemplateLibraryView(date: viewModel.libraryDay, isPresented: $viewModel.showingLibrary)
-                .inspectorColumnWidth(min: 260, ideal: 300, max: 400)
+        // An inspector only as a column: on iPhone its navigation bar would end up in
+        // the calendar's hidden one.
+        .inspector(isPresented: showsLibrary(asColumn: true)) {
+            if useColumns { library.inspectorColumnWidth(min: 260, ideal: 300, max: 400) }
         }
+        .sheet(isPresented: showsLibrary(asColumn: false)) { library }
         .templateSaveAlert($viewModel.templateSave)
         .alert("Can't Plan Workout", isPresented: Binding(get: { viewModel.planRejection != nil },
                                                           set: { if !$0 { viewModel.planRejection = nil } })) {
@@ -102,6 +104,15 @@ struct CalendarView: View {
         .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in
             viewModel.load()
         }
+    }
+
+    private var library: some View {
+        TemplateLibraryView(date: viewModel.libraryDay, isPresented: $viewModel.showingLibrary)
+    }
+
+    private func showsLibrary(asColumn: Bool) -> Binding<Bool> {
+        Binding(get: { viewModel.showingLibrary && useColumns == asColumn },
+                set: { if useColumns == asColumn { viewModel.showingLibrary = $0 } })
     }
 
     @ViewBuilder

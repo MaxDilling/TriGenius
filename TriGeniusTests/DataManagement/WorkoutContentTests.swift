@@ -11,7 +11,8 @@ struct WorkoutContentTests {
         let plan = WorkoutRecord(
             id: "local:1", source: "local", date: .now, sport: data["sport"] as? String ?? "", name: data["name"] as? String ?? "",
             isPlanned: true, targetDurationMinutes: Coerce.double(data["duration_minutes"]) ?? 0,
-            stepsJSON: WorkoutPayloadBuilder.stepsJSON(data["steps"] as? [[String: Any]] ?? []), notes: data["description"] as? String ?? "")
+            stepsJSON: WorkoutPayloadBuilder.stepsJSON(data["steps"] as? [[String: Any]] ?? []), notes: data["description"] as? String ?? "",
+            poolLengthMeters: Coerce.double(data["pool_length"]))
         edit(plan)
         return WorkoutNormalizer.content(WorkoutPayloadBuilder.workoutData(from: plan))
     }
@@ -39,7 +40,8 @@ struct WorkoutContentTests {
     ]
 
     @Test func aPlanMadeFromATemplateHasItsContent() {
-        for template in [stored(run), stored(gym), stored(["sport": "running", "duration_minutes": 45])] {
+        for template in [stored(run), stored(gym), stored(["sport": "running", "duration_minutes": 45]),
+                         stored(["sport": "swimming", "duration_minutes": 45, "pool_length": 25])] {
             #expect(content(ofPlanFrom: template) == WorkoutNormalizer.content(template))
         }
     }
@@ -53,5 +55,7 @@ struct WorkoutContentTests {
         let template = stored(run)
         #expect(content(ofPlanFrom: template) { $0.notes = "Easy today" } != WorkoutNormalizer.content(template))
         #expect(content(ofPlanFrom: template) { $0.stepsJSON = $0.stepsJSON.replacingOccurrences(of: "480", with: "360") } != WorkoutNormalizer.content(template))
+        let swim = stored(["sport": "swimming", "duration_minutes": 45, "pool_length": 25])
+        #expect(content(ofPlanFrom: swim) { $0.poolLengthMeters = 50 } != WorkoutNormalizer.content(swim))
     }
 }

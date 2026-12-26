@@ -434,6 +434,7 @@ nonisolated enum WorkoutNormalizer {
                 "description": data["description"] as? String ?? "",
                 "duration_minutes": Coerce.double(data["duration_minutes"]) ?? 0,
                 "distance_meters": Coerce.double(data["distance_meters"]) ?? 0,
+                "pool_length": Coerce.double(data["pool_length"]) ?? 0,
                 "steps": PlanResolution.prescribed(data["steps"] as? [[String: Any]] ?? [])]
     }
 

@@ -393,7 +393,8 @@ extension TrainingDataStore {
     func updateScheduledContent(id: String, sport: String? = nil, name: String? = nil,
                                 targetDurationMinutes: Double? = nil, targetDistanceMeters: Double? = nil,
                                 targetTSS: Double?? = nil,
-                                notes: String? = nil, stepsJSON: String? = nil) -> WorkoutRecord? {
+                                notes: String? = nil, stepsJSON: String? = nil,
+                                poolLengthMeters: Double? = nil) -> WorkoutRecord? {
         let record = try? context.fetch(
             FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
         ).first
@@ -405,6 +406,7 @@ extension TrainingDataStore {
         if let targetTSS { record.targetTSS = targetTSS }
         if let notes { record.notes = notes }
         if let stepsJSON { record.stepsJSON = stepsJSON }
+        if let poolLengthMeters { record.poolLengthMeters = poolLengthMeters > 0 ? poolLengthMeters : nil }
         try? context.save()
         markChanged(thresholdInputs: record.isCompleted)
         return record

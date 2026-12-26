@@ -663,7 +663,8 @@ final class DataSyncCoordinator {
             targetDistanceMeters: (workoutData["distance_meters"] as? NSNumber)?.doubleValue ?? (replacing ? 0 : nil),
             targetTSS: targetTSS,
             notes: workoutData["description"] as? String ?? (replacing ? "" : nil),
-            stepsJSON: editsSteps ? WorkoutPayloadBuilder.stepsJSON(steps) : nil
+            stepsJSON: editsSteps ? WorkoutPayloadBuilder.stepsJSON(steps) : nil,
+            poolLengthMeters: (workoutData["pool_length"] as? NSNumber)?.doubleValue ?? (replacing ? 0 : nil)
         )
         guard let updated = store.scheduledWorkout(id: id) else { return nil }
         if updated.isHeld {
