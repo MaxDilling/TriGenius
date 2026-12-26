@@ -4,6 +4,9 @@ import Foundation
 
 @MainActor
 final class ProfileToolHandler: CoachToolHandler {
+    /// The tools that write `CoachMemory`.
+    static let writes: Set = ["update_athlete_profile", "update_sport_profile"]
+
     private let memory: CoachMemory
 
     init(memory: CoachMemory) {

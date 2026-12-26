@@ -145,6 +145,12 @@ nonisolated struct WeekLayout: Equatable, Sendable {
         return found.count == 1 ? found.first : nil
     }
 
+    /// `weekday(named:locales:)` in the languages the athlete may have told the coach in.
+    static func weekday(stored text: String?) -> Int? {
+        let locales = [Locale(identifier: "en"), .current] + Locale.preferredLanguages.map(Locale.init(identifier:))
+        return text.flatMap { weekday(named: $0, locales: locales) }
+    }
+
     // MARK: Layout
 
     init(_ input: Input, calendar: Calendar = .current) {

@@ -101,11 +101,9 @@ final class WeekPlanner {
             input.habits[family] = .init(sessionsPerWeek: Double(parts.count) / 4, largestTSS: parts.map(\.tss).max() ?? 0)
         }
         input.trainsStrength = weeklyStructure.trains(.strength)
-        let locales = [Locale(identifier: "en"), .current] + Locale.preferredLanguages.map(Locale.init(identifier:))
-        func weekday(_ text: String?) -> Int? { text.flatMap { WeekLayout.weekday(named: $0, locales: locales) } }
-        input.restWeekday = weekday(weeklyStructure.preferredRestDay)
-        input.longWeekdays[.run] = weekday(weeklyStructure.longRunDay)
-        input.longWeekdays[.bike] = weekday(weeklyStructure.longRideDay)
+        input.restWeekday = WeekLayout.weekday(stored: weeklyStructure.preferredRestDay)
+        input.longWeekdays[.run] = WeekLayout.weekday(stored: weeklyStructure.longRunDay)
+        input.longWeekdays[.bike] = WeekLayout.weekday(stored: weeklyStructure.longRideDay)
 
         let horizon = (0..<WeekLayout.horizonDays).map { day($0, from: today) }
         for availability in CalendarService.shared.availability(from: today, to: horizon.last ?? today) where availability.allDay {

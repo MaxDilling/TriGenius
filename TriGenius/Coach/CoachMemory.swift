@@ -159,6 +159,33 @@ final class CoachMemory: ObservableObject {
         feedbackHistory = store.coachFeedback()
     }
 
+    /// Change one feedback note, or delete it with nil.
+    func updateFeedback(id: String, to entry: FeedbackEntry?) {
+        store.replaceCoachFeedback(id: id, with: entry)
+        feedbackHistory = store.coachFeedback()
+    }
+
+    /// Every hard limit, sport by sport: limitations, then injuries.
+    var hardLimits: [HardLimit] {
+        SportFamily.selectable.flatMap { sport in
+            let progress = sportProgress.progress(for: sport.coachName)
+            return progress.limitations.map { HardLimit(sport: sport, entry: .limitation($0)) }
+                + progress.injuriesAffecting.map { HardLimit(sport: sport, entry: .injury($0)) }
+        }
+    }
+
+    /// Add (`old` nil), change or delete (`new` nil) one hard limit.
+    func replaceLimit(_ old: HardLimit?, with new: HardLimit?) {
+        for sport in SportFamily.selectable where sport == old?.sport || sport == new?.sport {
+            let old = old.flatMap { $0.sport == sport ? $0.entry : nil }
+            let new = new.flatMap { $0.sport == sport ? $0.entry : nil }
+            updateSportProgress(sport: sport.coachName) {
+                $0.limitations.replaceEntry(old?.limitation, with: new?.limitation)
+                $0.injuriesAffecting.replaceEntry(old?.injury, with: new?.injury)
+            }
+        }
+    }
+
     // MARK: - Context summary for LLM
 
     /// Performance metrics (FTP, CSS, …) are auto-synced from the data source and
@@ -182,6 +209,12 @@ final class CoachMemory: ObservableObject {
     /// the profile before it ages out.
     static let feedbackWindowWeeks = 8
 
+    /// The feedback the prompt carries, oldest first.
+    var recentFeedback: [FeedbackEntry] {
+        let cutoff = Calendar.current.date(byAdding: .weekOfYear, value: -Self.feedbackWindowWeeks, to: Date()) ?? Date()
+        return feedbackHistory.filter { $0.date >= cutoff }.suffix(10)
+    }
+
     /// `history` is the full performance-metric time series
     /// (`TrainingDataStore.performanceHistory()`): the latest values plus the
     /// as-of-3-months-ago snapshot behind each marker's "was" annotation. Markers
@@ -203,17 +236,7 @@ final class CoachMemory: ObservableObject {
             if needsSports { parts.append("  - which sports they train: swimming, cycling, running, strength") }
         }
 
-        var identity: [String] = []
-        if let name = userProfile.name { identity.append(name) }
-        if let maxH = weeklyStructure.maxHours { identity.append("max \(maxH) h/wk") }
-        if let rd = weeklyStructure.preferredRestDay { identity.append("rest day \(rd)") }
-        if !identity.isEmpty { parts.append(identity.joined(separator: " · ")) }
-        parts.append(sportsLine)
-        if !userProfile.goals.isEmpty {
-            var goals = "Goals: \(userProfile.goals.map { "[\(MemoryRef.id($0))] \($0)" }.joined(separator: ", "))"
-            if let m = userProfile.motivation { goals += " — motivation: \(m)" }
-            parts.append(goals)
-        }
+        parts.append(contentsOf: athleteLines)
 
         // Physiological markers, each annotated with its 3-months-ago value when
         // it changed. Garmin running power is deliberately not rendered (its watt
@@ -258,60 +281,83 @@ final class CoachMemory: ObservableObject {
                 ? hrZones[0].1 : hrZones.map { "\($0): \($1)" }.joined(separator: " · ")))
         }
 
-        let sports = SportFamily.selectable.map(\.coachName)
+        for section in noteSections(feedback: recentFeedback) where !section.lines.isEmpty {
+            parts.append("\n\(section.title) (\(section.note)):")
+            parts.append(contentsOf: section.lines.map { "- \($0)" })
+        }
 
-        // Hard limits: stated limitations + active injuries — the binding set.
-        var limits: [String] = []
-        for sport in sports {
-            let sp = sportProgress.progress(for: sport)
-            for l in sp.limitations {
-                limits.append("[\(l.refId)] \(sport): \(l.item)" + (l.reason.map { " (\($0))" } ?? ""))
-            }
-            for i in sp.injuriesAffecting {
-                limits.append("[\(i.refId)] \(sport) injury: \(i.injury) — \(i.impact)")
+        return parts.joined(separator: "\n")
+    }
+
+    /// Who the athlete is, how their week looks and what they train for.
+    private var athleteLines: [String] {
+        var identity: [String] = []
+        if let name = userProfile.name { identity.append(name) }
+        if let maxH = weeklyStructure.maxHours { identity.append("max \(maxH) h/wk") }
+        if let day = weeklyStructure.preferredRestDay { identity.append("rest day \(day)") }
+        if let day = weeklyStructure.longRunDay { identity.append("long run \(day)") }
+        if let day = weeklyStructure.longRideDay { identity.append("long ride \(day)") }
+        var lines = identity.isEmpty ? [] : [identity.joined(separator: " · ")]
+        lines.append(sportsLine)
+        let motivation = userProfile.motivation.map { "motivation: \($0)" }
+        if !userProfile.goals.isEmpty {
+            let goals = userProfile.goals.map { "[\(MemoryRef.id($0))] \($0)" }.joined(separator: ", ")
+            lines.append("Goals: " + [goals, motivation].compactMap { $0 }.joined(separator: " — "))
+        } else if let motivation {
+            lines.append("No goal yet — " + motivation)
+        }
+        return lines
+    }
+
+    /// The athlete's notes by how much they bind the coach.
+    private func noteSections(feedback: [FeedbackEntry]) -> [(title: String, note: String, lines: [String])] {
+        var limits = hardLimits.map { limit in
+            let sport = limit.sport.coachName
+            switch limit.entry {
+            case .limitation(let l): return "[\(l.refId)] \(sport): \(l.item)" + (l.reason.map { " (\($0))" } ?? "")
+            case .injury(let i): return "[\(i.refId)] \(sport) injury: \(i.injury) — \(i.impact)"
             }
         }
         let strength = sportProgress.progress(for: "strength").strengthProfile
         for area in StrengthProfile.Area.allCases where strength.excludedAreas.contains(area) {
             limits.append("strength: works around the \(area.label.lowercased()) — no exercise loading the \(area.group.label.lowercased()) (get_exercises already leaves them out)")
         }
-        if !limits.isEmpty {
-            parts.append("\nHARD LIMITS (binding — never prescribe against these):")
-            limits.forEach { parts.append("- \($0)") }
-        }
 
-        // Preferences: guidance the coach honors by default, not hard rules.
-        if !preferences.trainingPreferences.isEmpty {
-            parts.append("\nPREFERENCES (honor by default; the athlete may override):")
-            preferences.trainingPreferences.forEach { parts.append("- [\(MemoryRef.id($0))] \($0)") }
-        }
-
-        // Per-sport notes: level / abilities / focus / equipment, one line each.
-        var sportLines: [String] = []
-        for sport in sports {
-            let sp = sportProgress.progress(for: sport)
+        let sportLines = SportFamily.selectable.compactMap { family -> String? in
+            let sp = sportProgress.progress(for: family.coachName)
             var bits: [String] = []
             if let lvl = sp.currentLevel { bits.append("level \(lvl)") }
             if !sp.abilities.isEmpty { bits.append("can do: \(sp.abilities.joined(separator: ", "))") }
             if let focus = sp.currentFocus { bits.append("focus: \(focus)") }
+            if let longest = sp.maxContinuous { bits.append("longest continuous: \(longest)") }
             if !sp.equipment.isEmpty { bits.append("equipment: \(sp.equipment.joined(separator: ", "))") }
             if let place = sp.strengthProfile.place { bits.append("trains at: \(place.label.lowercased())") }
-            if !bits.isEmpty { sportLines.append("- \(sport): \(bits.joined(separator: "; "))") }
-        }
-        if !sportLines.isEmpty {
-            parts.append("\nSPORT NOTES:")
-            parts.append(contentsOf: sportLines)
+            if let notes = sp.notes { bits.append("notes: \(notes)") }
+            return bits.isEmpty ? nil : "\(family.coachName): \(bits.joined(separator: "; "))"
         }
 
-        // Recent feedback, dated, newest first, windowed.
-        let cutoff = Calendar.current.date(byAdding: .weekOfYear, value: -Self.feedbackWindowWeeks, to: Date()) ?? Date()
-        let recent = feedbackHistory.filter { $0.date >= cutoff }.suffix(10).reversed()
-        if !recent.isEmpty {
-            parts.append("\nRECENT FEEDBACK (last \(Self.feedbackWindowWeeks) weeks, newest first):")
-            recent.forEach { parts.append("- \(DateFormatter.ymd.string(from: $0.date)) [\($0.category)] \($0.feedback)") }
-        }
+        return [
+            ("HARD LIMITS", "binding — never prescribe against these", limits),
+            ("PREFERENCES", "honor by default; the athlete may override",
+             preferences.trainingPreferences.map { "[\(MemoryRef.id($0))] \($0)" }),
+            ("SPORT NOTES", "facts about the athlete", sportLines),
+            ("RECENT FEEDBACK", "last \(Self.feedbackWindowWeeks) weeks, newest first",
+             feedback.reversed().map { "\(DateFormatter.ymd.string(from: $0.date)) [\($0.category)] \($0.feedback)" }),
+        ]
+    }
 
-        return parts.joined(separator: "\n")
+    /// Everything the athlete context says out of this memory, one fact a line. All
+    /// feedback is in it, so a note that only ages out of the prompt is no change.
+    var facts: [String] {
+        athleteLines + noteSections(feedback: feedbackHistory).flatMap { section in section.lines.map { "\(section.title): \($0)" } }
+    }
+
+    /// What tells a running conversation that the facts its frozen prompt holds have
+    /// changed; nil when they haven't.
+    static func changeNote(from told: [String], to now: [String]) -> String? {
+        let gone = told.filter { !now.contains($0) }, new = now.filter { !told.contains($0) }
+        guard !gone.isEmpty || !new.isEmpty else { return nil }
+        return "[Profile changed:\n" + (gone.map { "- no longer true: \($0)" } + new.map { "- true now: \($0)" }).joined(separator: "\n") + "]"
     }
 
     /// The athlete's sports and the split of the week's load, as the coach reads them.
@@ -626,9 +672,45 @@ extension StrengthProfile {
     }
 }
 
+/// One binding entry of a sport's profile.
+struct HardLimit: Equatable, Identifiable {
+    enum Entry: Equatable {
+        case limitation(Limitation), injury(InjuryImpact)
+
+        var limitation: Limitation? { if case .limitation(let l) = self { l } else { nil } }
+        var injury: InjuryImpact? { if case .injury(let i) = self { i } else { nil } }
+    }
+
+    let sport: SportFamily
+    let entry: Entry
+
+    var id: String {
+        switch entry {
+        case .limitation(let l): "\(sport.rawValue)-limitation-\(l.refId)"
+        case .injury(let i): "\(sport.rawValue)-injury-\(i.refId)"
+        }
+    }
+}
+
+extension Array where Element: Equatable {
+    /// Put `new` where `old` stands. An `old` that is gone was removed in the meantime, so
+    /// `new` joins at the end; nil only removes. An entry never stands twice.
+    mutating func replaceEntry(_ old: Element?, with new: Element?) {
+        guard old != new else { return }
+        let index = old.flatMap { firstIndex(of: $0) } ?? count
+        let kept = self[..<index].filter { $0 != old && $0 != new }
+        let rest = self[index...].filter { $0 != old && $0 != new }
+        self = kept + (new.map { [$0] } ?? []) + rest
+    }
+}
+
 nonisolated struct Limitation: Codable, Equatable {
     let item: String
     let reason: String?
+
+    init(item: String, reason: String?) {
+        self.item = item; self.reason = reason
+    }
 
     init?(from d: [String: Any]) {
         guard let item = d["item"] as? String else { return nil }
@@ -648,6 +730,10 @@ nonisolated struct Limitation: Codable, Equatable {
 nonisolated struct InjuryImpact: Codable, Equatable {
     let injury: String
     let impact: String
+
+    init(injury: String, impact: String) {
+        self.injury = injury; self.impact = impact
+    }
 
     init?(from d: [String: Any]) {
         guard let i = d["injury"] as? String, let imp = d["impact"] as? String else { return nil }
@@ -677,17 +763,23 @@ nonisolated enum MemoryRef {
     }
 }
 
-nonisolated struct FeedbackEntry {
+nonisolated struct FeedbackEntry: Identifiable {
+    /// The stored row's id.
+    let id: String
     let date: Date
-    let category: String
-    let feedback: String
+    var category: String
+    var feedback: String
 
-    init(date: Date, category: String, feedback: String) {
-        self.date = date; self.category = category; self.feedback = feedback
+    /// The categories `update_athlete_profile` documents, after the default one.
+    static let categories = ["general", "schedule", "intensity", "recovery", "injury", "progress"]
+
+    init(id: String = UUID().uuidString, date: Date, category: String, feedback: String) {
+        self.id = id; self.date = date; self.category = category; self.feedback = feedback
     }
 
     init?(from d: [String: Any]) {
         guard let fb = d["feedback"] as? String else { return nil }
+        id = UUID().uuidString
         feedback = fb
         category = d["category"] as? String ?? "general"
         if let dateStr = d["date"] as? String,

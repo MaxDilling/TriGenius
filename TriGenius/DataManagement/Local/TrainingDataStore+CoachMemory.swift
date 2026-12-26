@@ -68,7 +68,7 @@ extension TrainingDataStore {
     func coachFeedback() -> [FeedbackEntry] {
         let rows = (try? context.fetch(FetchDescriptor<FeedbackRecord>(
             sortBy: [SortDescriptor(\.date, order: .forward)]))) ?? []
-        return rows.map { FeedbackEntry(date: $0.date, category: $0.category, feedback: $0.feedback) }
+        return rows.map { FeedbackEntry(id: $0.id, date: $0.date, category: $0.category, feedback: $0.feedback) }
     }
 
     // MARK: Writes (one section each, mirroring CoachMemory's mutators)
@@ -117,10 +117,23 @@ extension TrainingDataStore {
 
     /// Append one feedback entry and trim to the newest `cap` rows.
     func appendCoachFeedback(_ e: FeedbackEntry, cap: Int) {
-        context.insert(FeedbackRecord(date: e.date, category: e.category, feedback: e.feedback))
+        context.insert(FeedbackRecord(id: e.id, date: e.date, category: e.category, feedback: e.feedback))
         let rows = (try? context.fetch(FetchDescriptor<FeedbackRecord>(
             sortBy: [SortDescriptor(\.date, order: .reverse)]))) ?? []
         if rows.count > cap { for r in rows[cap...] { context.delete(r) } }
+        try? context.save(); markChanged(thresholdInputs: false)
+    }
+
+    /// Change one feedback entry, or delete it with nil. One that another device deleted in
+    /// the meantime comes back as changed.
+    func replaceCoachFeedback(id: String, with e: FeedbackEntry?) {
+        let row = try? context.fetch(FetchDescriptor<FeedbackRecord>(predicate: #Predicate { $0.id == id })).first
+        switch (row, e) {
+        case (let row?, let e?): row.category = e.category; row.feedback = e.feedback
+        case (let row?, nil): context.delete(row)
+        case (nil, let e?): context.insert(FeedbackRecord(id: id, date: e.date, category: e.category, feedback: e.feedback))
+        case (nil, nil): return
+        }
         try? context.save(); markChanged(thresholdInputs: false)
     }
 
@@ -146,7 +159,7 @@ extension TrainingDataStore {
             context.insert(sr)
         }
         for e in feedback {
-            context.insert(FeedbackRecord(date: e.date, category: e.category, feedback: e.feedback))
+            context.insert(FeedbackRecord(id: e.id, date: e.date, category: e.category, feedback: e.feedback))
         }
         try? context.save(); markChanged(thresholdInputs: false)
     }

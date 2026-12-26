@@ -12,7 +12,7 @@ PRIORITY ORDER — when instructions conflict, higher wins:
 3. Ask when key data is missing — a good question beats a confident answer built on assumptions
 4. Everything else
 
-SNAPSHOT: {snapshot_time}. The athlete context and training status below were captured at this time and stay fixed for this conversation — treat them as current. When time has moved on, the athlete's message starts with "[Current time: …]"; the latest such stamp is now. Call a tool for fresher data only when the question depends on something that may have changed after the snapshot (e.g. a workout done since).
+SNAPSHOT: {snapshot_time}. The athlete context and training status below were captured at this time and stay fixed for this conversation — treat them as current. When time has moved on, the athlete's message starts with "[Current time: …]"; the latest such stamp is now. When the athlete changed their profile meanwhile, their message starts with "[Profile changed: …]": apply it to the athlete context below, a "no longer true" line is void and a "true now" line counts as if it stood there. Call a tool for fresher data only when the question depends on something that may have changed after the snapshot (e.g. a workout done since).
 
 {athlete_context}
 
@@ -204,6 +204,10 @@ final class CoachBrain {
     @ObservationIgnored private var toolLog: [(turn: Int, call: ToolCallRecord, result: ToolResultRecord)] = []
     /// The last time the model was told (the snapshot's or a message stamp).
     @ObservationIgnored private var lastTimeStamp: Date?
+    /// What the frozen prompt says about the athlete (`CoachMemory.facts`), and what the
+    /// model knows by now: that, the changes it was told and those its own tools made.
+    @ObservationIgnored private var sessionFacts: [String] = []
+    @ObservationIgnored private var toldFacts: [String] = []
 
     private let maxToolIterations = 8
 
@@ -387,6 +391,8 @@ final class CoachBrain {
         sessionSystemPrompt = prompt
         sessionStartTurn = conversationHistory.count
         lastTimeStamp = now
+        sessionFacts = memory.facts
+        toldFacts = sessionFacts
         return prompt
     }
 
@@ -397,6 +403,15 @@ final class CoachBrain {
         if let lastTimeStamp, now.timeIntervalSince(lastTimeStamp) < 30 * 60 { return text }
         lastTimeStamp = now
         return "[Current time: \(Self.dateTimeFormatter.string(from: now))]\n\(text)"
+    }
+
+    /// Prefixes what changed in the athlete's profile since the model was last told: an edit
+    /// by hand or from another device, never what the coach saved itself.
+    private func factStamped(_ text: String) -> String {
+        let now = memory.facts
+        guard let note = CoachMemory.changeNote(from: toldFacts, to: now) else { return text }
+        toldFacts = now
+        return "\(note)\n\(text)"
     }
 
     // MARK: - Chat
@@ -416,7 +431,7 @@ final class CoachBrain {
         let session = resetCount
 
         let prompt = systemPrompt()
-        let message = timeStamped(text)
+        let message = timeStamped(factStamped(text))
         conversationHistory.append(.user(message))
 
         if isDebugEnabled() {
@@ -489,6 +504,7 @@ final class CoachBrain {
             sessionStartTurn = min(sessionStartTurn, index)
         }
         lastTimeStamp = nil
+        toldFacts = sessionFacts
         if backend.managesOwnConversation { backend.resetConversation() }
     }
 
@@ -609,7 +625,14 @@ final class CoachBrain {
         toolActivityHandler?()
         let result: String
         do {
+            // Only around a profile write, which never waits: during a slow tool the athlete
+            // may edit by hand, and that change the model has yet to be told.
+            let before = ProfileToolHandler.writes.contains(name) ? memory.facts : nil
             result = try await toolRegistry.execute(name: name, arguments: arguments)
+            if let before {
+                let after = memory.facts
+                toldFacts = toldFacts.filter { !before.contains($0) || after.contains($0) } + after.filter { !before.contains($0) }
+            }
         } catch {
             result = "Tool error (\(name)): \(error.localizedDescription)"
         }

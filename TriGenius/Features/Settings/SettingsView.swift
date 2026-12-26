@@ -31,8 +31,8 @@ struct SettingsView: View {
             }
 
             Section("Athlete") {
-                row("Profile", icon: "person", value: memory.userProfile.name ?? "Not set") {
-                    AthleteProfileView(memory: memory)
+                row("Coach's Notebook", icon: "book.closed", value: memory.userProfile.name) {
+                    CoachNotebookView(memory: memory, settings: settings)
                 }
                 row("Performance", icon: "gauge.with.dots.needle.67percent") {
                     PerformanceSettingsView(settings: settings)
