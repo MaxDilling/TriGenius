@@ -28,7 +28,7 @@ struct CloudAIConsentView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
 
-                    Link(destination: URL(string: SettingsView.privacyPolicyURL)!) {
+                    Link(destination: URL(string: PrivacyDataView.privacyPolicyURL)!) {
                         Label("Privacy Policy", systemImage: "hand.raised")
                     }
                     .font(.callout)

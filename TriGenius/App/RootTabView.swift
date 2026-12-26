@@ -58,15 +58,17 @@ struct RootTabView: View {
                 }
                 .customizationID(area.rawValue)
                 #if os(iOS)
-                .customizationBehavior(AppArea.fixedTabs.contains(area) ? .disabled : .automatic, for: .sidebar, .tabBar)
+                .customizationBehavior(AppArea.fixedTabs.contains(area) ? .disabled : .automatic, for: .tabBar)
+                // Nothing else leads to Settings, so it can't be taken off the sidebar.
+                .customizationBehavior(AppArea.fixedTabs.contains(area) || area == .settings ? .disabled : .automatic, for: .sidebar)
                 #endif
-                .defaultVisibility(AppArea.defaultTabBar.contains(area) ? .automatic : .hidden, for: .tabBar)
+                .defaultVisibility(AppArea.defaultTabBar.contains(area) || area == .settings ? .automatic : .hidden, for: .tabBar)
             }
 
             if hasMoreTab {
                 Tab("More", systemImage: "ellipsis", value: CoachRouter.RootTab.more) {
                     NavigationStack {
-                        MoreView(settings: settings, memory: memory, router: router, destination: areaView)
+                        MoreView(settings: settings, router: router, destination: areaView)
                     }
                 }
             }
@@ -147,11 +149,8 @@ struct RootTabView: View {
                 readSources: settings.readSources,
                 athleteName: memory.userProfile.name,
                 weeklyStructure: memory.weeklyStructure,
-                memory: memory,
                 makeBackend: { settings.makeSummaryBackend() },
-                brain: brain,
-                settings: settings,
-                onBackendChanged: onBackendChanged
+                settings: settings
             )
         case .coach: CoachChatView(brain: brain)
         case .calendar: CalendarView()
@@ -164,7 +163,6 @@ struct RootTabView: View {
         case .library: TemplateLibraryView(date: .now, isPresented: .constant(true))
         case .routes: RouteHeatDetailView(range: .oneYear)
         case .performance: PerformanceSettingsView(settings: settings)
-        case .strengthProfile: StrengthProfileView(memory: memory)
         }
     }
 }

@@ -9,7 +9,6 @@ enum AppArea: String, CaseIterable, Identifiable {
     case tissueLoad = "tissue_load"
     case settings
     case library, routes, performance
-    case strengthProfile = "strength_profile"
 
     var id: String { rawValue }
 
@@ -26,7 +25,6 @@ enum AppArea: String, CaseIterable, Identifiable {
         case .library: "Workout Library"
         case .routes: "Route Heatmap"
         case .performance: "Performance"
-        case .strengthProfile: "Strength Profile"
         }
     }
 
@@ -43,7 +41,6 @@ enum AppArea: String, CaseIterable, Identifiable {
         case .library: "books.vertical"
         case .routes: "map"
         case .performance: "gauge.with.dots.needle.67percent"
-        case .strengthProfile: "dumbbell"
         }
     }
 
@@ -77,7 +74,7 @@ enum AppArea: String, CaseIterable, Identifiable {
 
     static let moreGroups: [(title: String, areas: [AppArea])] = [
         ("Training", [.calendar, .activities, .seasonPlan, .library]),
-        ("Analysis", [.statistics, .tissueLoad, .routes]),
-        ("Athlete & App", [.performance, .strengthProfile, .settings]),
+        ("Analysis", [.statistics, .performance, .tissueLoad, .routes]),
+        ("App", [.settings]),
     ]
 }

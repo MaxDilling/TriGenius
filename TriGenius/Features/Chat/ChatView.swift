@@ -652,7 +652,7 @@ private struct ReportComposerView: View {
                 } header: {
                     Text("Description")
                 } footer: {
-                    Text("Optional. The current conversation (\(messageCount) message\(messageCount == 1 ? "" : "s")) is attached automatically. Reports are saved on this device only — copy or clear them in Settings.")
+                    Text("Optional. The current conversation (\(messageCount) message\(messageCount == 1 ? "" : "s")) is attached automatically. Reports are saved on this device only — copy or clear them in Settings → Developer.")
                 }
             }
             .navigationTitle("Report an issue")

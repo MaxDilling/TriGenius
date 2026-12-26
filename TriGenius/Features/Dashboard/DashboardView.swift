@@ -3,10 +3,9 @@ import Combine
 
 // MARK: - Dashboard View
 //
-// The athlete's home screen. A `ScreenHeader` greeting the athlete by name with
-// Settings as its one control and the plan line (current ATP period + countdown to
-// the next A event → Plan page) under it, a `MarkerMilestoneCard` once an improved
-// marker had its `MilestoneCelebration`, then the `DashboardSection` blocks in the
+// The athlete's home screen. A `ScreenHeader` greeting the athlete by name with the plan
+// line (current ATP period + countdown to the next A event → Plan page) under it, a
+// `MarkerMilestoneCard` once an improved marker had its `MilestoneCelebration`, then the `DashboardSection` blocks in the
 // athlete's configured order/visibility (`AppSettings.dashboardLayout`):
 //   • Up Next: the next four workouts — today's completed, then upcoming
 //     planned — one row per workout → its detail screen.
@@ -28,13 +27,8 @@ struct DashboardView: View {
     let readSources: Set<DataSource>
     var athleteName: String?
     let weeklyStructure: WeeklyStructure
-    @ObservedObject var memory: CoachMemory
     let makeBackend: () -> LLMBackend
-    // Settings is reached from the dashboard header, so the screen needs what
-    // `SettingsView` requires.
-    let brain: CoachBrain
     @ObservedObject var settings: AppSettings
-    let onBackendChanged: () -> Void
 
     @Environment(CoachRouter.self) private var router
     @State private var viewModel = DashboardViewModel()
@@ -123,7 +117,7 @@ struct DashboardView: View {
         .onChange(of: structureSignature) {
             Task { await viewModel.load(context: context) }
         }
-        // Toggling the AI summary on/off (Settings → Dashboard layout) — generate or
+        // Toggling the AI summary on/off (Settings → Dashboard Layout) — generate or
         // clear the insight without a full sync. Watches only this section's
         // visibility, not the whole layout, so a mere reorder never re-loads.
         .onChange(of: settings.isVisible(.aiInsight)) {
@@ -324,20 +318,7 @@ struct DashboardView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            ScreenHeader(greeting) {
-                NavigationLink {
-                    SettingsView(
-                        brain: brain,
-                        settings: settings,
-                        memory: memory,
-                        onBackendChanged: onBackendChanged
-                    )
-                } label: {
-                    Image(systemName: "gearshape").font(.title3).headerSegment()
-                }
-                .buttonStyle(.plain)
-                .headerPill()
-            }
+            ScreenHeader(greeting) {}
             if let plan = viewModel.stats.plan, !plan.weeks.isEmpty {
                 NavigationLink { ATPView() } label: { TrainingPlanBanner(plan: plan) }
                     .buttonStyle(.plain)

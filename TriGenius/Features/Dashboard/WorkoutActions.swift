@@ -174,7 +174,7 @@ struct WorkoutActions: ViewModifier {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Removes this workout and stops it from re-syncing — for a duplicate recorded on another device. Restore it anytime from Settings → Ignored workouts.")
+            Text("Removes this workout and stops it from re-syncing — for a duplicate recorded on another device. Restore it anytime from Settings → Connections → Ignored workouts.")
         }
         .sheet(item: $exportFile) { file in ShareSheet(items: file.urls) }
         .templateSaveAlert($templateSave)

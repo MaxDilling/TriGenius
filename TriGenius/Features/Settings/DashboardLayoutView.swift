@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Dashboard layout
 //
 // The dashboard's editor, from its "Edit Dashboard" button (a sheet) and Settings →
-// Dashboard layout: toggle and reorder the sections (`AppSettings.dashboardLayout`),
+// Dashboard Layout: toggle and reorder the sections (`AppSettings.dashboardLayout`),
 // then pick and order the Pinned section's cards (`AppSettings.pinnedCards`) out of
 // every `StatCard`. The dashboard header is fixed and not listed here.
 

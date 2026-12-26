@@ -66,9 +66,15 @@ struct TriGeniusApp: App {
                 break
             }
         }
-#if os(macOS)
-        .commands { CheckForUpdatesCommand() }
-#endif
+        .commands {
+            #if os(macOS)
+            CheckForUpdatesCommand()
+            #endif
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { router.selectedTab = .area(.settings) }
+                    .keyboardShortcut(",")
+            }
+        }
     }
 
     private func setupBrain() async {

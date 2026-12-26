@@ -11,7 +11,7 @@ struct CalendarSettingsView: View {
                 Text("Lets the coach read your calendar's busy/free windows to plan workouts around busy days. Read-only — TriGenius never changes your events.")
             }
         }
-        .navigationTitle("Calendar")
+        .navigationTitle("Calendar Access")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

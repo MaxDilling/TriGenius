@@ -35,7 +35,7 @@ final class CalendarToolHandler: CoachToolHandler {
 
         let granted = await calendar.requestAccess()
         guard granted else {
-            return "Calendar access is not granted. Ask the athlete to enable 'Calendar' for TriGenius in Settings to plan around their schedule."
+            return "Calendar access is not granted. Ask the athlete to allow it in TriGenius under Settings → Calendar Access to plan around their schedule."
         }
 
         let cal = Calendar.current

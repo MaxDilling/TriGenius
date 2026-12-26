@@ -416,7 +416,7 @@ private struct ATPEventEditSheet: View {
                 } footer: {
                     let off = TrainingDataStore.shared.coachWeeklyStructure().switchedOff(in: draft.legs)
                     if !off.isEmpty {
-                        Text("No weekly target for \(off.map(\.coachName).formatted(.list(type: .and))): switched off in Settings → Sports & targets.")
+                        Text("No weekly target for \(off.map(\.coachName).formatted(.list(type: .and))): switched off in Settings → Sports & Targets.")
                     }
                 }
                 Section {

@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - Tab bar editor
 //
-// The phone tab bar's editor, a sheet from the More page and Settings → Tab bar. It
+// The phone tab bar's editor, a sheet from the More page and Settings → Tab Bar. It
 // works on a draft shown as a miniature bar: applying each step at once could take
 // away the tab the sheet was opened from.
 

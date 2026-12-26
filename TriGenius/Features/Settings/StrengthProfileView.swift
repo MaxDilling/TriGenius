@@ -57,7 +57,7 @@ struct StrengthProfileView: View {
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("Strength profile")
+        .navigationTitle("Strength Profile")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

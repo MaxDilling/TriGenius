@@ -128,7 +128,7 @@ Each line is the resident summary; the linked doc carries the full contract, got
 - `Features/WeekPlan/` — the sheet that shows the coach's sessions for the free days to accept, opened from Up Next and the calendar's "+".
 - `Features/LiveStrength/` — the live strength workout: a planned strength session done set by set in the app over the pure `StrengthSession`, saved by `DataSyncCoordinator.saveLiveStrength` as an `app:` activity folded into its plan; on iOS mirrored into a Live Activity (`WidgetShared/LiveStrengthAttributes`, drawn by the widget extension) and recorded as an Apple Health workout by `LiveWorkoutRecorder` (background time; heart rate from AirPods, else a Bluetooth sensor), whose heart rate the saved activity reads back.
 - `App/SparkleUpdater.swift` (macOS only) — Sparkle auto-update for the Developer-ID build; the one SPM dependency that lives in `project.pbxproj`.
-- `Features/Settings/` — `AppSettings`; `SettingsView`, the hub root, and its sub-pages (`ConnectionsView`, `PerformanceSettingsView`, `WeeklyTargetsView`, `AIModelSettingsView`, `NotificationSettingsView`); Privacy & Data (incl. "Export my data" and "Delete all my data"); cloud-AI consent gate.
+- `Features/Settings/` — `AppSettings`; `SettingsView`, the hub root, and its sub-pages (`ConnectionsView`, `PerformanceSettingsView`, `WeeklyTargetsView`, `AIModelSettingsView`, `NotificationSettingsView`, `DeveloperView`); `PrivacyDataView` (incl. "Export my data" and "Delete all my data"); cloud-AI consent gate.
 - `AppIntents/` — Siri get/schedule/move/delete over the same plan CRUD, so a Siri write gets the identical validation and target push as a coach write.
 
 ## Design

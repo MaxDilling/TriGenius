@@ -23,7 +23,8 @@ struct PerformanceSettingsView: View {
 
     var body: some View {
         List {
-            if historyStale { recompute }
+            // Leads the page while the stored load disagrees with the values below it.
+            if historyStale { Section { HistoryRecompute(isStale: true) } }
             ForEach(Self.groups, id: \.title) { group in
                 Section(group.title) {
                     ForEach(group.keys.compactMap(PerformanceMetric.metric(for:))) { row($0) }
@@ -38,7 +39,6 @@ struct PerformanceSettingsView: View {
                 Text("\(Image(systemName: MetricSource.calculated(nil).icon)) calculated from your training · \(Image(systemName: MetricSource.synced.icon)) synced from \(settings.metricsSource.displayName) · \(Image(systemName: MetricSource.entered.icon)) entered by you. Open a value to see its history, enter one yourself, or switch its calculation on — a calculated value replaces the synced one.")
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if !historyStale { recompute }
         }
         .navigationTitle("Performance")
         #if os(iOS)
@@ -48,11 +48,6 @@ struct PerformanceSettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in
             Task { await load() }
         }
-    }
-
-    /// Leads the page while the stored load disagrees with the values below it.
-    private var recompute: some View {
-        Section { HistoryRecompute(isStale: historyStale) }
     }
 
     private func row(_ metric: PerformanceMetric) -> some View {

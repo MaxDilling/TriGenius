@@ -22,7 +22,7 @@ final class GarminToolHandler: CoachToolHandler {
 
     func execute(name: String, arguments: [String: Any]) async throws -> String {
         guard await GarminAuth.shared.isAuthenticated else {
-            return "Garmin is not connected. Please sign in under 'Read From → Garmin' in Settings."
+            return "Garmin is not connected. Please sign in in Settings → Connections."
         }
         guard name == "sync_user_settings" else { return "Unknown Garmin tool: \(name)" }
         return await DataSyncCoordinator.shared.refreshGarminMetrics()

@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - Sports & weekly targets
 //
-// Settings → Sports & targets: the athlete's sports, how the week's training load
+// Settings → Sports & Targets: the athlete's sports, how the week's training load
 // divides across the endurance ones, and how far surplus in one discipline counts
 // toward the others. Writes `WeeklyStructure.sports` and `sportRatio`; every weekly
 // target reads both through `WeeklyStructure.effectiveRatio`.
