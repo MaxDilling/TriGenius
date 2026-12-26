@@ -33,7 +33,7 @@ struct StoryPlayer<Page: Hashable, Content: View>: View {
     @State private var timed: Int?
     @State private var touchedAt: Date?
 
-    private static var seconds: Double { 7 }
+    private static var seconds: Double { 8 }
 
     private struct Run: Equatable {
         let index: Int
@@ -185,11 +185,7 @@ struct StoryPage<Art: View, Message: View>: View {
 /// The page's one number, counting up, between the line that announces it and those that
 /// place it.
 struct StoryMessage: View {
-    let kicker: String
-    let value: Double
-    let format: (Double) -> String
-    var unit = ""
-    var caption = ""
+    let text: StoryText
     var alignment: HorizontalAlignment = .leading
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -199,15 +195,15 @@ struct StoryMessage: View {
 
     var body: some View {
         VStack(alignment: alignment, spacing: Theme.Spacing.s) {
-            Text(kicker).font(.title2.bold())
+            Text(text.kicker).font(.title2.bold())
             ViewThatFits(in: .horizontal) {
                 number(size)
                 number(size * 0.82)
                 number(size * 0.66)
                 number(size * 0.5)
             }
-            if !caption.isEmpty {
-                Text(caption).font(.title3.weight(.medium)).lineLimit(5)
+            if !text.caption.isEmpty {
+                Text(text.caption.withBoundUnits).font(.title3.weight(.medium)).lineLimit(8)
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(isTold ? 1 : 0)
                     .offset(y: isTold || reduceMotion ? 0 : 14)
@@ -215,10 +211,10 @@ struct StoryMessage: View {
         }
         .multilineTextAlignment(alignment == .leading ? .leading : .center)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(kicker) \(format(value)) \(unit). \(caption)")
+        .accessibilityLabel("\(text.kicker) \(text.format(text.value)) \(text.unit). \(text.caption)")
         .onAppear {
-            guard !reduceMotion else { return (shown, isTold) = (value, true) }
-            withAnimation(.easeOut(duration: 1.6).delay(0.3)) { shown = value }
+            guard !reduceMotion else { return (shown, isTold) = (text.value, true) }
+            withAnimation(.easeOut(duration: 1.6).delay(0.3)) { shown = text.value }
             withAnimation(.spring(duration: 0.6).delay(1.5)) { isTold = true }
         }
     }
@@ -226,13 +222,13 @@ struct StoryMessage: View {
     private func number(_ size: CGFloat) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
             // The final text holds the space, so nothing shifts or shrinks while it counts.
-            Text(format(value)).hidden()
+            Text(text.format(text.value)).hidden()
                 .overlay(alignment: alignment == .leading ? .leading : .center) {
-                    CountingText(value: shown, format: format)
+                    CountingText(value: shown, format: text.format)
                 }
                 .font(.system(size: size, weight: .heavy, design: .rounded))
                 .tracking(-2)
-            if !unit.isEmpty { Text(unit).font(.title.bold()) }
+            if !text.unit.isEmpty { Text(text.unit).font(.title.bold()) }
         }
         .monospacedDigit()
         .lineLimit(1)

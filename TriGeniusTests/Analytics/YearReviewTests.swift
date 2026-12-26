@@ -19,12 +19,15 @@ private func workout(_ day: Date, _ sport: String = "running", minutes: Double =
 }
 
 @MainActor
-private func review(_ items: [ActivityListItem], routes: Int = 0, pace: PaceCurve.Curve = .init(), power: [PowerCurve.Point] = [],
-                    markers: [SeasonMarker] = [], streak: Int = 0) -> YearReview {
+private func review(_ items: [ActivityListItem], routes: Int = 0, pace: PaceCurve.Curve = .init(), previousPace: PaceCurve.Curve = .init(),
+                    power: [PowerCurve.Point] = [], markers: [SeasonMarker] = [], heart: YearHeart? = nil, streak: Int = 0) -> YearReview {
     let streams: [WorkoutStreams.Metric: [Double?]] = [.latitude: [48.1, 48.2], .longitude: [11.5, 11.5]]
-    return YearReview(SeasonComparison(items, season: season, firstWorkout: items.map(\.start).min(), today: today), items: items,
-                      routes: (0..<routes).compactMap { _ in RouteLine(family: .run, streams: streams) },
-                      pace: pace, power: power, markers: markers, streak: streak)
+    let first = items.map(\.start).min()
+    var totals = YearTotals([], season: season)
+    totals.heart = heart
+    return YearReview(SeasonComparison(items, season: season, firstWorkout: first, today: today), firstWorkout: first, today: today,
+                      .init(items: items, routes: (0..<routes).compactMap { _ in RouteLine(family: .run, streams: streams) },
+                            pace: pace, previousPace: previousPace, power: power, markers: markers, totals: totals, streak: streak))
 }
 
 private func run(_ meters: Double, _ seconds: Double) -> PaceCurve.Point {
@@ -45,13 +48,17 @@ private func ride(_ seconds: Int, _ watts: Double) -> PowerCurve.Point {
             == [.opening, .hours, .distance, .longest, .finale])
 }
 
-@Test @MainActor func aFullYearTellsEveryPage() {
+/// Twenty evenings in a row, the last one three hours long. By group, the strong pages first:
+/// streak, heartbeats, clock, row; distance, routes; marker, longest, week, effort. One of each
+/// in turn makes eight before the row and the effort have theirs.
+@Test @MainActor func aFullYearTellsTheStrongestPagesOfEachKind() {
     let marker = SeasonMarker("cycling_ftp", now: MarkerReading(value: 262, basis: .manual), days: [season.start]) { _ in
         MarkerReading(value: 248, basis: .manual)
     }
-    let full = review([workout(date(2026, 1, 5)), workout(date(2026, 1, 6))], routes: 3,
-                      pace: .init(points: [run(10_000, 2985)]), markers: [marker].compactMap(\.self), streak: 2)
-    #expect(full.pages == YearReview.Page.allCases)
+    let evenings = (1...20).map { workout(date(2026, 1, $0).addingTimeInterval(18.5 * 3600), minutes: $0 == 20 ? 180 : 60) }
+    let full = review(evenings, routes: 3, pace: .init(points: [run(10_000, 2985)]), markers: [marker].compactMap(\.self),
+                      heart: YearHeart(beats: 1_200_000, minutes: 8000, counted: 20, workouts: 20), streak: 4)
+    #expect(full.pages == [.opening, .hours, .clock, .distance, .routes, .longest, .week, .heartbeats, .marker, .streak, .kind, .finale])
     #expect(full.marker?.from == 248)
     #expect(full.marker?.to == 262)
 }
@@ -75,17 +82,26 @@ private func ride(_ seconds: Int, _ watts: Double) -> PowerCurve.Point {
 @Test @MainActor func theLongestWorkoutIsTheOneThatTookTheMostTime() {
     let it = review([workout(date(2026, 1, 9), minutes: 90, name: "Second"), workout(date(2026, 1, 3), minutes: 90, km: 15, name: "First"),
                      workout(date(2026, 1, 4), "cycling", minutes: 80, km: 50), workout(date(2025, 7, 1), minutes: 400)])
-    #expect(it.longest == .init(name: "First", family: .run, day: date(2026, 1, 3), minutes: 90, distanceKm: 15))
+    #expect(it.longest == .init(workout(date(2026, 1, 3), minutes: 90, km: 15, name: "First")))
+    #expect(it.ends?.first.name == "First")
+    #expect(it.ends?.last.name == "Second")
 }
 
 @Test @MainActor func theEffortComesFromTheSportWithMoreTime() {
     let runner = [workout(date(2026, 1, 2), minutes: 60), workout(date(2026, 1, 3), "cycling", minutes: 50)]
     let cyclist = [workout(date(2026, 1, 2), minutes: 60), workout(date(2026, 1, 3), "cycling", minutes: 70)]
     let pace = PaceCurve.Curve(points: [run(1000, 200), run(5000, 1300), run(10_000, 2985)]), power = [ride(300, 320), ride(1200, 268.4)]
-    #expect(review(runner, pace: pace, power: power).effort == .run([run(10_000, 2985), run(5000, 1300)]))
-    #expect(review(cyclist, pace: pace, power: power).effort == .bike([ride(1200, 268.4), ride(300, 320)]))
-    #expect(review(cyclist, pace: pace).effort == .run([run(10_000, 2985), run(5000, 1300)]))
+    #expect(review(runner, pace: pace, power: power).effort == .run([run(10_000, 2985), run(5000, 1300)], before: nil))
+    #expect(review(cyclist, pace: pace, power: power).effort == .bike([ride(1200, 268.4), ride(300, 320)], before: nil))
+    #expect(review(cyclist, pace: pace).effort == .run([run(10_000, 2985), run(5000, 1300)], before: nil))
     #expect(review(runner).effort == nil)
+}
+
+/// The year before is told only where it was slower.
+@Test @MainActor func theEffortKnowsTheYearBeforeItBeat() {
+    let runner = [workout(date(2026, 1, 2))], pace = PaceCurve.Curve(points: [run(10_000, 2985)])
+    #expect(review(runner, pace: pace, previousPace: .init(points: [run(10_000, 3060)])).effort == .run([run(10_000, 2985)], before: 3060))
+    #expect(review(runner, pace: pace, previousPace: .init(points: [run(10_000, 2900)])).effort == .run([run(10_000, 2985)], before: nil))
 }
 
 /// A run whose times aren't loaded yet may be the fastest one.

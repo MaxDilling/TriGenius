@@ -20,16 +20,16 @@ struct PartyStory: View {
             case .hours: PartyColumns(comparison: comparison)
             case .days: PartyDays(comparison: comparison)
             case .distances:
-                PartyRows(comparison: comparison, title: "How far you went", rows: comparison.distances.map(Self.row),
+                PartyRows(comparison: comparison, title: "Distance over the year", rows: comparison.distances.map(Self.row),
                           verdict: comparison.whoWentFurther, color: SportFamily.swim.color)
             case .longest:
-                PartyRows(comparison: comparison, title: "Furthest in one go", rows: comparison.longest.map(Self.row),
-                          verdict: "The longest single session in each sport.", color: SportFamily.bike.color)
+                PartyRows(comparison: comparison, title: "The longest in one go", rows: comparison.longest.map(Self.row),
+                          verdict: "One session per sport, the longest.", color: SportFamily.bike.color)
             case .runs:
-                PartyRows(comparison: comparison, title: "Fastest on foot", rows: comparison.runs.map { meters, pair in
+                PartyRows(comparison: comparison, title: "Fastest runs", rows: comparison.runs.map { meters, pair in
                     .init(id: PaceCurve.distanceLabel(meters), icon: nil, color: SportFamily.run.color, pair: pair, format: { MMSS.elapsed(Double($0)) },
                           length: { 1 / Double($0) })
-                }, verdict: "The best recorded times of \(String(comparison.left.year)).", color: SportFamily.run.color)
+                }, verdict: "The best times recorded in \(String(comparison.left.year)).", color: SportFamily.run.color)
             case .finale: PartyFinale(comparison: comparison) { session.turn(to: 0) }
             }
         }
@@ -169,7 +169,7 @@ private struct PartyColumns: View {
             StoryGround(color: Theme.Palette.fitness, from: .top, to: .bottom)
         } message: {
             VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
-                Text("Time you both put in").font(.title.bold())
+                Text("Hours trained").font(.title.bold())
                 Entrance { isIn in
                     HStack(alignment: .bottom, spacing: Theme.Spacing.l) {
                         column(pair.left ?? 0, most, PartyComparison.colors.left, isIn)
@@ -211,7 +211,7 @@ private struct PartyDays: View {
             StoryGround(color: Theme.Palette.recovery, from: .bottomTrailing, to: .topLeading)
         } message: {
             VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
-                Text("Days you trained").font(.title.bold())
+                Text("Days with a workout").font(.title.bold())
                 Entrance { isIn in
                     VStack(spacing: Theme.Spacing.l) {
                         ring(comparison.left, PartyComparison.colors.left, isIn).frame(maxWidth: .infinity, alignment: .leading)
@@ -219,7 +219,7 @@ private struct PartyDays: View {
                     }
                 }
                 .frame(maxHeight: .infinity)
-                Text("Out of \(comparison.left.days). " + comparison.verdict(pair, { "\($0) trained on \($1) more." }, { "\($0)" }))
+                Text("\(comparison.left.days) days to choose from. " + comparison.verdict(pair, { "\($0) trained on \($1) more." }, { "\($0)" }))
                     .font(.title3.weight(.medium)).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 60)
@@ -342,13 +342,7 @@ private struct PartyFinale: View {
                 if AppSettings.storedGamification() {
                     HandoverScene(left: PartyComparison.colors.left, right: PartyComparison.colors.right).frame(height: 180)
                 }
-                if comparison.togetherMeters > 0 {
-                    StoryMessage(kicker: "Together you covered", value: Double(comparison.togetherMeters) / 1000, format: \.yearKm, unit: "km",
-                                 caption: rest, alignment: .center)
-                } else {
-                    StoryMessage(kicker: "Together you trained", value: Double(comparison.togetherMinutes), format: durationHM,
-                                 caption: workouts, alignment: .center)
-                }
+                StoryMessage(text: text, alignment: .center)
                 Spacer(minLength: 0)
                 Button(action: onReplay) { Text("Watch Again").frame(maxWidth: .infinity) }
                     .buttonStyle(.glass)
@@ -359,9 +353,14 @@ private struct PartyFinale: View {
         }
     }
 
-    private var workouts: String { "In \(comparison.togetherWorkouts.formatted()) workouts, \(comparison.left.name) and \(comparison.right.name)." }
-    private var rest: String {
-        "In \(durationHM(Double(comparison.togetherMinutes))) and \(comparison.togetherWorkouts.formatted()) workouts.\nWell done, \(comparison.left.name) and \(comparison.right.name)."
+    private var text: StoryText {
+        let count = "\(comparison.togetherWorkouts.formatted()) \(comparison.togetherWorkouts == 1 ? "workout" : "workouts")"
+        guard comparison.togetherMeters > 0 else {
+            return StoryText(kicker: "Together you trained", value: Double(comparison.togetherMinutes), format: durationHM, caption: "In \(count).")
+        }
+        let km = Double(comparison.togetherMeters) / 1000
+        let caption = ["\(count), \(durationHM(Double(comparison.togetherMinutes))).", YearLandmark.remark(km: km, travellers: "The two of you", daysLeft: nil)]
+        return StoryText(kicker: "Together you covered", value: km, format: \.yearKm, unit: "km", caption: caption.compactMap(\.self).joined(separator: " "))
     }
 }
 #endif

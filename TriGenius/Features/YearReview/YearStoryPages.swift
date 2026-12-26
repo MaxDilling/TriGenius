@@ -50,7 +50,7 @@ struct OpeningPage: View {
                 }
                 VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
                     Text(isRunning ? "Your year so far" : "Your year").font(.largeTitle.bold())
-                    Text(isRunning ? "January 1 to today, in your own numbers." : "January to December, in your own numbers.")
+                    Text("January 1 to \(isRunning ? "today" : "December 31"), as recorded.")
                         .font(.title3.weight(.medium))
                 }
                 .opacity(isIn ? 1 : 0)
@@ -89,18 +89,10 @@ struct HoursPage: View {
         } message: {
             VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
                 dots.frame(maxHeight: 520)
-                StoryMessage(kicker: "You trained", value: review.volume.minutes, format: durationHM, caption: caption)
+                StoryMessage(text: review.hoursText)
             }
             .padding(.top, 60)
         }
-    }
-
-    private var caption: String {
-        let count = review.volume.workouts, days = review.volume.trainedDays
-        let facts = "\(count.formatted()) \(count == 1 ? "workout" : "workouts") on \(days) of \(review.days.count) days."
-        guard let previous = review.comparison.previous else { return facts }
-        let more = SeasonComparison.difference(review.volume.minutes, previous.minutes, durationHM)
-        return facts + " " + (more.map { "\($0) than" } ?? "As much as") + " \(review.comparison.previousName)."
     }
 
     private var dots: some View {
@@ -142,11 +134,7 @@ struct HoursPage: View {
 
 /// A band per sport with its own distance; equal bands, so no size suggests a share.
 struct DistancePage: View {
-    let sports: [SeasonVolume.Sport]
-    let total: Double
-    /// The days of the season so far.
-    let days: Int
-    let isRunning: Bool
+    let review: YearReview
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isIn = false
 
@@ -157,21 +145,15 @@ struct DistancePage: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
                 Spacer(minLength: 70)
                 VStack(spacing: Theme.Spacing.s) {
-                    ForEach(Array(sports.enumerated()), id: \.element.id) { index, sport in
+                    ForEach(Array(review.distances.enumerated()), id: \.element.id) { index, sport in
                         band(sport, index)
                     }
                 }
                 .padding(.horizontal, -Theme.Spacing.xl)
-                StoryMessage(kicker: Self.deed(sports.map(\.family)), value: total, format: \.yearKm, unit: "km",
-                             caption: "That is \((total / Double(max(days, 1))).formatted(.number.precision(.fractionLength(1)))) km for every day of the year\(isRunning ? " so far" : "").")
+                StoryMessage(text: review.distanceText)
             }
         }
         .onAppear { isIn = true }
-    }
-
-    static func deed(_ families: [SportFamily]) -> String {
-        let verbs = families.map { $0 == .swim ? "swam" : $0 == .bike ? "rode" : "ran" }
-        return "You " + verbs.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))
     }
 
     private func band(_ sport: SeasonVolume.Sport, _ index: Int) -> some View {
@@ -199,7 +181,8 @@ struct DistancePage: View {
 
 /// A ring per hour, the last one as far as it got.
 struct LongestPage: View {
-    let longest: YearReview.Longest
+    let longest: YearReview.Session
+    let text: StoryText
 
     var body: some View {
         StoryPage {
@@ -210,16 +193,10 @@ struct LongestPage: View {
                     .frame(maxWidth: 380, maxHeight: 380)
                     .frame(maxWidth: .infinity)
                     .overlay { Image(systemName: longest.family.icon).font(.system(size: 34, weight: .bold)) }
-                StoryMessage(kicker: "Your longest workout", value: longest.minutes, format: durationHM, caption: caption)
+                StoryMessage(text: text)
             }
             .padding(.top, 60)
         }
-    }
-
-    private var caption: String {
-        let day = longest.day.formatted(.dateTime.day().month(.wide))
-        let distance = longest.distanceKm >= 1 ? ", \(longest.family.distanceLabel(longest.distanceKm, decimals: 0))" : ""
-        return "\(longest.name)\n\(day)\(distance)"
     }
 }
 
@@ -252,6 +229,7 @@ struct HourRings: View {
 
 struct RoutesPage: View {
     let routes: [RouteLine]
+    let text: StoryText
 
     var body: some View {
         StoryPage {
@@ -262,8 +240,7 @@ struct RoutesPage: View {
                                    startPoint: .top, endPoint: .bottom)
                 }
         } message: {
-            StoryMessage(kicker: "You left", value: Double(routes.count), format: { Int($0.rounded()).formatted() }, unit: "tracks",
-                         caption: "The map shows the ones around home. The stronger a line, the more often you came back.")
+            StoryMessage(text: text)
         }
     }
 }
@@ -272,44 +249,36 @@ struct RoutesPage: View {
 
 struct EffortPage: View {
     let effort: YearReview.Effort
-    let year: Int
+    let text: StoryText
 
     var body: some View {
         StoryPage {
             StoryGround(color: color, from: .leading, to: .trailing).overlay { SpeedLines() }
         } message: {
-            switch effort {
-            case .run(let points):
-                message("Your fastest \(PaceCurve.distanceLabel(points[0].meters))", points[0].seconds, MMSS.elapsed, "",
-                        "\(MMSS.format(points[0].secondsPerKm)) /km, on \(day(points[0].date)).",
-                        points.dropFirst().map { (PaceCurve.distanceLabel($0.meters), MMSS.elapsed($0.seconds)) })
-            case .bike(let points):
-                message("Your best \(Self.span(points[0].durationSeconds))", points[0].watts, watts, "W",
-                        "Average power, on \(day(points[0].date)).",
-                        points.dropFirst().map { (Self.span($0.durationSeconds), "\(watts($0.watts)) W") })
+            VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
+                StoryMessage(text: text)
+                if !others.isEmpty {
+                    HStack(spacing: Theme.Spacing.xl) {
+                        ForEach(others, id: \.0) { label, value in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(value).font(.title2.bold()).monospacedDigit()
+                                Text(label).font(.subheadline.weight(.medium))
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
     private var color: Color { if case .run = effort { SportFamily.run.color } else { SportFamily.bike.color } }
-    private var watts: (Double) -> String { { Int($0.rounded()).formatted() } }
-    private func day(_ date: Date) -> String { date.formatted(.dateTime.day().month(.wide)) }
-    private static func span(_ seconds: Int) -> String { seconds == 3600 ? "hour" : "\(seconds / 60) minutes" }
 
-    private func message(_ kicker: String, _ value: Double, _ format: @escaping (Double) -> String, _ unit: String,
-                         _ caption: String, _ others: [(String, String)]) -> some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
-            StoryMessage(kicker: kicker, value: value, format: format, unit: unit, caption: caption)
-            if !others.isEmpty {
-                HStack(spacing: Theme.Spacing.xl) {
-                    ForEach(others, id: \.0) { label, value in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(value).font(.title2.bold()).monospacedDigit()
-                            Text(label.prefix(1).uppercased() + label.dropFirst()).font(.subheadline.weight(.medium))
-                        }
-                    }
-                }
-            }
+    /// The bests the page doesn't lead with.
+    private var others: [(String, String)] {
+        switch effort {
+        case .run(let points, _): points.dropFirst().map { (PaceCurve.distanceLabel($0.meters), MMSS.elapsed($0.seconds)) }
+        case .bike(let points, _):
+            points.dropFirst().map { ($0.durationSeconds == 3600 ? "1 hour" : "\($0.durationSeconds / 60) minutes", "\(Int($0.watts.rounded()).formatted()) W") }
         }
     }
 }
@@ -341,6 +310,7 @@ private struct SpeedLines: View {
 struct MarkerPage: View {
     let marker: MarkerMilestone
     let metric: PerformanceMetric
+    let text: StoryText
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var climbed = 0.0
 
@@ -365,8 +335,7 @@ struct MarkerPage: View {
                 }
                 .frame(maxHeight: 280)
                 .padding(.bottom, 56)
-                StoryMessage(kicker: marker.headline(metric), value: marker.to, format: metric.format, unit: metric.unit,
-                             caption: "\(metric.paceDistanceM == nil ? "Up" : "Down") from \(metric.format(marker.from)) \(metric.unit) on \(marker.since.formatted(.dateTime.day().month(.wide))).")
+                StoryMessage(text: text)
             }
             .padding(.top, 80)
         }
@@ -391,6 +360,7 @@ struct MarkerPage: View {
 /// An acorn for every week on plan; only with gamification.
 struct StreakPage: View {
     let weeks: Int
+    let text: StoryText
 
     var body: some View {
         StoryPage {
@@ -398,8 +368,7 @@ struct StreakPage: View {
         } message: {
             VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
                 AcornScene(weeks: weeks).frame(maxHeight: 340).padding(.horizontal, -Theme.Spacing.l)
-                StoryMessage(kicker: "On plan", value: Double(weeks), format: { Int($0.rounded()).formatted() }, unit: "weeks",
-                             caption: "In a row, your longest run of the year. A squirrel knows what that takes: one at a time.")
+                StoryMessage(text: text)
             }
             .padding(.top, 60)
         }
@@ -422,8 +391,8 @@ struct FinalePage: View {
                 Spacer(minLength: 60)
                 if AppSettings.storedGamification() { FinishScene().frame(height: 180).padding(.horizontal, -Theme.Spacing.xl) }
                 VStack(spacing: Theme.Spacing.s) {
-                    Text(title).font(.system(.largeTitle, design: .rounded, weight: .heavy))
-                    Text(line).font(.title3.weight(.medium))
+                    Text(review.finaleTitle).font(.system(.largeTitle, design: .rounded, weight: .heavy))
+                    Text(review.finaleLine).font(.title3.weight(.medium))
                 }
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -449,15 +418,6 @@ struct FinalePage: View {
             .offset(y: isIn || reduceMotion ? 0 : 24)
         }
         .onAppear { withAnimation(.easeOut(duration: 0.8).delay(reduceMotion ? 0 : 0.2)) { isIn = true } }
-    }
-
-    private var title: String { review.isRunning ? "And \(String(review.season.year)) isn't over" : "That was \(String(review.season.year))" }
-
-    private var line: String {
-        guard review.isRunning else { return "Every one of these hours was yours." }
-        let end = Calendar.current.date(byAdding: .year, value: 1, to: review.season.start) ?? review.season.end
-        let left = Calendar.current.dateComponents([.day], from: review.season.end, to: end).day ?? 0
-        return left == 0 ? "This is its last day." : "\(left) \(left == 1 ? "day" : "days") still to come. Here is what you have so far."
     }
 
     private func tile(_ value: String, _ label: String) -> some View {
