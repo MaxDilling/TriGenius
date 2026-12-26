@@ -151,6 +151,16 @@ nonisolated struct WeekLayout: Equatable, Sendable {
         return text.flatMap { weekday(named: $0, locales: locales) }
     }
 
+    /// The weekdays as a chosen one is stored, Sunday first as `Calendar` counts.
+    static let weekdayNames: [String] = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: "en")
+        return calendar.weekdaySymbols
+    }()
+
+    /// The stored form of a weekday written in any of the athlete's languages.
+    static func weekdayName(stored text: String) -> String? { weekday(stored: text).map { weekdayNames[$0 - 1] } }
+
     // MARK: Layout
 
     init(_ input: Input, calendar: Calendar = .current) {

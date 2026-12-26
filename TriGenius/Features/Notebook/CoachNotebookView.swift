@@ -150,18 +150,12 @@ struct CoachNotebookView: View {
 
     private func dayPicker(_ title: String, none: String, _ day: WritableKeyPath<WeeklyStructure, String?>) -> some View {
         StoredChoicePicker(title: title, none: none, options: Self.weekdays, stored: week[keyPath: day],
-                           known: { WeekLayout.weekday(stored: $0).map { Self.englishWeek[$0 - 1] } }) { name in
+                           known: WeekLayout.weekdayName(stored:)) { name in
             memory.updateWeeklyStructure { $0[keyPath: day] = name }
         }
     }
 
-    /// Sunday first, as `Calendar` counts.
-    private static let englishWeek: [String] = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = Locale(identifier: "en")
-        return calendar.weekdaySymbols
-    }()
-    private static let weekdays = Array(englishWeek[1...] + englishWeek[..<1])
+    private static let weekdays = Array(WeekLayout.weekdayNames[1...] + WeekLayout.weekdayNames[..<1])
 
     private var split: String {
         let ratio = week.effectiveRatio

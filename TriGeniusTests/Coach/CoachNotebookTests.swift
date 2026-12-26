@@ -70,6 +70,24 @@ struct CoachNotebookStoreTests {
         #expect(memory.preferences.trainingPreferences.isEmpty)
     }
 
+    @Test func theCoachSavesTheWeekAndNotesAsTheNotebookDoes() async throws {
+        let tools = ProfileToolHandler(memory: memory)
+        var result = try await tools.execute(name: "update_athlete_profile", arguments: ["long_run_day": "sunday", "long_ride_day": "Saturday or Sunday"])
+        #expect(memory.weeklyStructure.longRunDay == "Sunday")
+        #expect(memory.weeklyStructure.longRideDay == nil)
+        #expect(result.contains("long run → Sunday") && result.contains("long_ride_day: one of Sunday, Monday"))
+        _ = try await tools.execute(name: "update_athlete_profile", arguments: ["long_run_day": "any"])
+        #expect(memory.weeklyStructure.longRunDay == nil)
+
+        _ = try await tools.execute(name: "update_sport_profile", arguments: ["sport": "running", "longest_effort": " 21 km\n", "notes": "Runs with a dog"])
+        #expect(memory.facts.contains("SPORT NOTES: running: longest continuous: 21 km; notes: Runs with a dog"))
+        result = try await tools.execute(name: "update_sport_profile", arguments: ["sport": "running", "longest_effort": "", "notes": " "])
+        #expect(result.contains("longest effort: cleared") && result.contains("notes: cleared"))
+        #expect(memory.sportProgress.progress(for: "running").maxContinuous == nil && memory.sportProgress.progress(for: "running").notes == nil)
+        result = try await tools.execute(name: "update_sport_profile", arguments: ["sport": "strength", "longest_effort": "1 h"])
+        #expect(result.contains("not for strength") && memory.sportProgress.progress(for: "strength").maxContinuous == nil)
+    }
+
     @Test func feedbackIsChangedAndDeletedByItsRow() throws {
         memory.addFeedback("Legs heavy", category: "recovery")
         memory.addFeedback("Felt easy", category: "intensity")

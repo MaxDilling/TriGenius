@@ -28,6 +28,8 @@ final class ProfileToolHandler: CoachToolHandler {
                         "max_weekly_hours": ["type": "integer", "description": "Maximum training hours per week."],
                         "sports": ["type": "array", "items": ["type": "string", "enum": SportFamily.selectable.map(\.coachName)], "description": "EVERY sport the athlete trains, at least one. Replaces the stored list: to add or drop one sport, send the full new list. Weekly targets cover only the listed endurance sports; strength never gets a weekly load target. Only what the athlete said or confirmed."],
                         "preferred_rest_day": ["type": "string", "description": "Preferred rest day."],
+                        "long_run_day": Self.longDaySchema("run"),
+                        "long_ride_day": Self.longDaySchema("ride"),
                         "add_preference": ["type": "string", "description": "Training like/dislike or arrangement to honor by default, prefixed with the sport where relevant (e.g. \"Run: likes strides on easy runs\", \"prefers not to train in the morning\")."],
                         "remove_preference": ["type": "string", "description": "Id ([xxxx] in the athlete context) of the preference to remove."],
                         "feedback": ["type": "string", "description": "Athlete feedback to record."],
@@ -51,6 +53,8 @@ final class ProfileToolHandler: CoachToolHandler {
                         "focus": ["type": "string", "description": "Current training focus for the sport."],
                         "add_ability": ["type": "string", "description": "Ability the athlete has (e.g. \"freestyle (25m)\")."],
                         "add_equipment": ["type": "string", "description": "Equipment available for the sport."],
+                        "longest_effort": ["type": "string", "description": "Longest continuous effort in the sport so far, e.g. \"12 km\", \"3 hours\", \"800 m freestyle\". Not for strength. ONLY when the athlete states it in this conversation, never read off a workout. Replaces the stored one, \"\" clears it. Say in your reply what you changed."],
+                        "notes": ["type": "string", "description": "What else the athlete wants remembered about the sport and no other field takes. ONLY when the athlete says it in this conversation. Replaces the WHOLE stored note (\"notes:\" in SPORT NOTES): send everything that stays plus the new part, \"\" clears it. Say in your reply what you changed."],
                         "add_limitation": ["type": "string", "description": "Binding limitation to persist (a can't-do or must-not)."],
                         "limitation_reason": ["type": "string", "description": "Optional reason for the limitation."],
                         "remove_limitation": ["type": "string", "description": "Id ([xxxx] in the athlete context) of the limitation to remove."],
@@ -79,6 +83,11 @@ final class ProfileToolHandler: CoachToolHandler {
                 ]
             )
         ]
+    }
+
+    private static func longDaySchema(_ session: String) -> [String: Any] {
+        ["type": "string", "enum": WeekLayout.weekdayNames + ["any"],
+         "description": "The weekday of the athlete's long \(session), \"any\" for no fixed day. ONLY when the athlete says so in this conversation, never from the days they happened to train on. Say in your reply what you changed."]
     }
 
     func execute(name: String, arguments: [String: Any]) async throws -> String {
@@ -139,6 +148,16 @@ final class ProfileToolHandler: CoachToolHandler {
             memory.updateWeeklyStructure { $0.preferredRestDay = day }
             updates.append("rest day → \(day)")
         }
+        for (key, label, day) in [("long_run_day", "long run", \WeeklyStructure.longRunDay), ("long_ride_day", "long ride", \.longRideDay)] {
+            guard let raw = arguments[key] as? String else { continue }
+            let name = WeekLayout.weekdayName(stored: raw)
+            if name != nil || raw.lowercased() == "any" {
+                memory.updateWeeklyStructure { $0[keyPath: day] = name }
+                updates.append("\(label) → \(name ?? "any day")")
+            } else {
+                errors.append("\(key): one of \(WeekLayout.weekdayNames.joined(separator: ", ")) or any — not saved")
+            }
+        }
         if let pref = arguments["add_preference"] as? String {
             memory.updatePreferences { p in
                 if !p.trainingPreferences.contains(pref) { p.trainingPreferences.append(pref) }
@@ -188,6 +207,18 @@ final class ProfileToolHandler: CoachToolHandler {
                 if !sp.equipment.contains(eq) { sp.equipment.append(eq) }
             }
             updates.append("equipment: \(eq)")
+        }
+        if let longest = Self.entry(arguments["longest_effort"]) {
+            if sport == "strength" {
+                errors.append("longest_effort: not for strength — not saved")
+            } else {
+                memory.updateSportProgress(sport: sport) { $0.maxContinuous = longest }
+                updates.append("longest effort: \(longest ?? "cleared")")
+            }
+        }
+        if let notes = Self.entry(arguments["notes"]) {
+            memory.updateSportProgress(sport: sport) { $0.notes = notes }
+            updates.append("notes: \(notes ?? "cleared")")
         }
         if let lim = arguments["add_limitation"] as? String {
             let reason = arguments["limitation_reason"] as? String
@@ -241,6 +272,15 @@ final class ProfileToolHandler: CoachToolHandler {
             }
         }
         return Self.report(updates: updates.map { "[\(sport)] \($0)" }, errors: errors)
+    }
+
+    /// A free-text field as the notebook saves it: trimmed, an empty one clears the entry.
+    /// nil when the coach didn't pass it.
+    private static func entry(_ argument: Any?) -> String?? {
+        (argument as? String).map { raw in
+            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : text
+        }
     }
 
     /// One result line per outcome: what saved, and — explicitly — what didn't.
