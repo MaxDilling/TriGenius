@@ -661,6 +661,15 @@ extension TrainingDataStore {
             .sorted { $0.start > $1.start }
     }
 
+    /// The calendar's list: every completed workout and every open plan, newest first.
+    func workoutListItems() -> [ActivityListItem] {
+        let perf = Perf.begin("workoutListItems"); defer { Perf.end(perf) }
+        let recovery = recoveryWeeks(), thresholds = latestSnapshot()
+        let plans = openScheduledWorkouts(from: .distantPast, to: .distantFuture)
+            .map { ActivityListItem(plan: $0, recovery: recovery, thresholds: thresholds) }
+        return (activityListItems() + plans).sorted { $0.start > $1.start }
+    }
+
     /// Every completed workout since `since` with its stored details, for the season page.
     func seasonWorkouts(since: Date) -> [SeasonWorkout] {
         let perf = Perf.begin("seasonWorkouts"); defer { Perf.end(perf) }

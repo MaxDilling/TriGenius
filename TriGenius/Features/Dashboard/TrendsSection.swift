@@ -96,7 +96,7 @@ struct TrendsGrid: View {
                 .buttonStyle(.plain)
             }
         case .volume(let sport):
-            Button { router.openActivities(sport.map(ActivityFilter.sport) ?? .all) } label: {
+            Button { router.openWorkoutList(sport.map(ActivityFilter.sport) ?? .all) } label: {
                 card(trend, title: sport.map { "\($0.displayName) distance" } ?? "Training time",
                      color: sport?.color ?? Theme.Palette.fitness, isAmount: true)
             }

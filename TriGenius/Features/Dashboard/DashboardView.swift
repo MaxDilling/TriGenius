@@ -12,7 +12,7 @@ import Combine
 //   • Weeks on Plan: the streak (`PlanStreak`), only with `AppSettings.gamification`.
 //   • Pinned: the athlete's pick of `StatCard`s (`AppSettings.pinnedCards`), each
 //     opening its own detail; the heading's "All Stats" → StatisticsView.
-//   • Trends: what has left its usual level (`Trend`) → the marker's page or Activities.
+//   • Trends: what has left its usual level (`Trend`) → the marker's page or the calendar's list.
 //   • Tissue Load: the structural load card → its grid / group detail.
 //   • AI insight: the coach's one-line read on the week → chat, prefilled.
 //

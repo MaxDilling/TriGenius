@@ -9,14 +9,22 @@ struct WorkoutRow: View {
     let title: String
     let summary: String
     var checkmark = false
+    /// The calendar's fill for a session that is done, against the tint of a plan.
+    var isFilled = false
+    var isLighter = false
+    var repeats = false
 
     var body: some View {
         HStack(spacing: Theme.Spacing.m) {
             DateColumn(date: date)
-            SportBadge(family: family)
+            SportBadge(family: family, isFilled: isFilled)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline).lineLimit(1)
+                HStack(spacing: Theme.Spacing.xs) {
+                    Text(title).font(.headline).lineLimit(1)
+                    if isLighter { LighterMark() }
+                    if repeats { RepeatMark() }
+                }
                 Text(summary).font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
@@ -69,13 +77,14 @@ struct WorkoutRow: View {
 
     struct SportBadge: View {
         let family: SportFamily
+        var isFilled = false
 
         var body: some View {
             Image(systemName: family.icon)
                 .font(.headline)
-                .foregroundStyle(family.color)
+                .foregroundStyle(isFilled ? .white : family.color)
                 .frame(width: 44, height: 44)
-                .background(family.color.opacity(0.25), in: .circle)
+                .background(family.color.opacity(isFilled ? 0.9 : 0.25), in: .circle)
         }
     }
 }

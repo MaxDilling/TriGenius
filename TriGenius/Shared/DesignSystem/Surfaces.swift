@@ -174,27 +174,38 @@ extension View {
 // MARK: - Segmented picker
 
 /// The segmented switch every heading, card and toolbar uses to change what a view
-/// shows — compact, or spanning the width it is given (`fill`). In a toolbar only as
-/// a `SegmentedToolbarItem`.
+/// shows — compact, or spanning the width it is given (`fill`), with `icon` in place of
+/// the words where these don't fit. In a toolbar only as a `SegmentedToolbarItem`.
 struct SegmentedPicker<Value: Hashable>: View {
     private let title: String
     @Binding private var selection: Value
     private let options: [Value]
     private let label: (Value) -> String
     private let fill: Bool
+    private let icon: ((Value) -> String)?
 
     init(_ title: String, selection: Binding<Value>, options: [Value], fill: Bool = false,
-         label: @escaping (Value) -> String) {
+         icon: ((Value) -> String)? = nil, label: @escaping (Value) -> String) {
         self.title = title
         self._selection = selection
         self.options = options
         self.fill = fill
+        self.icon = icon
         self.label = label
     }
 
     var body: some View {
         Picker(title, selection: $selection) {
-            ForEach(options, id: \.self) { Text(label($0)).tag($0) }
+            ForEach(options, id: \.self) { option in
+                Group {
+                    if let icon {
+                        Image(systemName: icon(option)).accessibilityLabel(label(option))
+                    } else {
+                        Text(label(option))
+                    }
+                }
+                .tag(option)
+            }
         }
         .pickerStyle(.segmented)
         .labelsHidden()

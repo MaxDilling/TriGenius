@@ -362,6 +362,9 @@ extension WorkoutRecord {
         source == "local" && isPlanned && !isCompleted && Deload.isPending(deload, family: family, date: date, recovery: recovery)
     }
 
+    /// The plan was lightened, or will be.
+    @MainActor func isLighter(_ recovery: Set<Date>) -> Bool { deload == .applied || awaitsDeload(recovery) }
+
     /// The plan as it will be done: itself, or, while it still awaits its deload, a copy
     /// outside the store with the lighter content. For sums; the plan's own page shows
     /// what is stored.

@@ -28,10 +28,10 @@ final class CoachRouter {
     }
     /// The prompt on its way to the chat, awaiting consumption by the chat view.
     var pendingPrompt: Prompt?
-    /// The workout Activities shows on top of its list; nil once popped.
+    /// The workout the calendar shows on top of its list; nil once popped.
     var openedWorkoutID: String?
-    /// The filter Activities is to open with; nil once taken over.
-    var activityFilter: ActivityFilter?
+    /// The filter the calendar's list is to open with; nil once taken over.
+    var listFilter: ActivityFilter?
     /// The workout whose feedback sheet is up — the post-workout question in the foreground.
     var feedbackWorkoutID: String?
     /// What an update brought and the athlete has not seen; the dashboard decides when.
@@ -55,16 +55,16 @@ final class CoachRouter {
         selectedTab = .area(.coach)
     }
 
-    /// Switch to Activities, listing what `filter` matches.
-    func openActivities(_ filter: ActivityFilter) {
+    /// Switch to the calendar's list, showing what `filter` matches.
+    func openWorkoutList(_ filter: ActivityFilter) {
         openedWorkoutID = nil
-        activityFilter = filter
-        selectedTab = .area(.activities)
+        listFilter = filter
+        selectedTab = .area(.calendar)
     }
 
-    /// Switch to Activities and push the given workout's page.
+    /// Switch to the calendar's list and push the given workout's page.
     func openWorkout(id: String) {
         openedWorkoutID = id
-        selectedTab = .area(.activities)
+        selectedTab = .area(.calendar)
     }
 }

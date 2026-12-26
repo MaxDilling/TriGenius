@@ -21,6 +21,19 @@ private func item(_ name: String, _ sport: String, on d: Int, minutes: Double = 
 }
 
 @MainActor
+private func plan(_ name: String, _ sport: String, on d: Int, minute: Int? = nil, tss: Double, minutes: Double = 60) -> ActivityListItem {
+    ActivityListItem(plan: WorkoutRecord(id: name, source: "local", date: day(d), sport: sport, name: name, startMinute: minute,
+                                         isPlanned: true, targetDurationMinutes: minutes, targetTSS: tss),
+                     recovery: [], thresholds: PerformanceSnapshot())
+}
+
+/// The past side of the list on a day after every sample.
+@MainActor
+private func past(_ items: [ActivityListItem], filter: ActivityFilter, query: String) -> [ActivityWeek] {
+    ActivityList.timeline(items, filter: filter, query: query, today: day(9)).past
+}
+
+@MainActor
 private func sample() -> [ActivityListItem] {
     [item("Brick", "multi_sport", on: 8, minutes: 90, km: 50, tss: 100, legs: [
         ["sport": "cycling", "duration_minutes": 60.0, "distance_km": 40.0, "tss": 60.0],
@@ -32,7 +45,7 @@ private func sample() -> [ActivityListItem] {
 
 @MainActor
 @Test func weeks_groupNewestFirstWithWholeSessionTotals() {
-    let weeks = ActivityList.weeks(sample(), filter: .all, query: "")
+    let weeks = past(sample(), filter: .all, query: "")
     #expect(weeks.map(\.weekStart) == [day(7), day(0)])
     #expect(weeks.map { $0.items.map(\.name) } == [["Brick", "Munich Cycling"], ["FTP-Test 20 min", "Lockerer Lauf"]])
     #expect(weeks[0].totals.load.tss == 190)             // 100 + 90
@@ -43,7 +56,7 @@ private func sample() -> [ActivityListItem] {
 
 @MainActor
 @Test func sportFilter_listsMultisportWholeButCountsOnlyItsLegs() {
-    let weeks = ActivityList.weeks(sample(), filter: .sport(.run), query: "")
+    let weeks = past(sample(), filter: .sport(.run), query: "")
     #expect(weeks.map { $0.items.map(\.name) } == [["Brick"], ["Lockerer Lauf"]])
     #expect(weeks[0].totals.load.tss == 40)
     #expect(weeks[0].totals.distanceKm == 10)
@@ -53,7 +66,7 @@ private func sample() -> [ActivityListItem] {
 
 @MainActor
 @Test func multisportFilter_listsOnlyMultisportWithWholeSessionTotals() {
-    let weeks = ActivityList.weeks(sample(), filter: .multisport, query: "")
+    let weeks = past(sample(), filter: .multisport, query: "")
     #expect(weeks.map { $0.items.map(\.name) } == [["Brick"]])
     #expect(weeks[0].totals.load.tss == 100)
     #expect(weeks[0].totals.durationMinutes == 90)
@@ -61,22 +74,64 @@ private func sample() -> [ActivityListItem] {
 
 @MainActor
 @Test func search_needsEveryWordCaseInsensitive() {
-    #expect(ActivityList.weeks(sample(), filter: .all, query: "ftp").flatMap(\.items).map(\.name) == ["FTP-Test 20 min"])
-    #expect(ActivityList.weeks(sample(), filter: .all, query: "munich RUN").isEmpty)
-    #expect(ActivityList.weeks(sample(), filter: .all, query: "brick run").flatMap(\.items).map(\.name) == ["Brick"])
+    #expect(past(sample(), filter: .all, query: "ftp").flatMap(\.items).map(\.name) == ["FTP-Test 20 min"])
+    #expect(past(sample(), filter: .all, query: "munich RUN").isEmpty)
+    #expect(past(sample(), filter: .all, query: "brick run").flatMap(\.items).map(\.name) == ["Brick"])
 }
 
 @MainActor
 @Test func strengthWithSets_totalsInPointsBesideTheTSS() {
     let sets = Array(repeating: StrengthSets.SetRow(exerciseId: "back_squat", reps: 5), count: 4)
     let items = sample() + [item("Gym", "strength_training", on: 0, tss: 20, sets: sets)]
-    #expect(ActivityList.weeks(items, filter: .all, query: "")[1].totals.load == TrainingLoad(tss: 80, strengthPoints: 12))
-    #expect(ActivityList.weeks(items, filter: .sport(.strength), query: "")[0].totals.load == TrainingLoad(strengthPoints: 12))
+    #expect(past(items, filter: .all, query: "")[1].totals.load == TrainingLoad(tss: 80, strengthPoints: 12))
+    #expect(past(items, filter: .sport(.strength), query: "")[0].totals.load == TrainingLoad(strengthPoints: 12))
 }
 
 @MainActor
 @Test func strengthWithoutSets_totalsItsTSSAsStrength() {
     let items = sample() + [item("Gym", "strength_training", on: 0, tss: 20, sets: [])]
-    #expect(ActivityList.weeks(items, filter: .all, query: "")[1].totals.load == TrainingLoad(tss: 80, strengthTSS: 20))
-    #expect(ActivityList.weeks(items, filter: .sport(.strength), query: "")[0].totals.load == TrainingLoad(strengthTSS: 20))
+    #expect(past(items, filter: .all, query: "")[1].totals.load == TrainingLoad(tss: 80, strengthTSS: 20))
+    #expect(past(items, filter: .sport(.strength), query: "")[0].totals.load == TrainingLoad(strengthTSS: 20))
+}
+
+@MainActor
+@Test func timeline_splitsAtTodayAndNeverAddsPlannedToDone() {
+    let items = [plan("Race", "running", on: 21, tss: 200, minutes: 100), plan("Later", "running", on: 11, tss: 70),
+                 plan("Tonight", "cycling", on: 9, minute: 1080, tss: 40, minutes: 45), item("This morning", "swimming", on: 9, tss: 30),
+                 plan("Missed", "running", on: 8, tss: 60)] + sample()
+    let list = ActivityList.timeline(items, filter: .all, query: "", today: day(9).addingTimeInterval(20 * 3600))
+    #expect(list.upcoming.map { $0.items.map(\.name) } == [["Race"], ["Later", "Tonight"]])
+    #expect(list.upcoming.map(\.weekStart) == [day(21), day(7)])
+    #expect(list.upcoming[1].totals.load.tss == 110)            // 70 + 40, today's plan although its time has passed
+    #expect(list.upcoming[1].totals.durationMinutes == 105)     // 60 + 45
+    #expect(list.past[0].weekStart == day(7))
+    #expect(list.past[0].items.map(\.name) == ["This morning", "Missed", "Brick", "Munich Cycling"])
+    #expect(list.past[0].totals.load.tss == 220)                // 30 + 100 + 90, the missed 60 left out
+    #expect(list.past[0].totals.sessions == 3)
+}
+
+@MainActor
+@Test func timeline_searchAndFilterReachPlans() {
+    let items = [plan("Long Run", "running", on: 11, tss: 70), plan("Spin", "cycling", on: 10, tss: 40)] + sample()
+    #expect(ActivityList.timeline(items, filter: .sport(.run), query: "", today: day(9)).upcoming.flatMap(\.items).map(\.name) == ["Long Run"])
+    let found = ActivityList.timeline(items, filter: .all, query: "spin", today: day(9))
+    #expect(found.upcoming.flatMap(\.items).map(\.name) == ["Spin"])
+    #expect(found.past.isEmpty)
+}
+
+/// In a recovery week the row keeps what is stored, the week counts what will be done. Only
+/// a plan still ahead is lightened, so the days follow the clock.
+@MainActor
+@Test func plannedTotals_countTheLighterSession() {
+    let date = cal.date(byAdding: .day, value: 7, to: cal.startOfDay(for: .now))!
+    let recovery: Set = [TrainingVolume.weekStart(of: date)], thresholds = PerformanceSnapshot()
+    let record = WorkoutRecord(id: "p", source: "local", date: date, sport: "running", name: "Easy", isPlanned: true,
+                               targetDurationMinutes: 60, targetTSS: 60,
+                               stepsJSON: #"[{"type": "interval", "duration_seconds": 3600}]"#)
+    let plan = ActivityListItem(plan: record, recovery: recovery, thresholds: thresholds)
+    #expect(plan.plan?.isLighter == true)
+    #expect(plan.durationMinutes == 60)
+    #expect(plan.load.tss == 60)
+    let totals = ActivityList.timeline([plan], filter: .all, query: "").upcoming[0].totals
+    #expect(totals.durationMinutes == 40)                       // 60 × 0.65 = 39, to the next 5 minutes
 }

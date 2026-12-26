@@ -153,7 +153,6 @@ struct RootTabView: View {
             )
         case .coach: CoachChatView(brain: brain, onBackendChanged: onBackendChanged)
         case .calendar: CalendarView()
-        case .activities: ActivitiesView()
         case .seasonPlan: ATPView()
         case .statistics: StatisticsView(weeklyStructure: memory.weeklyStructure)
         case .tissueLoad: TissueLoadArea()

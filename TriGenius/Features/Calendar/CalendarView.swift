@@ -12,7 +12,8 @@ enum CalendarLayout {
 // MARK: - Training Calendar
 //
 // Week and Month views of scheduled + completed workouts and the
-// athlete's real-world commitments (EventKit), mirroring Apple Calendar. The month is
+// athlete's real-world commitments (EventKit), mirroring Apple Calendar, and the List
+// of every workout (`WorkoutListView`). The month is
 // a horizontally paged grid (system events as the three color-coded availability bars
 // under each day); the week is a continuously-scrollable hour-grid (`WeekTimeGridView`).
 // Tap a day to drill into the week, tap an event for its detail, and drag a planned
@@ -27,11 +28,13 @@ enum CalendarDetailItem: Identifiable, Hashable {
     case planned(WorkoutRecord)
     case completed(WorkoutRecord)
     case event(BusyWindow)
+    /// A row of the list, resolved when it is opened.
+    case workout(id: String)
 
     var record: WorkoutRecord? {
         switch self {
         case .planned(let w), .completed(let w): return w
-        case .event: return nil
+        case .event, .workout: return nil
         }
     }
 
@@ -40,6 +43,7 @@ enum CalendarDetailItem: Identifiable, Hashable {
         case .planned(let w): return "p-\(w.id)"
         case .completed(let a): return "c-\(a.id)"
         case .event(let e): return "e-\(e.id)"
+        case .workout(let id): return "w-\(id)"
         }
     }
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
@@ -49,6 +53,7 @@ enum CalendarDetailItem: Identifiable, Hashable {
 struct CalendarView: View {
     @State private var viewModel = CalendarViewModel()
     @State private var detail: CalendarDetailItem?
+    @Environment(CoachRouter.self) private var router
 
     #if os(iOS)
     @Environment(\.isPresented) private var isPresented
@@ -61,12 +66,13 @@ struct CalendarView: View {
     #endif
 
     var body: some View {
+        @Bindable var router = router
         VStack(spacing: Theme.Spacing.s) {
             CalendarNavBar(viewModel: viewModel, visibleCount: visibleCount, wide: useColumns)
                 .padding(.horizontal)
                 .padding(.top, Theme.Spacing.s)
 
-            if viewModel.needsCalendarAccess {
+            if viewModel.needsCalendarAccess, viewModel.mode != .list {
                 calendarAccessPrompt.padding(.horizontal)
             }
 
@@ -84,8 +90,10 @@ struct CalendarView: View {
             case .planned(let workout): PlannedWorkoutDetailView(workout: workout)
             case .completed(let activity): TrainingDetailView(record: activity)
             case .event(let window): BusyEventDetailView(window: window)
+            case .workout(let id): WorkoutDetailDestination(id: id)
             }
         }
+        .navigationDestination(item: $router.openedWorkoutID) { WorkoutDetailDestination(id: $0) }
         .sheet(item: $viewModel.editor) { WorkoutEditorSheet(context: $0) }
         // An inspector only as a column: on iPhone its navigation bar would end up in
         // the calendar's hidden one.
@@ -102,6 +110,17 @@ struct CalendarView: View {
             Text(viewModel.planRejection?.joined(separator: "\n") ?? "")
         }
         .onAppear { viewModel.load() }
+        .onChange(of: router.listFilter, initial: true) { _, requested in
+            guard let requested else { return }
+            detail = nil
+            viewModel.showList(requested)
+            router.listFilter = nil
+        }
+        .onChange(of: router.openedWorkoutID, initial: true) { _, id in
+            guard id != nil else { return }
+            detail = nil
+            viewModel.showList()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in
             viewModel.load()
         }
@@ -125,6 +144,8 @@ struct CalendarView: View {
         case .week:
             WeekTimeGridView(viewModel: viewModel, visibleCount: visibleCount,
                              onOpen: { detail = $0 })
+        case .list:
+            WorkoutListView(viewModel: viewModel, onOpen: { detail = $0 })
         }
     }
 

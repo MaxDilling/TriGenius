@@ -5,28 +5,40 @@ import Foundation
 // A Week and a Month view of the athlete's days, each showing
 // planned workouts, completed activities and real-world commitments (EventKit), plus
 // a per-day time-of-day availability indicator so it's obvious where there is still
-// time to train. Reads the local `TrainingDataStore` + `CalendarService`; moves,
-// copies and pastes go through `DataSyncCoordinator`'s shared plan CRUD.
+// time to train, and a List of every workout, searchable and filterable. Reads the
+// local `TrainingDataStore` + `CalendarService`; moves, copies and pastes go through
+// `DataSyncCoordinator`'s shared plan CRUD.
 //
 // Layout mirrors Apple Calendar: the month is a horizontally paged grid; the week is
 // a continuously-scrollable multi-day time grid. Both render from a bounded-but-large
 // list of days/months (≈1 year / ±2 years) so scrolling feels endless without an
 // unbounded view tree; the loaded *data* window slides as the grid scrolls.
 
-enum CalendarMode: String {
-    case week, month
+enum CalendarMode: String, CaseIterable {
+    case week, month, list
+
+    var label: String {
+        switch self {
+        case .week: "Week"
+        case .month: "Month"
+        case .list: "List"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .week: "rectangle.split.3x1"
+        case .month: "square.grid.3x3"
+        case .list: "list.bullet"
+        }
+    }
 }
 
 @MainActor
 @Observable
 final class CalendarViewModel {
-    /// Week vs Month. Persisted so the screen reopens in the last-used mode.
-    var mode: CalendarMode {
-        didSet {
-            guard mode != oldValue else { return }
-            UserDefaults.standard.set(mode.rawValue, forKey: Self.modeKey)
-            load()
-        }
+    private(set) var mode: CalendarMode {
+        didSet { if mode != oldValue { load() } }
     }
 
     /// Month the month view's header shows (updated as the continuous grid scrolls).
@@ -44,6 +56,16 @@ final class CalendarViewModel {
     /// Leftmost day currently visible in the week grid — drives the title + date
     /// strip. Updated by the grid as it scrolls.
     var firstVisibleDay: Date
+
+    /// Every workout, done or planned, newest first; nil until the list is first shown.
+    private(set) var listItems: [ActivityListItem]?
+    var listFilter = ActivityFilter.all
+    var listQuery = ""
+    /// Bumped whenever the list should scroll back to today.
+    private(set) var listScrollTick = 0
+    /// Month of the list's weeks on screen, which the header shows.
+    var listMonth: Date
+    private var loadedList: (revision: Int, day: Date)?
 
     /// Bounded continuous day list backing the week grid (≈ today ± 6 months).
     let weekGridDays: [Date]
@@ -82,6 +104,7 @@ final class CalendarViewModel {
         self.monthFocusWeek = weekStartOfDay
         self.weekFocusDay = day
         self.firstVisibleDay = day
+        self.listMonth = day
 
         // Bounded-but-large backing ranges so scrolling feels continuous.
         self.weekGridDays = (-182...182).compactMap { c.date(byAdding: .day, value: $0, to: weekStartOfDay) }
@@ -93,9 +116,13 @@ final class CalendarViewModel {
 
     // MARK: - Titles & headers
 
-    /// Month name shown in the nav pill (and the "zoom out" target label).
+    /// Name of the month on screen.
     var monthLabel: String {
-        let day = mode == .month ? visibleMonth : firstVisibleDay
+        let day = switch mode {
+        case .week: firstVisibleDay
+        case .month: visibleMonth
+        case .list: listMonth
+        }
         return day.formatted(.dateTime.month(.wide))
     }
 
@@ -136,13 +163,41 @@ final class CalendarViewModel {
 
     // MARK: - Navigation
 
+    /// The athlete's choice, which the screen reopens with.
+    private func choose(_ mode: CalendarMode) {
+        UserDefaults.standard.set(mode.rawValue, forKey: Self.modeKey)
+        self.mode = mode
+    }
+
+    /// Switch the view, staying in the month on screen between week and month.
+    func show(_ new: CalendarMode) {
+        switch new {
+        case mode: break
+        case .week:
+            let staysOnDay = mode == .list || cal.isDate(firstVisibleDay, equalTo: visibleMonth, toGranularity: .month)
+            focusWeek(on: staysOnDay ? firstVisibleDay : visibleMonthDay)
+        case .month: showMonth()
+        case .list: choose(.list)
+        }
+    }
+
+    /// The list with what `filter` matches, for a link from elsewhere in the app.
+    func showList(_ filter: ActivityFilter) {
+        (listFilter, listQuery) = (filter, "")
+        mode = .list
+        listScrollTick += 1
+    }
+
+    /// The list, for a workout opened from elsewhere.
+    func showList() { mode = .list }
+
     /// Drill from the month into the week grid, scrolled to `day`.
     func focusWeek(on day: Date) {
         let target = cal.startOfDay(for: day)
         weekFocusDay = target
         firstVisibleDay = target
         weekScrollTick += 1
-        mode = .week   // didSet → load() → week window around weekFocusDay
+        choose(.week)   // didSet → load() → week window around weekFocusDay
     }
 
     /// Scroll the week grid to `day` (from a date-strip tap) without changing mode.
@@ -159,7 +214,7 @@ final class CalendarViewModel {
         visibleMonth = Self.monthStart(of: firstVisibleDay)
         monthFocusWeek = TrainingVolume.weekStart(of: firstVisibleDay)
         monthScrollTick += 1
-        mode = .month   // didSet → load()
+        choose(.month)   // didSet → load()
     }
 
     func goToToday() {
@@ -175,6 +230,8 @@ final class CalendarViewModel {
             weekFocusDay = today
             weekScrollTick += 1
             loadWeekWindow(around: today)
+        case .list:
+            listScrollTick += 1
         }
     }
 
@@ -184,7 +241,16 @@ final class CalendarViewModel {
         switch mode {
         case .month: loadWeekWindow(around: monthFocusWeek)
         case .week: loadWeekWindow(around: weekFocusDay)
+        case .list: loadList()
         }
+    }
+
+    /// Only after a change: the screen appears again with every way back from a workout.
+    private func loadList() {
+        let state = (revision: TrainingDataStore.shared.revision, day: cal.startOfDay(for: Date()))
+        if let loadedList, loadedList == state { return }
+        loadedList = state
+        listItems = TrainingDataStore.shared.workoutListItems()
     }
 
     /// The 7 Monday-first days of the week starting at `weekStart` (month grid rows).
@@ -304,6 +370,11 @@ final class CalendarViewModel {
     /// Why a paste, duplicate or drop was refused.
     var planRejection: [String]?
 
+    /// Today while its month is on screen, else the month's first day.
+    private var visibleMonthDay: Date {
+        cal.isDate(.now, equalTo: visibleMonth, toGranularity: .month) ? cal.startOfDay(for: .now) : visibleMonth
+    }
+
     /// The day a plan started from the header lands on: today while it is on
     /// screen, else the first day shown.
     func newPlanDay(visibleCount: Int) -> Date {
@@ -313,7 +384,9 @@ final class CalendarViewModel {
             let end = cal.date(byAdding: .day, value: visibleCount, to: firstVisibleDay) ?? firstVisibleDay
             return (firstVisibleDay..<end).contains(today) ? today : firstVisibleDay
         case .month:
-            return cal.isDate(today, equalTo: visibleMonth, toGranularity: .month) ? today : visibleMonth
+            return visibleMonthDay
+        case .list:
+            return today
         }
     }
 
@@ -338,7 +411,7 @@ final class CalendarViewModel {
         }
     }
 
-    func isLighter(_ plan: WorkoutRecord) -> Bool { plan.deload == .applied || plan.awaitsDeload(recoveryWeeks) }
+    func isLighter(_ plan: WorkoutRecord) -> Bool { plan.isLighter(recoveryWeeks) }
 
     // MARK: - Reschedule
 

@@ -2,13 +2,13 @@ import SwiftUI
 
 // MARK: - Calendar nav chrome (glass)
 //
-// The floating glass control layer above the grid, mirroring Apple Calendar. The
-// control row carries the month on the left — a back pill that zooms out in week
-// mode, the screen's big title in month mode — and on the right the "+" menu (a new
-// plan per sport, on today while it is on screen; the week's free days) and, on a wide
-// layout, the library toggle; iPhone keeps the library in the "+" menu. Below it, week mode shows a date strip of the visible week that
-// highlights the selected day and the columns currently on screen and tabs to a
-// day; month mode shows the weekday letters.
+// The floating glass control layer above the calendar, on one row in every view: the
+// month on screen as the title, the Week / Month / List switch (its words where there
+// is room for them), Today, the "+" menu (a new plan per sport, on today while it is on
+// screen; the week's free days) and, on a wide layout, the library toggle; iPhone keeps
+// the library in the "+" menu. The row below belongs to the view: a date strip of the
+// visible week that highlights the selected day and the columns on screen, the month's
+// weekday letters, the list's search and sport filter.
 
 struct CalendarNavBar: View {
     @Bindable var viewModel: CalendarViewModel
@@ -21,43 +21,74 @@ struct CalendarNavBar: View {
         VStack(spacing: Theme.Spacing.s) {
             GlassEffectContainer(spacing: Theme.Spacing.s) {
                 HStack(spacing: Theme.Spacing.s) {
-                    leftPill
-                    Spacer(minLength: Theme.Spacing.s)
+                    Text(viewModel.monthLabel)
+                        .font(wide ? .largeTitle.weight(.bold) : .title2.weight(.bold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                    modeSwitch
                     todayPill
                     if wide { libraryToggle }
                     controls
                 }
             }
-            if viewModel.mode == .week {
-                dateStrip
-            } else {
-                monthHeader
+            switch viewModel.mode {
+            case .week: dateStrip
+            case .month: monthHeader
+            case .list: listControls
             }
         }
     }
 
-    // Week mode: chevron + month name in a pill (tap zooms out to the month). Month
-    // mode: the month name as the screen's big title, on the same row as the controls.
-    @ViewBuilder
-    private var leftPill: some View {
-        if viewModel.mode == .week {
-            Button { viewModel.showMonth() } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.left").font(.subheadline.weight(.semibold))
-                    Text(viewModel.monthLabel).font(.title3.weight(.semibold))
+    private var modeSwitch: some View {
+        SegmentedPicker("View", selection: Binding { viewModel.mode } set: { viewModel.show($0) },
+                        options: CalendarMode.allCases, icon: wide ? nil : \.icon, label: \.label)
+    }
+
+    // MARK: List controls
+
+    private var listControls: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            HStack(spacing: Theme.Spacing.s) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Name, sport or month", text: $viewModel.listQuery)
+                    .textFieldStyle(.plain)
+                    .autocorrectionDisabled()
+                if !viewModel.listQuery.isEmpty {
+                    Button { viewModel.listQuery = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, Theme.Spacing.m)
-                .headerSegment()
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, Theme.Spacing.s)
             .headerPill()
-        } else {
-            Text(viewModel.monthLabel).font(.largeTitle.weight(.bold))
+            sportFilter
         }
+    }
+
+    private var sportFilter: some View {
+        Menu {
+            Picker("Sport", selection: $viewModel.listFilter) {
+                ForEach(ActivityFilter.allCases, id: \.self) { Text($0.label).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: Theme.Spacing.xs) {
+                Text(viewModel.listFilter.label)
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+            }
+            .font(.subheadline.weight(.semibold))
+            .headerSegment()
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .headerPill()
     }
 
     // Month mode: the weekday row, indented to line up with the grid's week-number
-    // gutter. The month name itself sits on the control row above.
+    // gutter.
     private var monthHeader: some View {
         HStack(spacing: 0) {
             Spacer().frame(width: CalendarLayout.monthGutter)

@@ -1,11 +1,10 @@
 import Foundation
 
-/// A destination of the app. The first eight can be a tab on the phone; the rest are
+/// A destination of the app. The first seven can be a tab on the phone; the rest are
 /// reached through the More page there.
 enum AppArea: String, CaseIterable, Identifiable {
-    case dashboard, coach, calendar, activities
+    case dashboard, coach, calendar, statistics
     case seasonPlan = "season_plan"
-    case statistics
     case tissueLoad = "tissue_load"
     case settings
     case library, routes, performance
@@ -17,7 +16,6 @@ enum AppArea: String, CaseIterable, Identifiable {
         case .dashboard: "Dashboard"
         case .coach: "Coach"
         case .calendar: "Calendar"
-        case .activities: "Activities"
         case .seasonPlan: "Season Plan"
         case .statistics: "Statistics"
         case .tissueLoad: "Tissue Load"
@@ -33,7 +31,6 @@ enum AppArea: String, CaseIterable, Identifiable {
         case .dashboard: "chart.xyaxis.line"
         case .coach: "bubble.left.and.bubble.right.fill"
         case .calendar: "calendar"
-        case .activities: "figure.run"
         case .seasonPlan: "flag.checkered"
         case .statistics: "chart.bar.xaxis"
         case .tissueLoad: "figure.strengthtraining.traditional"
@@ -44,20 +41,21 @@ enum AppArea: String, CaseIterable, Identifiable {
         }
     }
 
-    static let tabs: [AppArea] = [.dashboard, .coach, .calendar, .activities,
-                                  .seasonPlan, .statistics, .tissueLoad, .settings]
+    static let tabs: [AppArea] = [.dashboard, .coach, .calendar, .statistics,
+                                  .seasonPlan, .tissueLoad, .settings]
 
-    /// The iPad's and the Mac's, which have no More page. The library is the calendar's
-    /// inspector there, Performance a page of Settings.
-    static let wideTabs: [AppArea] = [.dashboard, .coach, .calendar, .activities,
-                                      .seasonPlan, .statistics, .tissueLoad, .routes, .settings]
+    /// The iPad's and the Mac's, which have no More page. The iPad's top bar shows the first
+    /// four before it scrolls. The library is the calendar's inspector there, Performance a
+    /// page of Settings.
+    static let wideTabs: [AppArea] = [.dashboard, .coach, .calendar, .statistics,
+                                      .seasonPlan, .tissueLoad, .routes, .settings]
 
     // MARK: Phone tab bar
 
     /// Always in the tab bar: notifications and every "Ask coach" lead to the Coach, and
     /// neither screen has a way back if pushed.
     static let fixedTabs: [AppArea] = [.dashboard, .coach]
-    static let defaultTabBar: [AppArea] = [.dashboard, .coach, .calendar, .activities]
+    static let defaultTabBar: [AppArea] = [.dashboard, .coach, .calendar, .statistics]
     /// Five is the most a phone shows, and More takes the last place.
     static let maxTabBarCount = 4
 
@@ -78,7 +76,7 @@ enum AppArea: String, CaseIterable, Identifiable {
     // MARK: More page
 
     static let moreGroups: [(title: String, areas: [AppArea])] = [
-        ("Training", [.calendar, .activities, .seasonPlan, .library]),
+        ("Training", [.calendar, .seasonPlan, .library]),
         ("Analysis", [.statistics, .performance, .tissueLoad, .routes]),
         ("App", [.settings]),
     ]
