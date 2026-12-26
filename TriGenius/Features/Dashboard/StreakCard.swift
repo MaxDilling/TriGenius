@@ -13,7 +13,11 @@ struct StreakCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             CardHeader(title: DashboardSection.streak.displayName, color: Theme.Palette.streak)
-            StreakReadout(streak: streak)
+            HStack(spacing: Theme.Spacing.m) {
+                StreakReadout(streak: streak)
+                Spacer(minLength: 0)
+                StreakMascot(mood: streak.mood)
+            }
             WeekStrip(weeks: streak.weeks.suffix(Self.shownWeeks))
         }
         .contentCard()

@@ -37,7 +37,7 @@ Up Next ends with "Plan n free days" when the week needs sessions and an AI is s
 
 ## Gamification (`AppSettings.gamification`)
 
-The playful layer, off by default; Settings, App switches it, `AthleteSettingsSync` mirrors it. While it is off, `DashboardSection.streak` is neither computed, shown nor listed in the layout editor (`AppSettings.isOffered`). On, `StreakCard` stands under Up Next until moved, and leads to `StreakDetailView`, every week with a plan and the rules (`PlanStreak`, `docs/analytics.md`). The tone never scolds: a missed week is an empty circle, and no sentence mentions a lost streak. The milestone celebration is for everyone and does not depend on the switch.
+The playful layer, off by default; Settings, App switches it, `AthleteSettingsSync` mirrors it. While it is off, `DashboardSection.streak` is neither computed, shown nor listed in the layout editor (`AppSettings.isOffered`). On, `StreakCard` stands under Up Next until moved, and leads to `StreakDetailView`, every week with a plan and the rules (`PlanStreak`, `docs/analytics.md`). The tone never scolds: a missed week is an empty circle, and no sentence mentions a lost streak. The card carries a small tortoise (`StreakMascot.swift`, a draft in one file, drawn in a `Canvas`; pinned by `StreakMascotTests`): ready while the week can be kept, proud once it is, resting in a week pinned to 0 TSS, waiting when there is nothing to do. It says nothing the card doesn't, is never sad about a missed week, nods and blinks once when it appears (not with Reduce Motion) and stays out of the coach chat. The milestone celebration is for everyone and does not depend on the switch.
 
 ## Dashboard edit mode (`Features/Dashboard/DashboardEditing.swift`)
 
