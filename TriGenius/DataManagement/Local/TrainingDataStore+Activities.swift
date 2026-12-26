@@ -661,6 +661,19 @@ extension TrainingDataStore {
             .sorted { $0.start > $1.start }
     }
 
+    /// Every completed workout since `since` with its stored details, for the season page.
+    func seasonWorkouts(since: Date) -> [SeasonWorkout] {
+        let perf = Perf.begin("seasonWorkouts"); defer { Perf.end(perf) }
+        var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted && $0.date >= since })
+        descriptor.propertiesToFetch = [\.date, \.startMinute, \.sport, \.durationMinutes, \.tssBasis,
+                                        \.detailsJSON, \.segmentsJSON, \.zoneHistogramData]
+        return ((try? context.fetch(descriptor)) ?? []).map {
+            SeasonWorkout(start: $0.date.addingTimeInterval(Double($0.startMinute ?? 0) * 60), family: $0.family,
+                          minutes: $0.durationMinutes, detailsJSON: $0.detailsJSON, segmentsJSON: $0.segmentsJSON,
+                          zoneHistogramData: $0.zoneHistogramData, hasEnteredTSS: $0.hasEnteredTSS)
+        }
+    }
+
     /// Every completed workout the athlete rated or annotated, for the feedback
     /// export. Fetches only the columns it reads, never the streams.
     func workoutFeedback() -> [[String: Any]] {

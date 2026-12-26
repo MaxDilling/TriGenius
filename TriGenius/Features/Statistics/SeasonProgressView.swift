@@ -136,12 +136,106 @@ private struct SeasonHoursChart: View {
     }
 }
 
+/// The season's endurance TSS beside the year before, each scored with the thresholds of
+/// its day, then both with those the athlete has now.
+private struct SeasonLoadCard: View {
+    let comparison: SeasonComparison
+    /// Nil without a year before, or while it is being computed.
+    let rescore: SeasonRescore?
+
+    var body: some View {
+        let load = comparison.volume.load, previous = comparison.previous?.load
+        let isComparable = previous.map { Self.isComparable(load, $0) } ?? false
+        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                if let previous, isComparable {
+                    pair(load, previous)
+                } else {
+                    Text(Self.format(load.tss)).font(.title.bold()).monospacedDigit()
+                }
+                gaps(load, previous, "has no TSS")
+            }
+            if isComparable, let rescore {
+                Divider()
+                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                    Text("With today's thresholds").font(.subheadline.weight(.semibold))
+                    if Self.isComparable(rescore.load, rescore.previous) {
+                        pair(rescore.load, rescore.previous)
+                        footnote("The fitter you are, the less TSS the same workout gives. Here both years are scored with your thresholds of today, so the same work counts the same.")
+                    }
+                    gaps(rescore.load, rescore.previous, "can't be scored again")
+                }
+            }
+        }
+        .cardTitle("TSS")
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentCard()
+    }
+
+    private static func format(_ tss: Double) -> String { "\(Int(tss.rounded()).formatted()) TSS" }
+
+    private static func isComparable(_ a: SeasonLoad, _ b: SeasonLoad) -> Bool {
+        min(a.coverage, b.coverage) >= SeasonLoad.minCoverage
+    }
+
+    /// What the totals miss: "9 % of the endurance time in 2026 has no TSS and is left out."
+    @ViewBuilder private func gaps(_ load: SeasonLoad, _ previous: SeasonLoad?, _ reason: String) -> some View {
+        let year = comparison.season.year
+        let missing = [(year, load)] + (previous.map { [(year - 1, $0)] } ?? [])
+        let parts = missing.compactMap { year, load -> String? in
+            let percent = Int(((1 - load.coverage) * 100).rounded())
+            return percent > 0 ? "\(percent)\u{00A0}% of the endurance time in \(String(year))" : nil
+        }
+        if !parts.isEmpty {
+            let isTooMuch = previous.map { !Self.isComparable(load, $0) } ?? false
+            footnote("\(parts.joined(separator: " and ")) \(reason)\(isTooMuch ? ", too much to compare the years" : " and is left out").")
+        }
+    }
+
+    @ViewBuilder private func pair(_ load: SeasonLoad, _ previous: SeasonLoad) -> some View {
+        difference(load, previous)
+        bars(load, previous)
+    }
+
+    private func difference(_ load: SeasonLoad, _ previous: SeasonLoad) -> some View {
+        Text(SeasonComparison.difference(load.tss, previous.tss, Self.format)
+                .map { "\($0) than \(comparison.previousName)" } ?? "As much as \(comparison.previousName)")
+            .font(.subheadline).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func bars(_ load: SeasonLoad, _ previous: SeasonLoad) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: Theme.Spacing.s, verticalSpacing: Theme.Spacing.xs) {
+            bar(comparison.season.year, load, Theme.Palette.fitness, of: max(load.tss, previous.tss))
+            bar(comparison.season.year - 1, previous, Theme.Palette.plan.opacity(0.45), of: max(load.tss, previous.tss))
+        }
+    }
+
+    private func bar(_ year: Int, _ load: SeasonLoad, _ color: Color, of most: Double) -> some View {
+        GridRow {
+            Text(String(year)).font(.caption).foregroundStyle(.secondary)
+            GeometryReader { proxy in
+                Capsule().fill(color).frame(width: most > 0 ? proxy.size.width * load.tss / most : 0)
+            }
+            .frame(height: 10)
+            Text(Int(load.tss.rounded()).formatted()).font(.subheadline.weight(.semibold))
+                .gridColumnAlignment(.trailing)
+        }
+        .monospacedDigit()
+    }
+
+    private func footnote(_ text: String) -> some View {
+        Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 // MARK: - Page
 
 struct SeasonProgressView: View {
     @State private var year = Calendar.current.component(.year, from: .now)
     @State private var years: [Int] = []
     @State private var comparison: SeasonComparison?
+    @State private var rescore: SeasonRescore?
     @State private var signals: [SeasonSignal] = []
     /// Nil while they are being computed.
     @State private var markers: [SeasonMarker]?
@@ -190,20 +284,28 @@ struct SeasonProgressView: View {
         let year = year
         years = Season.all(firstWorkout: store.firstWorkoutDate, today: .now).map(\.year)
         let new = SeasonComparison.current(year: year)
-        if comparison?.season.year != year { markers = nil }
+        if comparison?.season.year != year { (markers, rescore) = (nil, nil) }
         comparison = new
         signals = PerformanceMetric.all.filter { $0.group == .recovery || $0.key == "weight_kg" }.compactMap { metric in
             SeasonSignal(metric.key, points: store.storedHistory(metric.key, since: new.season.start),
                          season: new.season, minChange: metric.minDelta)
         }
         let history = store.performanceHistory()
-        // The CP posterior behind the cycling markers takes too long for the main actor.
+        let workouts = new.previous == nil ? [] : store.seasonWorkouts(since: new.season.previous().start)
+        // The CP posterior behind the cycling markers and thresholds takes too long for the
+        // main actor, as does scoring two seasons.
+        async let rescored = Task.detached(priority: .userInitiated) {
+            let perf = Perf.begin("SeasonRescore"); defer { Perf.end(perf) }
+            return workouts.isEmpty ? nil
+                : SeasonRescore(workouts, season: new.season, snapshot: history.snapshot(asOf: .now, resolving: nil))
+        }.value
         let found = await Task.detached(priority: .userInitiated) {
             let perf = Perf.begin("SeasonMarker.all"); defer { Perf.end(perf) }
             return SeasonMarker.all(history, season: new.season)
         }.value
+        let load = await rescored
         guard !Task.isCancelled, year == self.year else { return }
-        markers = found
+        (markers, rescore) = (found, load)
     }
 
     // MARK: What you did
@@ -221,6 +323,7 @@ struct SeasonProgressView: View {
                 }
             }
             .contentCard()
+            if comparison.volume.load.tss > 0 { SeasonLoadCard(comparison: comparison, rescore: rescore) }
             rows(comparison.volume.sports) { sport in
                 sportRow(sport, comparison)
             }
@@ -244,7 +347,9 @@ struct SeasonProgressView: View {
             before.map { SeasonComparison.difference(total(sport), total($0), format) ?? "As much" }
                 ?? "None \(comparison.previousName)"
         }
-        let sessions = "\(sport.sessions) \(sport.sessions == 1 ? "session" : "sessions")"
+        // Strength is no part of the TSS above; what it adds stands here.
+        let load = sport.family == .strength ? sport.load.label() : nil
+        let sessions = ["\(sport.sessions) \(sport.sessions == 1 ? "session" : "sessions")", load].compactMap(\.self).joined(separator: " · ")
         return HStack(spacing: Theme.Spacing.m) {
             Image(systemName: sport.family.icon).foregroundStyle(sport.family.color).frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {

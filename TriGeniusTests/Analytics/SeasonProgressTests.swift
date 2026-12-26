@@ -84,6 +84,84 @@ private func workout(_ day: Date, _ sport: String = "running", minutes: Double =
     #expect(comparison.previousHours.isEmpty)
 }
 
+// MARK: Load
+
+@Test @MainActor func aSeasonsTSSIsEnduranceOnly() {
+    let strength = ActivityListItem(WorkoutRecord(id: "s", source: "garmin", date: date(2026, 1, 3), sport: "strength_training",
+                                                  name: "Gym", durationMinutes: 60, tss: 30), strengthSets: [])
+    let unscored = ActivityListItem(WorkoutRecord(id: "u", source: "garmin", date: date(2026, 1, 4), sport: "walking",
+                                                  name: "Walk", durationMinutes: 40), strengthSets: nil)
+    let volume = SeasonVolume([workout(date(2026, 1, 2)), workout(date(2026, 1, 5)), strength, unscored],
+                              season: running, firstWorkout: date(2025, 12, 31))
+    #expect(volume.load.tss == 100)
+    // 120 of 160 endurance minutes.
+    #expect(volume.load.coverage == 0.75)
+    #expect(volume.sports.first { $0.family == .strength }?.load == TrainingLoad(strengthTSS: 30))
+}
+
+private func stored(_ day: Date, _ details: [String: Any], segments: [WorkoutSegment] = [], histogram: Data = Data(),
+                    entered: Bool = false) -> SeasonWorkout {
+    SeasonWorkout(start: day, family: SportFamily(sportKey: details["sport"] as? String ?? ""),
+                  minutes: Coerce.double(details["duration_minutes"]) ?? 0, detailsJSON: String(compactJSON: details),
+                  segmentsJSON: segments.isEmpty ? "" : WorkoutSegments.encode(segments), zoneHistogramData: histogram,
+                  hasEnteredTSS: entered)
+}
+
+private func ride(_ watts: Int) -> [String: Any] {
+    ["sport": "cycling", "duration_minutes": 60, "cycling": ["normalized_power_w": watts]]
+}
+
+private let now = {
+    var snapshot = PerformanceSnapshot()
+    snapshot.cyclingFTP = 250
+    snapshot.lactateThrHR = 160
+    return snapshot
+}()
+
+@Test func bothSeasonsAreScoredWithOneThreshold() {
+    // An hour at 200 W is (200 / 250)² = 64 TSS in either year.
+    let rescore = SeasonRescore([stored(date(2026, 2, 1), ride(250)), stored(date(2025, 2, 1), ride(200)),
+                                 stored(date(2025, 2, 2), ride(200), entered: true), stored(date(2025, 5, 1), ride(200))],
+                                season: running, snapshot: now)
+    #expect(rescore.load == SeasonLoad([(60, 100)]))
+    #expect(rescore.previous.tss == 64)
+    #expect(rescore.previous.coverage == 0.5)
+}
+
+@Test func onlyWhatReadsTodaysThresholdsIsRescored() {
+    let day = date(2026, 2, 1)
+    #expect(TSSScoring.rescored(stored(day, ride(200)), snapshot: now) == 64)
+    #expect(TSSScoring.rescored(stored(day, ride(200), entered: true), snapshot: now) == nil)
+    // An hour at threshold heart rate, 100 TSS × 0.769, from the histogram. The zone seconds
+    // alone were bucketed against the threshold of the day.
+    let walk: [String: Any] = ["sport": "hiking", "duration_minutes": 60, "hr_zones_seconds": ["z2": 3600],
+                               "hr_zones_bounds": [130, 143, 151, 163]]
+    let histogram = ZoneHistogram.encode([.heartRate: [(value: 160, seconds: 3600)]])
+    #expect(TSSScoring.rescored(stored(day, walk, histogram: histogram), snapshot: now) == 77)
+    #expect(TSSScoring.rescored(stored(day, walk), snapshot: now) == nil)
+    // A swim without CSS gets the typical intensity, whatever the athlete can do.
+    let swim: [String: Any] = ["sport": "lap_swimming", "duration_minutes": 60, "distance_km": 2]
+    #expect(TSSScoring.rescored(stored(day, swim), snapshot: now) == nil)
+    var css = now
+    css.cssPaceSeconds = 180
+    #expect(TSSScoring.rescored(stored(day, swim), snapshot: css) == 100)
+}
+
+@Test func aRaceIsRescoredWholeOrNotAtAll() {
+    func race(_ run: [String: Any]) -> SeasonWorkout {
+        stored(date(2026, 2, 1), ["sport": "multi_sport", "duration_minutes": 120], segments: [
+            WorkoutSegment(offsetSeconds: 0, sourceId: "a", tss: 50, details: ride(200)),
+            WorkoutSegment(offsetSeconds: 3600, details: ["sport": "transition", "duration_minutes": 2]),
+            WorkoutSegment(offsetSeconds: 3720, sourceId: "b", tss: 60, details: run),
+        ])
+    }
+    var fast = now
+    fast.lactateThrPaceSeconds = 300
+    let run: [String: Any] = ["sport": "running", "duration_minutes": 60, "running": ["normalized_pace_s_per_km": 300]]
+    #expect(TSSScoring.rescored(race(run), snapshot: fast) == 164)
+    #expect(TSSScoring.rescored(race(run), snapshot: now) == nil)
+}
+
 // MARK: Markers
 
 private let estimate = MarkerReading.Basis.estimate(maxHR: 190)

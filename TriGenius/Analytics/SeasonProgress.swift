@@ -46,12 +46,54 @@ nonisolated struct Season: Hashable, Identifiable, Sendable {
     }
 }
 
+/// A completed workout as stored, for what the season page computes from its details.
+nonisolated struct SeasonWorkout: Sendable {
+    let start: Date
+    let family: SportFamily
+    let minutes: Double
+    let detailsJSON: String, segmentsJSON: String
+    let zoneHistogramData: Data
+    let hasEnteredTSS: Bool
+}
+
+/// The endurance TSS of a season. Strength counts in points and is no part of it.
+nonisolated struct SeasonLoad: Equatable, Sendable {
+    let tss: Double
+    /// The share of the endurance training time that has a TSS.
+    let coverage: Double
+
+    init(_ workouts: [(minutes: Double, tss: Double?)]) {
+        tss = workouts.reduce(0) { $0 + ($1.tss ?? 0) }
+        let minutes = workouts.reduce(0) { $0 + $1.minutes }
+        coverage = minutes > 0 ? workouts.reduce(0) { $0 + ($1.tss == nil ? 0 : $1.minutes) } / minutes : 0
+    }
+
+    /// Below this share a total says more about the gaps than about the training.
+    static let minCoverage = 0.9
+}
+
+/// Both seasons' endurance workouts scored with one and the same thresholds, so equal work
+/// counts equally in both.
+nonisolated struct SeasonRescore: Equatable, Sendable {
+    let load: SeasonLoad, previous: SeasonLoad
+
+    init(_ workouts: [SeasonWorkout], season: Season, snapshot: PerformanceSnapshot, calendar: Calendar = .current) {
+        func load(_ season: Season) -> SeasonLoad {
+            SeasonLoad(workouts.filter { $0.family != .strength && season.contains($0.start) }
+                .map { ($0.minutes, TSSScoring.rescored($0, snapshot: snapshot)) })
+        }
+        self.load = load(season)
+        previous = load(season.previous(calendar: calendar))
+    }
+}
+
 /// What the athlete did.
 nonisolated struct SeasonVolume: Sendable {
     struct Sport: Identifiable, Sendable {
         let family: SportFamily
         let distanceKm: Double, minutes: Double
         let sessions: Int
+        let load: TrainingLoad
         var id: SportFamily { family }
     }
 
@@ -64,6 +106,7 @@ nonisolated struct SeasonVolume: Sendable {
 
     let minutes: Double
     let workouts: Int
+    let load: SeasonLoad
     let sports: [Sport]
     /// Ends on the season's last day so far; empty without a workout.
     let hours: [Day]
@@ -78,9 +121,10 @@ nonisolated struct SeasonVolume: Sendable {
         let total = ActivityList.totals(items, sport: nil)
         minutes = total.durationMinutes
         workouts = total.sessions
+        load = SeasonLoad(items.filter { $0.family != .strength }.map { ($0.durationMinutes, $0.load.tss > 0 ? $0.load.tss : nil) })
         sports = SportFamily.allCases.compactMap { family in
             let t = ActivityList.totals(items, sport: family)
-            return t.sessions > 0 ? Sport(family: family, distanceKm: t.distanceKm, minutes: t.durationMinutes, sessions: t.sessions) : nil
+            return t.sessions > 0 ? Sport(family: family, distanceKm: t.distanceKm, minutes: t.durationMinutes, sessions: t.sessions, load: t.load) : nil
         }
         func dayCount(from: Date) -> Int { calendar.dateComponents([.day], from: from, to: season.end).day ?? 0 }
         let perDay = Dictionary(grouping: items) { calendar.startOfDay(for: $0.start) }

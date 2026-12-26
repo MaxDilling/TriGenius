@@ -80,6 +80,45 @@ nonisolated enum TSSScoring {
         return (round2(distanceKm), round1(total), "segments: " + bases.joined(separator: " + "))
     }
 
+    /// Re-bucketing input for one multisport row: each leg's stored histogram, keyed
+    /// the way `scoreSegments` looks legs up.
+    static func legZoneSamples(_ segments: [WorkoutSegment]) -> [String: ZoneSamples] {
+        Dictionary(segments.compactMap { s in
+            s.sourceId.flatMap { id in ZoneHistogram.decode(s.zoneHistogramData).map { (id, $0) } }
+        }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// What a stored workout scores against `snapshot` instead of the thresholds of its own
+    /// day; the stored score stays. Nil where any part of the number would still be the old
+    /// one: a TSS the athlete entered, or a score that doesn't read `snapshot`.
+    static func rescored(_ workout: SeasonWorkout, snapshot: PerformanceSnapshot) -> Double? {
+        guard !workout.hasEnteredTSS else { return nil }
+        // Without a histogram the heart-rate score reads seconds bucketed against the old
+        // threshold; a swim without CSS or distance gets the typical intensity whatever the
+        // thresholds are.
+        func isCurrent(_ basis: String?, distanceKm: Double) -> Bool {
+            switch basis {
+            case TSSCalculator.Basis.hrZones.label: false
+            case TSSCalculator.Basis.swimDuration.label: snapshot.cssPaceSeconds != nil && distanceKm > 0
+            default: true
+            }
+        }
+        guard workout.segmentsJSON.isEmpty else {
+            var segments = WorkoutSegments.decode(workout.segmentsJSON)
+            let scoredBefore = segments.map { $0.tss != nil }
+            let tss = scoreSegments(&segments, snapshot: snapshot, zoneSamples: legZoneSamples(segments)).tss
+            let isWhole = zip(segments, scoredBefore).allSatisfy { leg, before in
+                leg.tss == nil ? !before
+                    : isCurrent(leg.tssBasis, distanceKm: leg.distanceKm)
+            }
+            return isWhole ? tss : nil
+        }
+        guard var details = workout.detailsJSON.jsonObject else { return nil }
+        let (km, tss, basis) = score(&details, snapshot: snapshot,
+                                     zoneSamples: ZoneHistogram.decode(workout.zoneHistogramData) ?? [:])
+        return isCurrent(basis, distanceKm: km) ? tss : nil
+    }
+
     /// Splits the TSS the athlete entered for a multisport session over its legs, so the
     /// per-sport sums match the total: by the legs' own scores, or by duration when none
     /// has one.

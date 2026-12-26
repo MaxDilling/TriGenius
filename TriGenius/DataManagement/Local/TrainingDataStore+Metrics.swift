@@ -137,14 +137,6 @@ extension TrainingDataStore {
         return history
     }
 
-    /// Re-bucketing input for one multisport row: each leg's stored histogram, keyed
-    /// the way `scoreSegments` looks legs up.
-    private static func legZoneSamples(_ segments: [WorkoutSegment]) -> [String: ZoneSamples] {
-        Dictionary(segments.compactMap { s in
-            s.sourceId.flatMap { id in ZoneHistogram.decode(s.zoneHistogramData).map { (id, $0) } }
-        }, uniquingKeysWith: { a, _ in a })
-    }
-
     /// Re-score every completed activity in place against the current thresholds —
     /// the hook for a threshold opt-in that moves every past date. Time in zone is
     /// re-bucketed from each row's stored `ZoneHistogram`, so the result matches a
@@ -231,7 +223,7 @@ extension TrainingDataStore {
         if !r.segmentsJSON.isEmpty {
             var segments = WorkoutSegments.decode(r.segmentsJSON)
             let (km, tss, basis) = TSSScoring.scoreSegments(
-                &segments, snapshot: snapshot, zoneSamples: legZoneSamples(segments))
+                &segments, snapshot: snapshot, zoneSamples: TSSScoring.legZoneSamples(segments))
             r.segmentsJSON = WorkoutSegments.encode(segments)
             (r.distanceKm, r.tss, r.tssBasis) = (km, tss, basis)
         } else if var details = r.detailsJSON.jsonObject {
