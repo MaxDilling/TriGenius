@@ -61,13 +61,9 @@ struct StatisticsView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .rangeBar($viewModel.range)
-        .task {
-            viewModel.load()
-            await viewModel.loadMetrics()
-        }
+        .task { await viewModel.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in
-            viewModel.load()
-            Task { await viewModel.loadMetrics() }
+            Task { await viewModel.refresh() }
         }
     }
 

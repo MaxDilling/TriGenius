@@ -43,6 +43,14 @@ final class StatisticsViewModel {
     private(set) var histories: [String: [MetricPoint]] = [:]
     private(set) var metricsLoaded = false
 
+    /// Everything `load` reads besides the range.
+    private struct Inputs: Equatable {
+        var revision = TrainingDataStore.shared.revision
+        var creditFactor = AppSettings.storedCreditFactor()
+        var day = Calendar.current.startOfDay(for: .now)
+    }
+    private var loaded: Inputs?
+    private var loadedMetrics: Inputs?
     private var records: [WorkoutRecord] = []
     private var weeks = 0
     private var routeLoad: Task<Void, Never>?
@@ -52,7 +60,19 @@ final class StatisticsViewModel {
         self.range = range
     }
 
+    /// Loads what has changed since the last time: the screen appears again with every tab
+    /// change and every way back from a detail page.
+    func refresh() async {
+        let inputs = Inputs()
+        if loaded != inputs { load() }
+        guard loadedMetrics != inputs else { return }
+        await loadMetrics()
+        // Leaving the screen cancels the task with markers still open.
+        if !Task.isCancelled { loadedMetrics = inputs }
+    }
+
     func load() {
+        loaded = Inputs()
         let now = Date()
         let result = PMCEngine.current()
         pmc = result

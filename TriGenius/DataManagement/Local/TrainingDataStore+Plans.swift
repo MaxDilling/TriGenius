@@ -295,8 +295,9 @@ extension TrainingDataStore {
         if let hit = (try? context.fetch(
             FetchDescriptor<WorkoutRecord>(predicate: #Predicate { candidates.contains($0.id) && $0.isCompleted })
         ))?.first { return hit }
+        // Narrowed in the store: every chat card of an open plan comes through here.
         return (try? context.fetch(
-            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted })
+            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted && $0.externalRefsJSON.contains(id) })
         ))?.first { rec in
             rec.externalRefs[Self.completedRefKey].map { candidates.contains($0) } == true
         }
