@@ -47,7 +47,9 @@ extension TrainingDataStore {
     /// once and kept until the rows or settings it reads change (`Resolved`).
     /// `adding` contributes HR evidence the store doesn't hold yet — the activities of
     /// an ingest pass in flight (see `ingest`); it never enters the cache.
-    func performanceHistory(adding incoming: [PerformanceHistory.ActivityEvidence] = []) -> PerformanceHistory {
+    /// `workouts` is every stored row, from a caller that already fetched them.
+    func performanceHistory(adding incoming: [PerformanceHistory.ActivityEvidence] = [],
+                            workouts: [WorkoutRecord]? = nil) -> PerformanceHistory {
         let settings = resolvedUnder()
         if incoming.isEmpty, !inputsStale, let resolved, resolved.settings == settings {
             return resolved.history
@@ -68,27 +70,26 @@ extension TrainingDataStore {
         let records = (try? context.fetch(FetchDescriptor<PerformanceMetricRecord>(
             predicate: #Predicate { keys.contains($0.metricKey) }))) ?? []
         for r in records { mix(r.metricKey, r.date, r.value, r.source) }
-        // Only fetched when an estimate that reads it is switched on: `WorkoutRecord`
-        // has no partial fault here, so the fetch materializes every stored stream blob.
-        var rows: [WorkoutRecord] = []
+        // One pass for evidence and session dates, only when an estimate that reads them is
+        // switched on: `WorkoutRecord` has no partial fault here, so a fetch materializes
+        // every stored stream blob.
+        var rows: [WorkoutRecord] = [], sessions: [Date] = []
         if wantsEvidence {
-            rows = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
-                predicate: #Predicate {
-                    $0.isCompleted && ($0.steadyHR20 > 0 || $0.paceHRProfileJSON != ""
-                                       || $0.submaxProfileJSON != "" || $0.wPrimeFloorsJSON != "")
-                }))) ?? []
+            let completed = (workouts ?? (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+                predicate: #Predicate { $0.isCompleted }))) ?? []).filter(\.isCompleted)
+            rows = completed.filter {
+                $0.steadyHR20 > 0 || $0.paceHRProfileJSON != ""
+                    || $0.submaxProfileJSON != "" || $0.wPrimeFloorsJSON != ""
+            }
             for r in rows {
                 mix(r.id, r.date, r.steadyHR20, r.peakHR, r.paceHRProfileJSON, r.submaxProfileJSON,
                     r.wPrimeFloorsJSON, r.sport)
             }
-        }
-        // Detraining counts idle days from the last session of *any* sport, for both filters.
-        var sessions: [Date] = []
-        if wantsSessions {
-            var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted })
-            descriptor.propertiesToFetch = [\.date]
-            sessions = ((try? context.fetch(descriptor)) ?? []).map(\.date)
-            for date in sessions { mix(date) }
+            // Detraining counts idle days from the last session of *any* sport, for both filters.
+            if wantsSessions {
+                sessions = completed.map(\.date)
+                for date in sessions { mix(date) }
+            }
         }
         if incoming.isEmpty, let resolved, resolved.settings == settings, resolved.fingerprint == fingerprint {
             inputsStale = false

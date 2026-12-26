@@ -285,8 +285,9 @@ final class TrainingDataStore {
     /// ids — a local plan next to the `garmin:` mirror another device created
     /// before the merge delivered the local row, or the same completed actuals
     /// folded into two such rows (double-counting the load). Does not save.
-    func dedupeWorkouts() {
-        var rows = (try? context.fetch(FetchDescriptor<WorkoutRecord>())) ?? []
+    /// `workouts` is every stored row, from a caller that already fetched them.
+    func dedupeWorkouts(_ workouts: [WorkoutRecord]? = nil) {
+        var rows = workouts ?? (try? context.fetch(FetchDescriptor<WorkoutRecord>())) ?? []
         guard rows.count > 1 else { return }
         // 1) Same row id — a plain CloudKit re-insert.
         rows = collapse(rows) { $0.id }

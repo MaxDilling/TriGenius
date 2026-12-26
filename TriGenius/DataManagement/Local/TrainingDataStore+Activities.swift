@@ -29,15 +29,17 @@ extension TrainingDataStore {
         // all. Reading the batch's evidence first and resolving the thresholds with it
         // makes the pass self-consistent: no re-score afterwards to get the same answer.
         let evidence = incoming.map(Self.evidence)
-        let history = performanceHistory(adding: evidence)
+        // Every row once for the whole pass: thresholds, plan links and dedup all read them,
+        // and materializing the table is what an ingest costs.
+        var rows = (try? context.fetch(FetchDescriptor<WorkoutRecord>())) ?? []
+        let history = performanceHistory(adding: evidence, workouts: rows)
         // Plans keyed by their completion link: a folded plan refreshes its actuals
         // in place on re-sync; an open plan absorbs the linked activity when it
         // arrives. `externalRefs` is JSON-decoded, so it can't sit in a
-        // `#Predicate` — one fetch + decode pass serves the whole batch.
+        // `#Predicate` — one decode pass serves the whole batch.
         var foldedPlans: [String: WorkoutRecord] = [:]
         var linkedOpenPlans: [String: WorkoutRecord] = [:]
-        for plan in (try? context.fetch(FetchDescriptor<WorkoutRecord>(
-            predicate: #Predicate { $0.isPlanned }))) ?? [] {
+        for plan in rows where plan.isPlanned {
             guard let aid = plan.externalRefs[Self.completedRefKey] else { continue }
             if plan.isCompleted { foldedPlans[aid] = plan } else { linkedOpenPlans[aid] = plan }
         }
@@ -53,6 +55,7 @@ extension TrainingDataStore {
                 if let stray = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
                     predicate: #Predicate { $0.id == id && !$0.isPlanned })))?.first {
                     context.delete(stray)
+                    rows.removeAll { $0 === stray }
                 }
             // 2) An existing row already keyed by this activity id → update in place.
             } else if let existing = (try? context.fetch(
@@ -65,11 +68,12 @@ extension TrainingDataStore {
             } else {
                 record = WorkoutRecord(id: a.id, source: a.source, date: a.date, sport: a.sport, name: a.name)
                 context.insert(record)
+                rows.append(record)
             }
             Self.applyCompleted(CompletedSection(a, scored: scored), to: record)
             applyOverrides(record, history: history)
         }
-        dedupeWorkouts()
+        dedupeWorkouts(rows)
         try? context.save()
         markChanged()
     }
