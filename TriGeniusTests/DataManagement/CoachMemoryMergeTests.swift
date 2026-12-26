@@ -81,7 +81,7 @@ final class CoachMemoryMergeTests {
     /// be among them.
     @Test func onlyTheChangedFieldIsSaved() throws {
         let memory = CoachMemory(store: store)
-        memory.updateProfile { $0.name = "Kim"; $0.goals = ["Marathon"]; $0.coordinates = (48.1, 11.6) }
+        memory.updateProfile { $0.name = "Kim"; $0.goals = ["Marathon"] }
         memory.updateProfile { $0.motivation = "health" }
         #expect(try lastUpdate(ProfileRecord.self) == [\.motivation])
 

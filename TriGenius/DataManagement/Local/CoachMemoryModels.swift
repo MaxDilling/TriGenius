@@ -27,8 +27,6 @@ final class ProfileRecord {
     var goals: [String] = []
     /// The "why" behind the goals — changes coaching trade-offs, not just tone.
     var motivation: String?
-    var latitude: Double?
-    var longitude: Double?
     /// Retained for the append-only CloudKit schema; no longer read — the
     /// onboarding prompt section now gates purely on missing profile data.
     var onboardingComplete: Bool = false

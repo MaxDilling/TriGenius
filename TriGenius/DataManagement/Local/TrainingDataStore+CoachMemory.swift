@@ -23,7 +23,6 @@ extension TrainingDataStore {
         p.name = r.name
         p.goals = r.goals
         p.motivation = r.motivation
-        if let lat = r.latitude, let lon = r.longitude { p.coordinates = (lat, lon) }
         return p
     }
 
@@ -211,8 +210,6 @@ extension TrainingDataStore {
         r.name = p.name
         r.goals = p.goals
         r.motivation = p.motivation
-        r.latitude = p.coordinates?.lat
-        r.longitude = p.coordinates?.lon
     }
 
     /// `stored` is what the row holds already: an equal dictionary or `Codable` array is left

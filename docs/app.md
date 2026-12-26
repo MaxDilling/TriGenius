@@ -113,11 +113,11 @@ The version stands under the last group. A first-launch `MedicalDisclaimerView` 
 
 ## Coach's Notebook (`Features/Notebook/`)
 
-Everything `CoachMemory` keeps about the athlete, readable and editable by hand; Settings, Athlete opens it. `CoachNotebookView` holds name, goals and motivation, the hard limits ("Your coach must respect") apart from the preferences ("Your coach takes into account"), the week, a page per sport (`SportNotesView`), the feedback notes and the location. Rules the code must keep:
+Everything `CoachMemory` keeps about the athlete, readable and editable by hand; Settings, Athlete opens it. `CoachNotebookView` holds name, goals and motivation, the hard limits ("Your coach must respect") apart from the preferences ("Your coach takes into account"), the week, a page per sport (`SportNotesView`) and the feedback notes. Rules the code must keep:
 - **`CoachMemory` stays the only writer.** An entry is saved when its field loses focus, on return, or when the page closes or the app leaves the foreground (`NoteField`, `NoteList`), and only that entry (`replaceEntry`).
 - **One editor per value.** The sports with their split and the strength place and areas are shown here and edited in `WeeklyTargetsView` and `StrengthProfileView`, which it links to.
 - **A stored value outside a picker's choices stays** and is offered as one (`StoredChoicePicker`): the coach writes levels as free text.
-- Feedback older than the prompt's window is listed apart, as no longer read by the coach. The location can only be seen on a map and deleted; nothing in the app reads it.
+- Feedback older than the prompt's window is listed apart, as no longer read by the coach.
 - "Clear Notebook" is `CoachMemory.reset()`: all of the coach memory, the sports, strength profile and feedback included.
 
 ## Siri / App Intents (`AppIntents/`)

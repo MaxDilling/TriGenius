@@ -411,7 +411,6 @@ struct UserProfile: CoachMemorySection {
     var goals: [String] = []
     /// The "why" behind the goals — changes coaching trade-offs, not just tone.
     var motivation: String?
-    var coordinates: (lat: Double, lon: Double)?
 
     // Performance/biometric values. Performance metrics (FTP, CSS, VO2max,
     // lactate-threshold HR, max HR, weight and HR/power zones) live in the SwiftData
@@ -439,11 +438,6 @@ struct UserProfile: CoachMemorySection {
         weightKg = d["weight_kg"] as? Double
         lactateThrHR = d["lactate_threshold_hr"] as? Int
         zones = d["zones"] as? [String: Any] ?? [:]
-        if let coords = d["coordinates"] as? [String: Any],
-           let lat = coords["lat"] as? Double,
-           let lon = coords["lon"] as? Double {
-            coordinates = (lat, lon)
-        }
     }
 
     func toDict() -> [String: Any] {
@@ -455,7 +449,6 @@ struct UserProfile: CoachMemorySection {
         ]
         if let v = name { d["name"] = v }
         if let v = motivation { d["motivation"] = v }
-        if let c = coordinates { d["coordinates"] = ["lat": c.lat, "lon": c.lon] }
         return d
     }
 }

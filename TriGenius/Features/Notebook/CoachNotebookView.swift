@@ -1,4 +1,3 @@
-import MapKit
 import SwiftUI
 
 // MARK: - Coach's Notebook
@@ -211,13 +210,6 @@ struct CoachNotebookView: View {
             } label: {
                 LabeledContent("Your feedback", value: "\(memory.feedbackHistory.count)")
             }
-            if let place = memory.userProfile.coordinates {
-                NavigationLink("Location") {
-                    LocationNoteView(center: .init(latitude: place.lat, longitude: place.lon)) {
-                        memory.updateProfile { $0.coordinates = nil }
-                    }
-                }
-            }
         }
     }
 
@@ -231,36 +223,5 @@ struct CoachNotebookView: View {
                     Text("Deletes everything on this page on all your devices: goals, limits and injuries, preferences, your week with its sports and targets, the strength profile and your feedback. Your workouts and season plan are kept.")
                 }
         }
-    }
-}
-
-// MARK: - Location
-
-private struct LocationNoteView: View {
-    let center: CLLocationCoordinate2D
-    let delete: () -> Void
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        List {
-            Section {
-                Map(initialPosition: .region(MKCoordinateRegion(center: center, latitudinalMeters: 20_000, longitudinalMeters: 20_000)),
-                    interactionModes: []) {
-                    Marker("", coordinate: center)
-                }
-                .frame(height: 260)
-                .listRowInsets(EdgeInsets())
-                Button("Delete Location", role: .destructive) {
-                    delete()
-                    dismiss()
-                }
-            } footer: {
-                Text("Stored with your profile. Neither your coach nor the app uses it.")
-            }
-        }
-        .navigationTitle("Location")
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
     }
 }
