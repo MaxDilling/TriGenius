@@ -2,8 +2,8 @@ import SwiftUI
 
 // MARK: - The squirrel
 //
-// A red squirrel in a racing singlet: flat shapes, one light from the front and above, a face
-// that says little. Drawn in code from a `SquirrelPose`; what differs between two of them is
+// A red squirrel in a racing singlet: flat shapes, one light from the front and above, an
+// open, friendly face. Drawn in code from a `SquirrelPose`; what differs between two of them is
 // the whole body. Only with gamification.
 
 nonisolated struct Squirrel {
@@ -128,15 +128,14 @@ nonisolated struct Squirrel {
     // MARK: Head
 
     /// Around the neck, the nose to the right.
-    private static let skull = Path.outline("-9,9 -20,-6 -21,-24 -12,-38 4,-43 19,-39 30,-29 *41,-20 43,-12 36,-3 26,3 14,11 2,14")
-    private static let muzzle = Path.outline("50,-13 38,-13 27,-10 17,-3 12,6 10,20 50,20")
-    private static let nose = Path.outline("*35,-23.5 41,-21.5 44,-16 *39,-12.5 *36.5,-17")
-    private static let eye = Path.outline("9.5,-24 13,-29.5 19,-29.5 23.5,-24.5 20,-18.5 13,-18.5")
-    private static let eyeRing = Path.outline("9,-22 16,-15.5 24,-19 *25,-23 16,-18.5")
-    private static let closedEye = Path.outline("9,-23 15.5,-19.5 23,-22", isClosed: false)
-    /// With the long tuft of a red squirrel, growing up from the skull.
-    private static let ear = Path.outline("*-11,8 -12.5,-8 -10,-22 *-9.5,-32 -11,-46 *-17,-62 -4,-50 *1.5,-37 *7,-41 *6,-26 10.5,-12 *12,8")
-    private static let earInside = Path.outline("*-5,4 -6.5,-9 -3,-24 3,-14 *6,4")
+    private static let skull = Path.outline("-9,9 -20,-6 -21,-24 -12,-38 4,-43 19,-39 29,-30 37,-22 40,-14 37,-4 28,5 15,11 2,14")
+    private static let muzzle = Path.outline("50,-17 37,-16 28,-12 20,-6 13,4 10,20 50,20")
+    private static let nose = Path.outline("33.5,-22 38,-23.5 42.5,-20 40.5,-15.5 36.5,-16.5")
+    private static let closedEye = Path.outline("7.5,-21.5 14.5,-17 21.5,-20.5", isClosed: false)
+    private static let ear = Path.outline("*-12,8 -14,-8 -11,-23 -3,-33 5,-27 10,-12 *12,8")
+    private static let earInside = Path.outline("*-6,4 -7.5,-9 -3.5,-23 3.5,-12 *6,4")
+    /// The long hair on a red squirrel's ears.
+    private static let tuft = Path.outline("*-11,-20 -12,-33 -13,-44 *-10,-55 -4,-47 *-1.5,-40 1,-44 *4.5,-48 5.5,-37 *5,-24 -3,-29")
 
     private func head(_ context: GraphicsContext) {
         var c = context
@@ -146,6 +145,7 @@ nonisolated struct Squirrel {
             var ear = c
             ear.translateBy(x: x, y: y)
             ear.rotate(by: .degrees(turn))
+            ear.fill(Self.tuft, with: .color(isNear ? coat.shade : coat.far))
             guard isNear else { ear.fill(Self.ear, with: .color(coat.far)); continue }
             Self.fill(ear, Self.ear, coat.fur, coat.shade, depth: 3.5)
             ear.fill(Self.earInside, with: .color(coat.shade))
@@ -156,24 +156,22 @@ nonisolated struct Squirrel {
         inside.fill(Self.muzzle, with: .color(Self.cream))
         c.fill(Self.nose, with: .color(Self.ink))
         eye(c)
-        let mouth = Path.outline("40,-8.5 33,-5.5 26,\(-6 - 1.2 * pose.smile) 23.5,\(-6.5 - 3.6 * pose.smile)", isClosed: false)
+        let mouth = Path.outline("36.5,-10 33,-5.5 27.5,\(-4.5 - 0.5 * pose.smile) 23,\(-7 - 3 * pose.smile)", isClosed: false)
         c.stroke(mouth, with: .color(Self.ink), style: StrokeStyle(lineWidth: 1.9, lineCap: .round))
     }
 
-    /// The upper lid is a nearly level line: that is most of its expression.
+    /// Round and open, without a lid or a brow: a line above it makes the whole animal look angry.
     private func eye(_ c: GraphicsContext) {
-        c.fill(Self.eyeRing, with: .color(Self.cream))
-        guard pose.lid < 0.95 else {
+        guard pose.lid < 0.9 else {
             return c.stroke(Self.closedEye, with: .color(Self.ink), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
         }
-        let lid = -30 + 12 * pose.lid
-        var open = c
-        let back = lid - pose.brow / 2, front = lid + pose.brow / 2
-        open.clip(to: .outline("*5,\(back) *30,\(front) *30,-10 *5,-10"))
-        open.fill(Self.eye, with: .color(Self.ink))
-        open.fill(Path(ellipseIn: CGRect(x: 17.4, y: max(-26.6, lid + 1.6), width: 2.9, height: 2.9)), with: .color(.white))
-        let line = Path.outline("8.5,\(back) 16.5,\(lid) 24.5,\(front)", isClosed: false)
-        c.stroke(line, with: .color(Self.ink), style: StrokeStyle(lineWidth: 1.9, lineCap: .round))
+        func oval(_ width: Double, _ height: Double, x: Double = 15, y: Double = -22) -> Path {
+            Path(ellipseIn: CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height))
+        }
+        let open = 1 - pose.lid
+        c.fill(oval(15.6, 17.2 * open, x: 14.8), with: .color(Self.cream))
+        c.fill(oval(13, 14.5 * open), with: .color(Self.ink))
+        c.fill(oval(4.6, 4.6 * open, x: 17.4, y: -22 - 3.2 * open), with: .color(.white))
     }
 
     // MARK: Acorn

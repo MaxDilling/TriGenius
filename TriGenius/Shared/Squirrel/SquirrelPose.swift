@@ -32,9 +32,7 @@ nonisolated struct SquirrelPose {
     var acorn: (x: Double, y: Double, angle: Double)?
     var ears = -14.0
     /// 0 is a wide open eye, 1 a closed one.
-    var lid = 0.35
-    /// How much lower the lid is at the nose than at the back: up is stern, down is at ease.
-    var brow = 1.0
+    var lid = 0.0
     /// How far the corner of the mouth is up.
     var smile = 1.0
 
@@ -51,7 +49,7 @@ nonisolated struct SquirrelPose {
                             nearLeg: mix(nearLeg, other.nearLeg), farLeg: mix(farLeg, other.farLeg),
                             nearArm: mix(nearArm, other.nearArm), farArm: mix(farArm, other.farArm),
                             acorn: held, ears: mix(ears, other.ears), lid: mix(lid, other.lid),
-                            brow: mix(brow, other.brow), smile: mix(smile, other.smile))
+                            smile: mix(smile, other.smile))
     }
 }
 
@@ -64,7 +62,7 @@ nonisolated extension SquirrelPose {
         farLeg: Leg(leg: [(76, 146, 20), (62, 166, 11), (40, 180, 6)], foot: [(30, 180, 6), (42, 190, 6.5), (56, 195.5, 4.5)]),
         nearArm: Arm(line: [(142, 116, 11), (138, 142, 9), (152, 164, 6.5), (164, 184, 5)], fingers: 52),
         farArm: Arm(line: [(152, 118, 9), (157, 142, 7.5), (168, 162, 6), (182, 184, 5)], fingers: 50),
-        lid: 0.3, smile: 0.2)
+        smile: 0.6)
 
     /// Sitting tall, the week's acorn in its hands.
     static let proud = SquirrelPose(
@@ -74,7 +72,7 @@ nonisolated extension SquirrelPose {
         farLeg: Leg(leg: [(130, 170, 20), (146, 176, 10)], foot: [(140, 192, 7), (160, 192, 7), (184, 195.5, 4.5)]),
         nearArm: Arm(line: [(133, 98, 11), (127, 120, 9.5), (144, 133, 7), (166, 125, 5)], fingers: -28),
         farArm: Arm(line: [(150, 100, 8), (164, 118, 6.5), (174, 116, 5)], fingers: -50),
-        acorn: (182, 104, 14), lid: 0.42, brow: -2, smile: 1)
+        acorn: (182, 104, 14), smile: 1)
 
     /// Flat on its belly, as squirrels lie when they are done.
     static let resting = SquirrelPose(
@@ -94,7 +92,7 @@ nonisolated extension SquirrelPose {
         farLeg: Leg(leg: [(110, 178, 18), (150, 186, 9), (176, 190, 7)], foot: [(180, 192, 7), (194, 180, 6.5), (200, 164, 4.5)]),
         nearArm: Arm(line: [(110, 108, 11), (106, 132, 9), (124, 140, 7), (143, 138, 5)], fingers: 40),
         farArm: Arm(line: [(122, 108, 8), (142, 126, 6), (152, 138, 5)], fingers: 60),
-        lid: 0.55, brow: -2.6, smile: -0.3)
+        smile: 0.5)
 
     /// Bringing an acorn, on two feet.
     static let carrying = SquirrelPose(
@@ -104,7 +102,7 @@ nonisolated extension SquirrelPose {
         farLeg: Leg(leg: [(108, 152, 20), (100, 172, 10), (82, 182, 7)], foot: [(76, 178, 6), (86, 190, 6.5), (100, 195.5, 4.5)]),
         nearArm: Arm(line: [(144, 98, 11), (142, 122, 9), (160, 132, 7), (182, 124, 5)], fingers: -24),
         farArm: Arm(line: [(160, 100, 8), (176, 118, 6.5), (188, 116, 5)], fingers: -50),
-        acorn: (198, 104, 12), lid: 0.35, brow: 0, smile: 0.4)
+        acorn: (198, 104, 12), smile: 0.4)
 
     /// Setting it down in front of itself.
     static let placing = SquirrelPose(
@@ -114,7 +112,7 @@ nonisolated extension SquirrelPose {
         farLeg: Leg(leg: [(84, 160, 20), (72, 176, 10), (58, 184, 7)], foot: [(52, 184, 6), (62, 192, 6.5), (76, 195.5, 4.5)]),
         nearArm: Arm(line: [(140, 134, 11), (142, 156, 9), (164, 166, 6.5), (190, 168, 5)], fingers: -6),
         farArm: Arm(line: [(152, 136, 8), (176, 152, 6), (196, 156, 5)], fingers: -20),
-        acorn: (208, 178, 4), lid: 0.45, smile: 0.8)
+        acorn: (208, 178, 4), smile: 0.8)
 
     /// A leap with the arms up.
     static let finish = SquirrelPose(
@@ -124,7 +122,7 @@ nonisolated extension SquirrelPose {
         farLeg: Leg(leg: [(108, 144, 19), (86, 164, 11), (62, 166, 7)], foot: [(54, 166, 6), (42, 178, 6.5), (34, 194, 4.5)]),
         nearArm: Arm(line: [(140, 88, 11), (122, 74, 9), (104, 54, 7), (98, 30, 5)], fingers: -84),
         farArm: Arm(line: [(156, 86, 8), (180, 74, 7), (196, 54, 5.5), (204, 34, 4.5)], fingers: -70),
-        lid: 0.55, brow: -2, smile: 1.4)
+        smile: 1.4)
 
     /// Holding an acorn out to someone.
     static let giving = SquirrelPose(
@@ -134,7 +132,7 @@ nonisolated extension SquirrelPose {
         farLeg: Leg(leg: [(124, 166, 18), (138, 178, 9)], foot: [(134, 192, 6.5), (152, 192, 7), (174, 195.5, 4.5)]),
         nearArm: Arm(line: [(136, 96, 11), (140, 120, 9), (164, 122, 7), (190, 110, 5)], fingers: -10),
         farArm: Arm(line: [(150, 100, 7), (158, 122, 6), (144, 138, 5)], fingers: 160),
-        acorn: (208, 96, 8), lid: 0.4, brow: -2, smile: 1)
+        acorn: (208, 96, 8), smile: 1)
 
     /// Reaching out for it.
     static let receiving = SquirrelPose(
@@ -144,5 +142,5 @@ nonisolated extension SquirrelPose {
         farLeg: Leg(leg: [(92, 156, 20), (74, 172, 10), (56, 180, 7)], foot: [(48, 180, 6), (58, 190, 6.5), (72, 195.5, 4.5)]),
         nearArm: Arm(line: [(142, 112, 11), (146, 134, 9), (168, 136, 6.5), (190, 122, 5)], fingers: -20),
         farArm: Arm(line: [(154, 112, 8), (174, 116, 6.5), (194, 100, 5)], fingers: -30),
-        lid: 0.2, brow: -1.6, smile: 0.6)
+        smile: 0.6)
 }
