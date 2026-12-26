@@ -146,7 +146,6 @@ nonisolated struct SeasonMarker: Equatable, Identifiable, Sendable {
     let from: Double?
     let since: Date?
     let outcome: Outcome
-    let isEstimate: Bool
     var id: String { key }
 
     /// A comparison spans at least this, so January compares nothing.
@@ -164,7 +163,6 @@ nonisolated struct SeasonMarker: Equatable, Identifiable, Sendable {
         guard let rule = MarkerMilestone.rules[key] else { return nil }
         self.key = key
         value = now.value
-        if case .estimate = now.basis { isEstimate = true } else { isEstimate = false }
         guard now.isSettled else { (from, since, outcome) = (nil, nil, .unsettled); return }
         for day in days {
             guard let then = reading(day), then.isSettled, then.basis == now.basis else { continue }

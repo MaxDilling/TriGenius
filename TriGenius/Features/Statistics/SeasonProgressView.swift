@@ -298,7 +298,7 @@ struct SeasonProgressView: View {
             Spacer(minLength: Theme.Spacing.s)
             VStack(alignment: .trailing, spacing: 2) {
                 ChangeValues(from: marker.from, to: marker.value, metric: metric).font(.subheadline.weight(.semibold))
-                if marker.isEstimate { Text("estimated").font(.caption).foregroundStyle(.secondary) }
+                if marker.outcome == .unsettled { Text("estimated").font(.caption).foregroundStyle(.secondary) }
             }
             Chevron()
         }
