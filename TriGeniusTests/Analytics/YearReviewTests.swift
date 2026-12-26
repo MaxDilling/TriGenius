@@ -61,7 +61,7 @@ private func ride(_ seconds: Int, _ watts: Double) -> PowerCurve.Point {
     let days = review([workout(date(2026, 1, 2)), workout(date(2026, 1, 2), minutes: 30), workout(date(2026, 1, 4), minutes: 45)])
     #expect(days.days.count == 90)
     #expect(days.days.prefix(5).map { ($0 * 1000).rounded() / 1000 } == [0, 90, 0, 45, 0])
-    #expect(days.trainedDays == 2)
+    #expect(days.volume.trainedDays == 2)
 }
 
 @Test @MainActor func onlySwimBikeAndRunMakeTheDistance() {

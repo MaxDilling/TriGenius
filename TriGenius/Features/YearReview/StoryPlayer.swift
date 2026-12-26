@@ -11,6 +11,11 @@ struct StoryPlayer<Page: Hashable, Content: View>: View {
     @Binding var index: Int
     /// False while what follows is still being computed: the first page stays.
     var isReady = true
+    /// Whether pages change by themselves here; in a party the host's device does it for both.
+    var turnsPages = true
+    /// A finger is held down on the other device of a party.
+    var isHeldElsewhere = false
+    var onHold: (Bool) -> Void = { _ in }
     let onClose: () -> Void
     @ViewBuilder let content: (Page) -> Content
 
@@ -36,7 +41,7 @@ struct StoryPlayer<Page: Hashable, Content: View>: View {
     }
 
     private var movesByItself: Bool { !reduceMotion && !voiceOver }
-    private var run: Run { Run(index: index, isRunning: isReady && movesByItself && !isHeld && scenePhase == .active) }
+    private var run: Run { Run(index: index, isRunning: isReady && movesByItself && !isHeld && !isHeldElsewhere && scenePhase == .active) }
 
     var body: some View {
         GeometryReader { proxy in
@@ -57,6 +62,7 @@ struct StoryPlayer<Page: Hashable, Content: View>: View {
         .environment(\.colorScheme, .dark)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .task(id: run) { await play() }
+        .onChange(of: isHeld) { onHold(isHeld) }
         .sensoryFeedback(.selection, trigger: index)
         .accessibilityAction(.escape, onClose)
         .accessibilityScrollAction { edge in step(edge == .leading || edge == .top ? -1 : 1) }
@@ -84,7 +90,7 @@ struct StoryPlayer<Page: Hashable, Content: View>: View {
         let left = (1 - spent) * Self.seconds
         withAnimation(.linear(duration: left)) { fill = 1 }
         try? await Task.sleep(for: .seconds(left))
-        if !Task.isCancelled, index < pages.count - 1 { index += 1 }
+        if !Task.isCancelled, turnsPages, index < pages.count - 1 { index += 1 }
     }
 
     private func step(_ by: Int) {

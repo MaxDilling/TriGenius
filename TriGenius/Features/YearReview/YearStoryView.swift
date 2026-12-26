@@ -61,29 +61,44 @@ struct YearStoryView: View {
 struct YearStoryCard: View {
     let season: Season
     @State private var isPlaying = false
+    #if os(iOS)
+    @State private var isPartying = false
+    #endif
 
     private var isRunning: Bool { Calendar.current.component(.year, from: .now) == season.year }
 
     var body: some View {
-        Button { isPlaying = true } label: {
-            HStack(spacing: Theme.Spacing.l) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Your \(String(season.year)) as a Story").font(.headline)
-                    Text(isRunning ? "The year so far, page by page" : "The year, page by page").font(.subheadline)
+        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            Button { isPlaying = true } label: {
+                HStack(spacing: Theme.Spacing.l) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Your \(String(season.year)) as a Story").font(.headline)
+                        Text(isRunning ? "The year so far, page by page" : "The year, page by page").font(.subheadline)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "play.fill").font(.title3)
+                        .frame(width: 44, height: 44)
+                        .background(.white.opacity(0.2), in: .circle)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "play.fill").font(.title3)
-                    .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.2), in: .circle)
+                .contentShape(.rect)
             }
-            .foregroundStyle(.white)
-            .padding(Theme.Spacing.l)
-            .background { StoryBands(progress: 1).background(StoryGround.night) }
-            .clipShape(.rect(cornerRadius: Theme.Radius.l, style: .continuous))
+            #if os(iOS)
+            Button { isPartying = true } label: {
+                Label("Watch Together", systemImage: "person.2.fill").font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, Theme.Spacing.l)
+                    .frame(height: 36)
+                    .background(.white.opacity(0.2), in: .capsule)
+            }
+            #endif
         }
         .buttonStyle(.plain)
+        .foregroundStyle(.white)
+        .padding(Theme.Spacing.l)
+        .background { StoryBands(progress: 1).background(StoryGround.night) }
+        .clipShape(.rect(cornerRadius: Theme.Radius.l, style: .continuous))
         #if os(iOS)
         .fullScreenCover(isPresented: $isPlaying) { YearStoryView(year: season.year) }
+        .fullScreenCover(isPresented: $isPartying) { PartyView(year: season.year) }
         #else
         .sheet(isPresented: $isPlaying) { YearStoryView(year: season.year) }
         #endif

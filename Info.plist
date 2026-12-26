@@ -13,6 +13,12 @@
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>TriGenius reads your heart rate from a Bluetooth sensor, such as a chest strap or a watch broadcasting it, during a strength workout.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>TriGenius finds the device of an athlete next to you, so you can watch your year in review together. It is used only while "Watch Together" is open.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_trigenius-party._tcp</string>
+	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.trigenius.refresh</string>

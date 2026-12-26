@@ -96,7 +96,7 @@ struct HoursPage: View {
     }
 
     private var caption: String {
-        let count = review.volume.workouts, days = review.trainedDays
+        let count = review.volume.workouts, days = review.volume.trainedDays
         let facts = "\(count.formatted()) \(count == 1 ? "workout" : "workouts") on \(days) of \(review.days.count) days."
         guard let previous = review.comparison.previous else { return facts }
         let more = SeasonComparison.difference(review.volume.minutes, previous.minutes, durationHM)
@@ -451,7 +451,7 @@ struct FinalePage: View {
                         tile(review.volume.workouts.formatted(), review.volume.workouts == 1 ? "workout" : "workouts")
                     }
                     GridRow {
-                        tile(review.trainedDays.formatted(), review.trainedDays == 1 ? "day" : "days")
+                        tile(review.volume.trainedDays.formatted(), review.volume.trainedDays == 1 ? "day" : "days")
                         if review.distanceKm > 0 { tile("\(review.distanceKm.yearKm) km", "covered") }
                         else if let week = review.volume.biggestWeek { tile(durationHM(week.minutes), "biggest week") }
                     }

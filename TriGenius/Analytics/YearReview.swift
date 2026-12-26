@@ -40,7 +40,6 @@ struct YearReview {
 
     var season: Season { comparison.season }
     var volume: SeasonVolume { comparison.volume }
-    var trainedDays: Int { days.count { $0 > 0 } }
 
     /// Swimming, cycling and running with a distance.
     var distances: [SeasonVolume.Sport] {
@@ -56,8 +55,7 @@ struct YearReview {
         self.comparison = comparison
         self.routes = routes
         self.streak = streak
-        let hours = comparison.volume.hours
-        days = hours.indices.map { max(0, hours[$0].hours - ($0 > 0 ? hours[$0 - 1].hours : 0)) * 60 }
+        days = comparison.volume.dailyMinutes
         longest = items.filter { comparison.season.contains($0.start) && $0.durationMinutes > 0 }
             .max { ($0.durationMinutes, $1.start) < ($1.durationMinutes, $0.start) }
             .map { Longest(name: $0.name, family: $0.family, day: $0.start, minutes: $0.durationMinutes, distanceKm: $0.distanceKm) }

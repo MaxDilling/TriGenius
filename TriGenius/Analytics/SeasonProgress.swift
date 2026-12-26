@@ -144,6 +144,12 @@ nonisolated struct SeasonVolume: Sendable {
         let covered = dayCount(from: max(season.start, firstWorkout.map(calendar.startOfDay) ?? season.start))
         weeklyMinutes = covered > 0 ? minutes / (Double(covered) / 7) : 0
     }
+
+    /// The minutes trained on each day of the season so far.
+    var dailyMinutes: [Double] {
+        hours.indices.map { max(0, hours[$0].hours - ($0 > 0 ? hours[$0 - 1].hours : 0)) * 60 }
+    }
+    var trainedDays: Int { dailyMinutes.count { $0 > 0 } }
 }
 
 /// A season's volume beside the season before.
