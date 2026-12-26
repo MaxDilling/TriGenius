@@ -237,7 +237,7 @@ extension TrainingDataStore {
     /// that reaches further back.
     func planStreak(isSynced: Bool, today: Date = .now) -> PlanStreak {
         let perf = Perf.begin("PlanStreak"); defer { Perf.end(perf) }
-        let breaks = Set(atpOverrides().filter { $0.pinnedTSS == 0 }.map { TrainingVolume.weekStart(of: $0.weekStart) })
+        let breaks = planBreaks
         func streak(since: Date) -> PlanStreak {
             var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate {
                 $0.isPlanned && ($0.plannedDate ?? $0.date) >= since
@@ -251,6 +251,32 @@ extension TrainingDataStore {
         }
         let recent = streak(since: TrainingVolume.recentWeekStarts(weeks: 26, today: today).first ?? .distantPast)
         return recent.weeks.contains { $0.state == .missed } ? recent : streak(since: .distantPast)
+    }
+
+    /// The weeks pinned to 0 TSS in the season plan.
+    private var planBreaks: Set<Date> {
+        Set(atpOverrides().filter { $0.pinnedTSS == 0 }.map { TrainingVolume.weekStart(of: $0.weekStart) })
+    }
+
+    /// Planned against done over the last half year (`PlanAdherence`); like the streak, a
+    /// deleted or moved plan counts where it stands now.
+    func planAdherence(until: Date) -> PlanAdherence {
+        let since = TrainingVolume.recentWeekStarts(weeks: 26, today: until).first ?? .distantPast
+        let rows = (try? context.fetch(FetchDescriptor<WorkoutRecord>(predicate: #Predicate {
+            $0.isPlanned && ($0.plannedDate ?? $0.date) >= since
+        }))) ?? []
+        let sessions = rows.compactMap { row -> PlanAdherence.Session? in
+            guard let slot = PlanStreak.Session(day: row.plannedDate ?? row.date, isDone: row.isCompleted,
+                                                isSuggestion: row.isAdaptiveSuggestion, isRace: row.source == Self.raceSource)
+            else { return nil }
+            func amounts(_ minutes: Double, _ load: TrainingLoad) -> PlanAdherence.Amounts {
+                row.family == .strength ? .init(strengthMinutes: minutes, strengthPoints: load.strengthPoints)
+                    : .init(minutes: minutes, tss: load.tss)
+            }
+            return .init(slot: slot, planned: amounts(row.plannedDurationMinutes, row.plannedLoad),
+                         actual: amounts(row.durationMinutes, row.trainingLoad))
+        }
+        return PlanAdherence(sessions, breaks: planBreaks, until: until)
     }
 
     /// Fetch a single planned workout by id, or nil if it no longer exists.

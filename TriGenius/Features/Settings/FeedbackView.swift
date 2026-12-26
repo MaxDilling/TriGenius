@@ -29,7 +29,7 @@ struct FeedbackView: View {
                 }
                 .disabled(ratings.isEmpty)
             } footer: {
-                Text("The export holds your name, your reply ratings — with the conversations, the coach's instructions and the training data it looked up — your workout ratings and your pain reports. It stays on this device until you share it. Deleting removes the chat ratings only; workout ratings stay on their workouts.")
+                Text("The export holds your name, your reply ratings — with the conversations, the coach's instructions and the training data it looked up — your workout ratings, your pain reports, and week by week how many planned sessions of the last half year you did and how their time and load compare with the plan. It stays on this device until you share it. Deleting removes the chat ratings only; workout ratings stay on their workouts.")
             }
 
             Section("Chat ratings") {
