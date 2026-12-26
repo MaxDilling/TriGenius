@@ -740,15 +740,23 @@ final class DataSyncCoordinator {
         let fromDate = DateFormatter.ymd.string(from: rec.date)
         let toDate = DateFormatter.ymd.string(from: date)
         store.moveScheduledWorkout(id: id, to: date)
-        if rec.isHeld {
-            if PlanResolution.isDue(date),
-               case .success(let outcome)? = await updatePlan(id: id, workoutData: WorkoutPayloadBuilder.workoutData(from: rec)) {
-                return outcome
-            }
-            return .held(planId: id, name: rec.name, notes: [], target: writeTarget, date: date)
-        }
         let name = rec.name
         let target = makeTarget(writeTarget)
+        if rec.isHeld {
+            let content = WorkoutPayloadBuilder.workoutData(from: rec)
+            // Automatic values can be added to a plan that is on the target already.
+            if let ext = rec.externalId(for: writeTarget) {
+                let moved = await target.move(externalId: ext, to: toDate, from: fromDate)
+                guard moved.success else {
+                    return PlanWriteOutcome(planId: id, name: name, notes: [], targetName: writeTarget.displayName,
+                                            pushed: false, pushMessage: moved.message)
+                }
+            }
+            if PlanResolution.isDue(date), case .success(let outcome)? = await updatePlan(id: id, workoutData: content) {
+                return outcome
+            }
+            return .held(planId: id, name: name, notes: [], target: writeTarget, date: date)
+        }
         let result: WorkoutWriteResult
         if let ext = rec.externalId(for: writeTarget) {
             result = await target.move(externalId: ext, to: toDate, from: fromDate)

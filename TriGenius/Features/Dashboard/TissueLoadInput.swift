@@ -21,7 +21,7 @@ extension TissueCardModel.Input {
                           durationMinutes: Int(record.durationMinutes.rounded()), isPlanned: false,
                           dose: record.tissueDose)
         }
-        let planned = store.openScheduledWorkouts(from: start, to: windowEnd).map { plan in
+        let planned = store.asExpected(store.openScheduledWorkouts(from: start, to: windowEnd)).map { plan in
             TissueSession(id: plan.id, date: plan.date, sport: plan.family, title: plan.name,
                           durationMinutes: Int(plan.plannedDurationMinutes.rounded()), isPlanned: true,
                           dose: plan.tissueDose)

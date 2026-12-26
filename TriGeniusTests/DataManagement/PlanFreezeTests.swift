@@ -12,6 +12,7 @@ private final class StubTarget: WorkoutSyncTarget {
     var available = true
     var succeeds = true
     var updates: [PlannedWorkout] = []
+    var moves: [String] = []
     /// Runs while an update is under way.
     var duringUpdate: (() -> Void)?
 
@@ -26,7 +27,10 @@ private final class StubTarget: WorkoutSyncTarget {
         action?()
         return result
     }
-    func move(externalId: String, to date: String, from: String?) async -> WorkoutWriteResult { result }
+    func move(externalId: String, to date: String, from: String?) async -> WorkoutWriteResult {
+        moves.append(date)
+        return result
+    }
     func delete(externalId: String) async -> WorkoutWriteResult { result }
 }
 
@@ -115,6 +119,19 @@ struct PlanFreezeTests {
     }
 
     // MARK: Series
+
+    @Test func aWaitingPlanOnTheTargetMovesThere() async throws {
+        store.ingestScheduled([IngestedScheduledWorkout(
+            id: "local:run", source: "local", date: tomorrow, sport: "running", name: "Run", targetDurationMinutes: 60,
+            targetTSS: 60, notes: "",
+            stepsJSON: #"[{"type":"interval","duration_seconds":3600,"target_type":"pace","target_percent":95}]"#)])
+        store.setExternalRef(id: "local:run", target: target.target.refKey, externalId: "ref")
+        let later = try #require(Calendar.current.date(byAdding: .day, value: 20, to: tomorrow))
+        #expect(stored?.isHeld == true)
+        let moved = await sync.movePlan(id: "local:run", to: later)
+        #expect(moved != nil && target.moves == [DateFormatter.ymd.string(from: later)] && target.updates.isEmpty)
+        #expect(stored?.date == later)
+    }
 
     @Test func aProvidersPlanDoesNotRepeat() async {
         plan(source: "garmin")
