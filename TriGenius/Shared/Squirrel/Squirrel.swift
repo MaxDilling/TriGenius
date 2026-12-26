@@ -59,7 +59,7 @@ nonisolated struct Squirrel {
         var inside = c
         inside.clip(to: shape)
         let around = Path(shape.boundingRect.insetBy(dx: -2 * depth, dy: -2 * depth))
-        inside.fill(around.subtracting(shape.offsetBy(dx: depth, dy: -0.55 * depth)), with: .color(shade))
+        inside.fill(around.subtracting(shape.offsetBy(dx: depth, dy: -0.55 * depth)).resolved, with: .color(shade))
     }
 
     // MARK: Body
@@ -96,7 +96,7 @@ nonisolated struct Squirrel {
 
     private func leg(_ c: GraphicsContext, _ leg: SquirrelPose.Leg, isNear: Bool) {
         let limb = Line(leg.leg).outline, foot = Line(leg.foot).outline
-        guard isNear else { return c.fill(limb.union(foot), with: .color(coat.far)) }
+        guard isNear else { return c.fill(limb.union(foot).resolved, with: .color(coat.far)) }
         c.fill(foot, with: .color(coat.fur))
         if let toe = leg.foot.last, let ball = leg.foot.dropLast().last {
             let angle = atan2(toe.y - ball.y, toe.x - ball.x)
@@ -121,7 +121,7 @@ nonisolated struct Squirrel {
     private func arm(_ c: GraphicsContext, _ arm: SquirrelPose.Arm, isNear: Bool) {
         guard let wrist = arm.line.last else { return }
         let place = CGAffineTransform(translationX: wrist.x, y: wrist.y).rotated(by: arm.fingers * .pi / 180)
-        let shape = (pose.acorn == nil ? Self.openHand : Self.grip).reduce(Line(arm.line).outline) { $0.union(Line($1).outline.applying(place)) }
+        let shape = (pose.acorn == nil ? Self.openHand : Self.grip).reduce(Line(arm.line).outline) { $0.union(Line($1).outline.applying(place)) }.resolved
         if isNear { Self.fill(c, shape, coat.fur, coat.shade, depth: 3.4) } else { c.fill(shape, with: .color(coat.far)) }
     }
 
@@ -149,7 +149,7 @@ nonisolated struct Squirrel {
         c.fill(Self.ear.applying(far), with: .color(coat.fur.mix(with: coat.shade, by: 0.55)))
         c.fill(Self.tuft.applying(near), with: .color(coat.shade))
         // One shape with the skull, so that no edge parts them.
-        Self.fill(c, Self.skull.union(Self.ear.applying(near)), coat.fur, coat.shade, depth: 7)
+        Self.fill(c, Self.skull.union(Self.ear.applying(near)).resolved, coat.fur, coat.shade, depth: 7)
         // The ear is too narrow for as much shade.
         c.fill(Self.ear.intersection(Self.ear.offsetBy(dx: 4, dy: 0)).intersection(Path(CGRect(x: -20, y: -30, width: 40, height: 28))).applying(near), with: .color(coat.fur))
         c.fill(Self.earInside.applying(near), with: .color(coat.shade))
@@ -252,11 +252,15 @@ private nonisolated struct Line {
     var outline: Path {
         knots.filter { $0.r > 0.7 }.reduce(band(0...(points.count - 1), wider: 0)) { path, k in
             path.union(Path(ellipseIn: CGRect(x: k.x - k.r, y: k.y - k.r, width: 2 * k.r, height: 2 * k.r)))
-        }
+        }.resolved
     }
 }
 
 private nonisolated extension Path {
+    /// The outline of what unions and cuts left. Unresolved, every use of the path runs
+    /// all of them again, several times per frame drawn.
+    var resolved: Path { Path(cgPath) }
+
     /// A curve through "x,y x,y *x,y"; a star makes a corner.
     static func outline(_ drawing: String, isClosed: Bool = true) -> Path {
         let points = drawing.split(separator: " ").map { word in
