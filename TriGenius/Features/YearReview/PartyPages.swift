@@ -340,10 +340,7 @@ private struct PartyFinale: View {
             VStack(spacing: Theme.Spacing.xl) {
                 Spacer(minLength: 60)
                 if AppSettings.storedGamification() {
-                    HStack(spacing: -10) {
-                        StreakMascot(mood: .proud, width: 130).scaleEffect(x: -1)
-                        StreakMascot(mood: .proud, width: 130)
-                    }
+                    HandoverScene(left: PartyComparison.colors.left, right: PartyComparison.colors.right).frame(height: 180)
                 }
                 if comparison.togetherMeters > 0 {
                     StoryMessage(kicker: "Together you covered", value: Double(comparison.togetherMeters) / 1000, format: \.yearKm, unit: "km",

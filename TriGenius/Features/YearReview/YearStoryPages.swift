@@ -388,38 +388,20 @@ struct MarkerPage: View {
 
 // MARK: Streak
 
-/// The weeks on plan as acorn-gold beads around the squirrel; only with gamification.
+/// An acorn for every week on plan; only with gamification.
 struct StreakPage: View {
     let weeks: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         StoryPage {
             StoryGround(color: Theme.Palette.streak, from: .bottom, to: .top)
         } message: {
             VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
-                beads.overlay { StreakMascot(mood: .proud, width: 190) }
-                    .frame(maxWidth: 360, maxHeight: 360)
-                    .frame(maxWidth: .infinity)
+                AcornScene(weeks: weeks).frame(maxHeight: 340).padding(.horizontal, -Theme.Spacing.l)
                 StoryMessage(kicker: "On plan", value: Double(weeks), format: { Int($0.rounded()).formatted() }, unit: "weeks",
                              caption: "In a row, your longest run of the year. A squirrel knows what that takes: one at a time.")
             }
             .padding(.top, 60)
-        }
-    }
-
-    private var beads: some View {
-        StoryCanvas(duration: 2.4) { [weeks] context, size, time in
-            let radius = min(size.width, size.height) / 2 - 14
-            // Side by side over the squirrel's head, closing to a full circle over the weeks.
-            let step = min(2 * .pi / Double(weeks), 0.42), bead = min(radius * step * 0.66, 38)
-            for i in 0..<weeks {
-                let width = bead * StoryCurve.easeOut(time, from: 0.3 + 1.5 * Double(i) / Double(weeks), over: 0.4)
-                let angle = -Double.pi / 2 + step * (Double(i) - Double(weeks - 1) / 2)
-                let center = CGPoint(x: size.width / 2 + cos(angle) * radius, y: size.height / 2 + sin(angle) * radius)
-                context.fill(Path(ellipseIn: CGRect(x: center.x - width / 2, y: center.y - width / 2, width: width, height: width)),
-                             with: .color(Theme.Palette.form.mix(with: .white, by: 0.35)))
-            }
         }
     }
 }
@@ -438,7 +420,7 @@ struct FinalePage: View {
         } message: {
             VStack(spacing: Theme.Spacing.xl) {
                 Spacer(minLength: 60)
-                if AppSettings.storedGamification() { StreakMascot(mood: .proud, width: 150) }
+                if AppSettings.storedGamification() { FinishScene().frame(height: 180).padding(.horizontal, -Theme.Spacing.xl) }
                 VStack(spacing: Theme.Spacing.s) {
                     Text(title).font(.system(.largeTitle, design: .rounded, weight: .heavy))
                     Text(line).font(.title3.weight(.medium))
