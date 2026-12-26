@@ -68,6 +68,11 @@ struct ActivitiesView: View {
         .searchable(text: $query, prompt: Self.searchPrompt)
         #endif
         .navigationDestination(item: $router.openedWorkoutID) { WorkoutDetailDestination(id: $0) }
+        .onChange(of: router.activityFilter, initial: true) { _, requested in
+            guard let requested else { return }
+            (filter, query) = (requested, "")
+            router.activityFilter = nil
+        }
         .onAppear { if !loaded { reload() } }
         .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in reload() }
     }

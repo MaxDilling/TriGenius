@@ -14,6 +14,7 @@ struct DashboardContext {
     let makeBackend: () -> LLMBackend
     /// Whether the athlete opted into the AI insight card (Settings → Dashboard).
     let aiInsightEnabled: Bool
+    let trendsEnabled: Bool
     /// The Pinned section's cards — the only ones `stats` loads for.
     var pinnedCards: [StatCard] = []
 }
@@ -43,6 +44,7 @@ final class DashboardViewModel {
     var tissueChronic: TissueChronicModel?
     /// The free days of the coming week, for the offer to plan them.
     var freeDays: WeekLayout?
+    private(set) var trends: [Trend] = []
     /// Set when last night was too short for today's hard session.
     var sleepSignal: ProactiveSignal?
     var insight: String?
@@ -107,6 +109,7 @@ final class DashboardViewModel {
         freeDays = WeekPlanner.layout(weeklyStructure: context.weeklyStructure, atpPlan: atpPlan,
                                       tissue: tissue.input, form: stats.pmc?.snapshot?.tsb)
         sleepSignal = ProactiveCoach.sleepSignal()
+        loadTrends(context: context)
 
         hasLoaded = true
         isLoading = false
@@ -114,6 +117,15 @@ final class DashboardViewModel {
         refreshInsight(context: context)
         MarkerMilestoneStore.shared.check()
         await stats.loadMetrics()
+    }
+
+    /// The last full week counts once every source was read after it ended.
+    func loadTrends(context: DashboardContext) {
+        let thisWeek = TrainingVolume.weekStart(of: .now)
+        let isSynced = !context.readSources.isEmpty && context.readSources.allSatisfy {
+            DataSyncCoordinator.shared.lastSync(for: $0).map { $0 >= thisWeek } ?? false
+        }
+        trends = context.trendsEnabled ? Trend.current(isSynced: isSynced) : []
     }
 
     /// A newly pinned card needs its data; nothing else on the dashboard moved.

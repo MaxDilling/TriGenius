@@ -30,6 +30,8 @@ final class CoachRouter {
     var pendingPrompt: Prompt?
     /// The workout Activities shows on top of its list; nil once popped.
     var openedWorkoutID: String?
+    /// The filter Activities is to open with; nil once taken over.
+    var activityFilter: ActivityFilter?
     /// The workout whose feedback sheet is up — the post-workout question in the foreground.
     var feedbackWorkoutID: String?
     /// The improvements being celebrated over the whole app; empty when none are.
@@ -47,6 +49,13 @@ final class CoachRouter {
     func ask(_ question: String) {
         pendingPrompt = Prompt(text: question, sends: true)
         selectedTab = .area(.coach)
+    }
+
+    /// Switch to Activities, listing what `filter` matches.
+    func openActivities(_ filter: ActivityFilter) {
+        openedWorkoutID = nil
+        activityFilter = filter
+        selectedTab = .area(.activities)
     }
 
     /// Switch to Activities and push the given workout's page.

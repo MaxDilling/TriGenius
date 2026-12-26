@@ -568,14 +568,22 @@ extension TrainingDataStore {
         })
     }
 
-    /// Every completed activity as an activity-list row, newest first, or only those with
-    /// `ids`. Fetches only the columns a row needs, never the streams or curves.
-    func activityListItems(ids: [String]? = nil) -> [ActivityListItem] {
-        var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted })
+    /// The day of the oldest completed workout.
+    var firstWorkoutDate: Date? {
+        var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted }, sortBy: [SortDescriptor(\.date)])
+        descriptor.fetchLimit = 1
+        descriptor.propertiesToFetch = [\.date]
+        return (try? context.fetch(descriptor))?.first?.date
+    }
+
+    /// Every completed activity as an activity-list row, newest first, or only those from
+    /// `since` on or with `ids`. Fetches only the columns a row needs, never the streams or curves.
+    func activityListItems(ids: [String]? = nil, since: Date = .distantPast) -> [ActivityListItem] {
+        var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted && $0.date >= since })
         if let ids { descriptor.predicate = #Predicate { $0.isCompleted && ids.contains($0.id) } }
         descriptor.propertiesToFetch = [\.id, \.date, \.startMinute, \.sport, \.name,
                                         \.durationMinutes, \.distanceKm, \.tss, \.tssBasis, \.segmentsJSON]
-        let strength = performedStrength()
+        let strength = performedStrength(from: since)
         return ((try? context.fetch(descriptor)) ?? [])
             .map { ActivityListItem($0, strengthSets: strength[$0.persistentModelID]?.sets) }
             .sorted { $0.start > $1.start }

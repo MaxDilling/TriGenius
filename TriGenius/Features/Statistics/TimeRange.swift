@@ -41,6 +41,11 @@ enum TimeRange: String, CaseIterable, Identifiable {
         return max(1, Int((now.timeIntervalSince(start) / (7 * 86_400)).rounded(.up)))
     }
 
+    /// The shortest range that shows `date` with some time around it.
+    static func reaching(_ date: Date) -> TimeRange {
+        allCases.first { $0 != .oneMonth && $0.contains(date) } ?? .all
+    }
+
     /// The shortest range spanning `months` — the chat's metric token asks in months.
     static func covering(months: Int) -> TimeRange {
         allCases.first { ($0.months ?? .max) >= months } ?? .all

@@ -34,7 +34,7 @@ struct MarkerChange: View {
         Group {
             if let change = metric.change(move) {
                 Text(change.text)
-                    .foregroundStyle(change.isImproved ? Theme.Palette.success : Theme.Palette.warning)
+                    .foregroundStyle(change.color)
             } else {
                 Text("Set to ~\(metric.format(move.after))").foregroundStyle(.secondary)
             }
@@ -156,7 +156,7 @@ struct WorkoutMarkersCard: View {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 if index > 0 { Divider() }
                 NavigationLink {
-                    MetricDetailDestination(metric: row.metric, date: date)
+                    MetricDetailDestination(metric: row.metric, range: .reaching(date))
                 } label: {
                     HStack(spacing: Theme.Spacing.s) {
                         Text(row.metric.title)
@@ -190,13 +190,12 @@ struct WorkoutMarkersCard: View {
 /// that shows `date`.
 struct MetricDetailDestination: View {
     let metric: PerformanceMetric
-    let date: Date
+    let range: TimeRange
     @State private var points: [MetricPoint]?
 
     var body: some View {
         if let points {
-            MetricDetailView(metric: metric, points: points,
-                             range: TimeRange.allCases.first { $0 != .oneMonth && $0.contains(date) } ?? .all)
+            MetricDetailView(metric: metric, points: points, range: range)
         } else {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

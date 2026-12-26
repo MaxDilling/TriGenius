@@ -12,6 +12,7 @@ import Combine
 //     planned — one row per workout → its detail screen.
 //   • Pinned: the athlete's pick of `StatCard`s (`AppSettings.pinnedCards`), each
 //     opening its own detail; the heading's "All Stats" → StatisticsView.
+//   • Trends: what has left its usual level (`Trend`) → the marker's page or Activities.
 //   • Tissue Load: the structural load card → its grid / group detail.
 //   • AI insight: the coach's one-line read on the week → chat, prefilled.
 //
@@ -57,6 +58,7 @@ struct DashboardView: View {
             weeklyStructure: weeklyStructure,
             makeBackend: makeBackend,
             aiInsightEnabled: settings.isVisible(.aiInsight),
+            trendsEnabled: settings.isVisible(.trends),
             pinnedCards: settings.pinnedCards
         )
     }
@@ -71,7 +73,7 @@ struct DashboardView: View {
         }
         .navigationDestination(item: $router.openedMilestone) { milestone in
             if let metric = PerformanceMetric.metric(for: milestone.key) {
-                MetricDetailDestination(metric: metric, date: milestone.since)
+                MetricDetailDestination(metric: metric, range: .reaching(milestone.since))
             }
         }
         .navigationDestination(isPresented: $showsTissueGrid) {
@@ -116,6 +118,7 @@ struct DashboardView: View {
         .onChange(of: settings.isVisible(.aiInsight)) {
             Task { await viewModel.load(context: context) }
         }
+        .onChange(of: settings.isVisible(.trends)) { viewModel.loadTrends(context: context) }
         .onChange(of: settings.pinnedCards) { old, new in
             if !Set(new).isSubset(of: old) { Task { await viewModel.loadPinned(context: context) } }
         }
@@ -256,6 +259,7 @@ struct DashboardView: View {
         switch section {
         case .upNext: upNext.modifier(sectionHandle(section))
         case .pinned: pinned
+        case .trends: trends.modifier(sectionHandle(section))
         case .tissueLoad: tissueLoad.modifier(sectionHandle(section))
         case .aiInsight: aiInsightCard.modifier(sectionHandle(section))
         }
@@ -392,6 +396,19 @@ struct DashboardView: View {
             }
             // Every section short, so any place is in reach without scrolling.
             .cutShort(drag == nil ? nil : Self.editingHeight, surface: .appBackground)
+        }
+    }
+
+    // MARK: Trends
+
+    @ViewBuilder private var trends: some View {
+        if !viewModel.trends.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                SectionHeading("Trends")
+                TrendsGrid(trends: viewModel.trends)
+                    .editDashboardMenu()
+                    .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.trends) }
+            }
         }
     }
 

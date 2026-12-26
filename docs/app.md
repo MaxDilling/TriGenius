@@ -27,6 +27,8 @@ Improvements that wait in `MarkerMilestoneStore` play once, over the whole app: 
 
 Up Next ends with "Plan n free days" when the week needs sessions and an AI is set up; the calendar's "+" menu has the same entry. The sheet asks the coach right away: the app's frame (day, sport, load) stands there at once, the sessions with their reasons replace it, all of them selected. A tap takes one out, one button adds the rest. Failure and empty states say why. With "Fill free days" on (Settings, Coach) the row shows the automatic planning at work, or why it left the days empty. The planner's contract is in `docs/coach.md`.
 
+**Trends** (`TrendsSection.swift`, `Shared/Charts/TrendCard`): what has left its usual level (`Trend`, `docs/analytics.md`), the clearest three first, the rest behind "Show n More"; without a trend the section is gone. A daily signal opens its marker page, a training volume the Activities tab filtered to the sport (`CoachRouter.openActivities`).
+
 ## Dashboard edit mode (`Features/Dashboard/DashboardEditing.swift`)
 
 A pinned card is moved by press-and-drag at any time. "Edit Dashboard" — in every card's long-press menu and as a button at the end — starts the edit mode: a minus on every card, sections movable too (press and hold their card, for Pinned its heading), links and menus off, the milestone card hidden, "+" for `DashboardLayoutView`. It ends with Done (Esc), on leaving the screen or in the background. Every drop is saved at once to `pinnedCards` / `dashboardLayout`; `Array.move(_:before:isShown:)` keeps the entries that aren't on screen (hidden, no data) in place.

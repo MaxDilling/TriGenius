@@ -38,9 +38,10 @@ struct PerformanceMetric: Identifiable {
     /// Parses a display string back into the raw stored value (inverse of `format`),
     /// or nil when the input is malformed — drives manual-entry validation.
     let parse: (String) -> Double?
-    /// True when a rising value is an improvement (VO2max, FTP, HRV); false where
-    /// a lower value is better (pace markers — stored as speed — and resting HR).
-    let higherIsBetter: Bool
+    /// True when a rising stored value is an improvement (VO2max, FTP, HRV, paces — stored
+    /// as speed), false where a falling one is (resting HR), nil where a change is neither:
+    /// weight, and the heart rates that say nothing about being fitter.
+    let higherIsBetter: Bool?
     /// Distance (m) the pace display runs over for speed-stored markers (100 for
     /// CSS, 1000 for LT pace); nil for plain numeric markers. Lets the coach's
     /// metric tools express deltas of a speed-stored series in pace seconds.
@@ -88,11 +89,11 @@ struct PerformanceMetric: Identifiable {
                           unit: "W", storageUnit: "watts", format: intFormat, minSpan: 30, parse: doubleParse, higherIsBetter: true,
                           about: "Running FTP is the highest power, in watts, you could hold for about an hour of hard running. Like cycling FTP, it marks the boundary between an effort you can sustain and one where lactate accumulates and you tire within minutes. It only exists if your watch or a foot pod measures running power. Devices measure running power differently, so compare it only with your own earlier values, never with someone else's."),
         PerformanceMetric(key: "lactate_threshold_hr", title: "LTHR (Run)", group: .performance, accent: SportFamily.run.color,
-                          unit: "bpm", storageUnit: "bpm", format: intFormat, minSpan: 10, parse: doubleParse, higherIsBetter: true,
+                          unit: "bpm", storageUnit: "bpm", format: intFormat, minSpan: 10, parse: doubleParse, higherIsBetter: nil,
                           estimateNote: "Estimated from max HR and recent sustained runs.",
                           about: "LTHR (lactate threshold heart rate) is your heart rate at the point where lactate starts to accumulate in your muscles faster than your body can clear it. Below it you can keep going for a long time; above it you tire within minutes — in trained athletes it is roughly the effort you could hold for an hour. The app uses it to set your running heart-rate zones and to work out how hard a run was when no pace data is available. Disciplines without a threshold heart rate of their own use it for their zones too."),
         PerformanceMetric(key: "lactate_threshold_hr_cycling", title: "LTHR (Bike)", group: .performance, accent: SportFamily.bike.color,
-                          unit: "bpm", storageUnit: "bpm", format: intFormat, minSpan: 10, parse: doubleParse, higherIsBetter: true,
+                          unit: "bpm", storageUnit: "bpm", format: intFormat, minSpan: 10, parse: doubleParse, higherIsBetter: nil,
                           estimateNote: "Estimated from the heart rate held in rides near your best 20-minute power.",
                           about: "Your LTHR on the bike: the heart rate at which lactate starts to accumulate in your muscles faster than your body can clear it. It is usually a few beats lower than when running, because cycling works less muscle mass, so your heart does not need to pump as much blood — which is why the bike has its own value. The app uses it to set your cycling heart-rate zones and to work out how hard a ride was without a power meter."),
         PerformanceMetric(key: "lactate_threshold_speed", title: "LT Pace", group: .performance, accent: SportFamily.run.color,
@@ -103,10 +104,10 @@ struct PerformanceMetric: Identifiable {
                           unit: "/100m", storageUnit: "m_per_s", format: paceFromSpeed(100), minSpan: 10, parse: speedFromPace(100), higherIsBetter: true, paceDistanceM: 100,
                           about: "CSS (Critical Swim Speed) is the fastest pace per 100 m you can keep up without steadily tiring — the swimming counterpart of your lactate threshold. It is usually found by swimming 400 m and 200 m as fast as you can: the 200 m difference in distance divided by the difference in time. The app uses it to work out how hard each swim was. A faster CSS means you swim faster at the same effort."),
         PerformanceMetric(key: "max_hr", title: "Max HR", group: .performance, accent: Theme.Palette.body,
-                          unit: "bpm", storageUnit: "bpm", format: intFormat, minSpan: 10, parse: doubleParse, higherIsBetter: true,
+                          unit: "bpm", storageUnit: "bpm", format: intFormat, minSpan: 10, parse: doubleParse, higherIsBetter: nil,
                           about: "Your maximum heart rate is the highest your heart can beat at an all-out effort, and the upper end of your heart-rate range. It depends mostly on your genes and declines slowly with age — training barely changes it, so a higher max HR does not mean you are fitter. A new value usually just means your watch caught a harder effort than before."),
         PerformanceMetric(key: "weight_kg", title: "Weight", group: .performance, accent: Theme.Palette.body,
-                          unit: "kg", storageUnit: "kg", format: oneDecimalFormat, resolution: 0.1, minSpan: 4, parse: doubleParse, higherIsBetter: false,
+                          unit: "kg", storageUnit: "kg", format: oneDecimalFormat, resolution: 0.1, minSpan: 4, parse: doubleParse, higherIsBetter: nil,
                           about: "Your weight directly affects your VO₂max: at the same fitness, a lighter body gets a higher VO₂max and a heavier one a lower value. On the bike, less weight means faster climbs at the same power, because what counts uphill is watts per kilogram. Weight swings by 1–2 kg from day to day through water, food and stored carbohydrate (glycogen), so look at the trend over weeks."),
         // Recovery (daily wellness signals)
         PerformanceMetric(key: "resting_hr", title: "Resting HR", group: .recovery, accent: Theme.Palette.recovery,
@@ -156,17 +157,22 @@ struct PerformanceMetric: Identifiable {
     /// span its chart always covers, and never less than half a unit.
     var minDelta: Double { max(minSpan / 10, 0.5) }
 
+    /// The colour of a change: an improvement, a decline, or neither.
+    func color(isRise: Bool) -> Color {
+        higherIsBetter.map { $0 == isRise ? Theme.Palette.success : Theme.Palette.warning } ?? .secondary
+    }
+
     /// How far a workout moved the marker, as the athlete reads it: signed, with its unit,
     /// finer than the value itself because single workouts move it by less than one. Nil
     /// where it reads as no change. A pace falls as it gets faster.
-    func change(_ move: MarkerMove) -> (text: String, isImproved: Bool)? {
+    func change(_ move: MarkerMove) -> (text: String, color: Color)? {
         guard let before = move.before, before > 0, move.after > 0 else { return nil }
         let delta = shownDelta(from: before, to: move.after)
         let coarse = paceDistanceM != nil || unit == "W"
         let text = String(format: coarse ? "%.0f" : "%.1f", abs(delta))
         guard Double(text) != 0 else { return nil }
         let suffix = paceDistanceM != nil ? " s\(unit)" : unit == "ml/kg/min" ? "" : " \(unit)"
-        return ((delta > 0 ? "+" : "−") + text + suffix, (move.after > before) == higherIsBetter)
+        return ((delta > 0 ? "+" : "−") + text + suffix, color(isRise: move.after > before))
     }
 
     /// Whether a workout moved the marker enough to say so on the workout's own page: a
@@ -261,11 +267,10 @@ struct PerformanceMetricsSection: View {
 // MARK: - Trend math
 
 /// First-to-last change of a metric's trend within a range, in the unit the marker shows,
-/// plus whether it is an improvement and where its arrow points. Shared by the card and the detail view so the
-/// delta is computed identically everywhere.
-private struct MetricTrend {
+/// plus where its arrow points. Shared by the card and the detail view so the delta is
+/// computed identically everywhere.
+private struct MetricDelta {
     let delta: Double
-    let isImproved: Bool
     /// By the stored value: a pace is stored as speed, so its arrow points up when it got
     /// faster although the seconds beside it went down.
     let isRise: Bool
@@ -273,12 +278,11 @@ private struct MetricTrend {
     init(metric: PerformanceMetric, points: [MetricPoint], range: TimeRange) {
         let points = metric.trendLine(points, in: range) ?? points.filter { range.contains($0.date) }
         guard let first = points.first?.value, let last = points.last?.value, first > 0, last > 0 else {
-            (delta, isImproved, isRise) = (0, false, false)
+            (delta, isRise) = (0, false)
             return
         }
         delta = metric.shownDelta(from: first, to: last)
         isRise = last > first
-        isImproved = metric.higherIsBetter ? last > first : last < first
     }
 
     func deltaText(_ metric: PerformanceMetric) -> String? {
@@ -298,7 +302,7 @@ struct MetricCard: View {
 
     var body: some View {
         let recent = points.filter { range.contains($0.date) }
-        let trend = MetricTrend(metric: metric, points: points, range: range)
+        let trend = MetricDelta(metric: metric, points: points, range: range)
         NavigationLink {
             MetricDetailView(metric: metric, points: points, range: range)
         } label: {
@@ -306,8 +310,7 @@ struct MetricCard: View {
                         date: metric.group == .recovery ? nil : points.last?.date,
                         value: points.last.map(metric.display) ?? "—", unit: metric.unit,
                         delta: trend.deltaText(metric).map {
-                            .init(value: $0, isRise: trend.isRise,
-                                  color: trend.isImproved ? Theme.Palette.success : Theme.Palette.warning)
+                            .init(value: $0, isRise: trend.isRise, color: metric.color(isRise: trend.isRise))
                         },
                         series: recent, trendLine: metric.trendLine(points, in: range),
                         minSpan: metric.storedMinSpan(around: points.last?.value ?? 0), display: metric.display)
@@ -343,7 +346,7 @@ struct MetricDetailView: View {
         points.filter { range.contains($0.date) }
     }
 
-    private var trend: MetricTrend { MetricTrend(metric: metric, points: points, range: range) }
+    private var trend: MetricDelta { MetricDelta(metric: metric, points: points, range: range) }
 
     private var scrubbedPoint: MetricPoint? {
         scrubDate.flatMap { date in curve.first { $0.date == date } }
@@ -454,7 +457,7 @@ struct MetricDetailView: View {
                         Text(deltaText)
                     }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(trend.isImproved ? Theme.Palette.success : Theme.Palette.warning)
+                    .foregroundStyle(metric.color(isRise: trend.isRise))
                     // The delta spans the range; it steps aside while one reading shows.
                     .opacity(scrubbed == nil ? 1 : 0)
                 }

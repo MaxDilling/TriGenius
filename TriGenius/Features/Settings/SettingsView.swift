@@ -165,7 +165,8 @@ struct SettingsView: View {
                                 readSources: settings.readSources,
                                 weeklyStructure: memory.weeklyStructure,
                                 makeBackend: settings.makeSummaryBackend,
-                                aiInsightEnabled: settings.isVisible(.aiInsight)
+                                aiInsightEnabled: settings.isVisible(.aiInsight),
+                                trendsEnabled: false
                             ))
                         }
                     } label: {

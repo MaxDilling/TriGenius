@@ -8,6 +8,7 @@ import SwiftUI
 enum DashboardSection: String, CaseIterable, Identifiable {
     case upNext = "up_next"
     case pinned = "pinned"
+    case trends = "trends"
     case tissueLoad = "tissue_load"
     case aiInsight = "ai_insight"
 
@@ -16,6 +17,7 @@ enum DashboardSection: String, CaseIterable, Identifiable {
         switch self {
         case .upNext: return "Up Next"
         case .pinned: return "Pinned"
+        case .trends: return "Trends"
         case .tissueLoad: return "Tissue Load"
         case .aiInsight: return "AI Summary"
         }
@@ -24,6 +26,7 @@ enum DashboardSection: String, CaseIterable, Identifiable {
         switch self {
         case .upNext: return "calendar.day.timeline.left"
         case .pinned: return "pin"
+        case .trends: return "chart.line.uptrend.xyaxis"
         case .tissueLoad: return "figure.strengthtraining.traditional"
         case .aiInsight: return "sparkles"
         }
@@ -405,7 +408,7 @@ final class AppSettings: ObservableObject {
         } else {
             // First run: Tissue Load and the AI summary are opt-in.
             items = DashboardSection.allCases.map {
-                DashboardLayoutItem(section: $0, isVisible: $0 == .upNext || $0 == .pinned)
+                DashboardLayoutItem(section: $0, isVisible: [.upNext, .pinned, .trends].contains($0))
             }
         }
         // Sections the app gained after the layout was stored surface at the end.

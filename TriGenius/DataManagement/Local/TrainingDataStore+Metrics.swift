@@ -364,10 +364,11 @@ extension TrainingDataStore {
         return storedHistory(key)
     }
 
-    private func storedHistory(_ key: String) -> [MetricPoint] {
+    /// A key's stored readings, one a day, ascending; `since` is not for a manual-first key.
+    func storedHistory(_ key: String, since: Date = .distantPast) -> [MetricPoint] {
         let records = (try? context.fetch(
             FetchDescriptor<PerformanceMetricRecord>(
-                predicate: #Predicate { $0.metricKey == key },
+                predicate: #Predicate { $0.metricKey == key && $0.date >= since },
                 sortBy: [SortDescriptor(\.date, order: .forward)]
             )
         )) ?? []
