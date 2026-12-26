@@ -52,6 +52,8 @@ final class CalendarViewModel {
 
     /// Planned workouts keyed by start-of-day.
     private(set) var plannedByDay: [Date: [WorkoutRecord]] = [:]
+    /// The season plan's recovery weeks, whose plans get lighter.
+    private var recoveryWeeks: Set<Date> = []
     /// Completed activities keyed by start-of-day.
     private(set) var completedByDay: [Date: [WorkoutRecord]] = [:]
     /// Calendar busy windows keyed by start-of-day.
@@ -242,6 +244,7 @@ final class CalendarViewModel {
             planned[cal.startOfDay(for: w.date), default: []].append(w)
         }
         plannedByDay = planned
+        recoveryWeeks = store.recoveryWeeks()
 
         loadCalendar(from: start, to: end)
         loadedRange = cal.startOfDay(for: start)...cal.startOfDay(for: end)
@@ -330,6 +333,8 @@ final class CalendarViewModel {
         }
     }
 
+    func isLighter(_ plan: WorkoutRecord) -> Bool { plan.deload == .applied || plan.awaitsDeload(recoveryWeeks) }
+
     // MARK: - Reschedule
 
     /// Move a planned workout to `newDay` through the shared
@@ -344,7 +349,7 @@ final class CalendarViewModel {
         }
         guard let record = scheduledRecord(id: workoutID), !record.isReadOnly else { return }
         if copying {
-            if let seed = PlanSeed(record) { plan(seed, on: newDay) }
+            if let seed = PlanSeed(record) { plan(seed, on: newDay) } else { planRejection = [PlanSeed.unavailable(record)] }
             return
         }
         let targetDay = cal.startOfDay(for: newDay)

@@ -31,6 +31,7 @@ enum WorkoutDebugExport {
             ]
             if let tss = record.targetTSS { planned["target_tss"] = tss }
             if let pool = record.poolLengthMeters { planned["pool_length_meters"] = pool }
+            if !record.deloadState.isEmpty { planned["deload"] = record.deloadState }
             if let steps = try? JSONSerialization.jsonObject(with: Data(record.stepsJSON.utf8)) {
                 planned["steps"] = steps
             }

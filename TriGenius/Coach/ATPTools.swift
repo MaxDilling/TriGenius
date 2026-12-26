@@ -317,7 +317,7 @@ final class ATPToolHandler: CoachToolHandler {
 
         if let plan = ATPEngine.current() {
             if let cur = plan.weeks.first(where: { today >= $0.weekStart && today <= weekEnd($0.weekStart) }) {
-                root["current"] = ["period": cur.period.label, "period_week": cur.periodWeekIndex, "week_target_tss": Int(cur.plannedTSS)]
+                root["current"] = ["period": cur.period.label, "period_week": cur.periodWeekIndex, "recovery_week": cur.isRecovery, "week_target_tss": Int(cur.plannedTSS)]
             }
             if let a = events.first(where: { $0.priority == .a && $0.date >= today }) {
                 let wks = max(0, cal.dateComponents([.weekOfYear], from: today, to: a.date).weekOfYear ?? 0)
@@ -334,7 +334,7 @@ final class ATPToolHandler: CoachToolHandler {
             if detailed {
                 let upcoming = plan.weeks.filter { $0.weekStart >= (cal.date(byAdding: .weekOfYear, value: -1, to: today) ?? today) }.prefix(8)
                 root["upcoming_weeks"] = upcoming.map { w -> [String: Any] in
-                    ["week": iso(w.weekStart), "period": w.period.label, "planned_tss": Int(w.plannedTSS),
+                    ["week": iso(w.weekStart), "period": w.period.label, "recovery_week": w.isRecovery, "planned_tss": Int(w.plannedTSS),
                      "delta_ctl": (w.rampRate * 10).rounded() / 10, "pinned": w.pinned, "ramp_exceeded": w.rampExceeded]
                 }
             }

@@ -62,6 +62,8 @@ struct IngestedScheduledWorkout: Sendable {
     /// Per-target external ids, JSON-encoded. Preserved across resyncs.
     var externalRefsJSON: String = "{}"
     var isAdaptiveSuggestion = false
+    /// Set on a new row only; an existing one keeps its own.
+    var deload = Deload.State.season
 }
 
 /// One day's summed load — the unit the PMC engine works on.

@@ -109,7 +109,7 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
             ),
             ToolDefinition(
                 name: "get_workouts",
-                description: "List the athlete's workouts, lean and TSS-focused. `status` selects what comes back: \"completed\" (finished activities, each with its `tss` and how it was derived `tss_basis`; a strength session with recorded sets has `hard_sets` and `strength_points` instead, which are not TSS; one without recorded sets keeps its heart-rate `tss` with `fitness_part: \"strength\"`: it counts in the strength part of Fitness, not as endurance), \"planned\" (open, editable sessions — each carries a ready-to-reuse `workout_data`), or \"all\" (both). Every row has a `workout_id` — the id modify_workout / move_workout / delete_workout / log_workout_feedback need. A planned row with a `race_event_id` is a race from the season plan, with its `expected_tss` and `expected_minutes`: it cannot be modified, moved or deleted here — change it with set_atp_event. A planned row with `adaptive_suggestion: true` is a Garmin Coach suggestion: Garmin re-plans it daily around the athlete's own workouts, so it is never a conflict — schedule what the athlete needs on any day; it cannot be modified, moved or deleted. Optional `sport` filter and `start_date`/`end_date` range (defaults: completed → last 14 days, planned → next 28). `detailed: true` adds the per-lap/interval breakdown for completed workouts (capped to 5 rows). (For the athlete's real-world busy/free time, use read_calendar_availability instead.)",
+                description: "List the athlete's workouts, lean and TSS-focused. `status` selects what comes back: \"completed\" (finished activities, each with its `tss` and how it was derived `tss_basis`; a strength session with recorded sets has `hard_sets` and `strength_points` instead, which are not TSS; one without recorded sets keeps its heart-rate `tss` with `fitness_part: \"strength\"`: it counts in the strength part of Fitness, not as endurance), \"planned\" (open, editable sessions — each carries a ready-to-reuse `workout_data`), or \"all\" (both). Every row has a `workout_id` — the id modify_workout / move_workout / delete_workout / log_workout_feedback need. A planned row with a `race_event_id` is a race from the season plan, with its `expected_tss` and `expected_minutes`: it cannot be modified, moved or deleted here — change it with set_atp_event. A planned row with `adaptive_suggestion: true` is a Garmin Coach suggestion: Garmin re-plans it daily around the athlete's own workouts, so it is never a conflict — schedule what the athlete needs on any day; it cannot be modified, moved or deleted. A planned row with `deload: \"pending\"` still shows the full session; the app makes it lighter 4 days before its date. `deload: \"applied\"` means it is already the lighter version. Optional `sport` filter and `start_date`/`end_date` range (defaults: completed → last 14 days, planned → next 28). `detailed: true` adds the per-lap/interval breakdown for completed workouts (capped to 5 rows). (For the athlete's real-world busy/free time, use read_calendar_availability instead.)",
                 parameters: [
                     "type": "object",
                     "properties": [
@@ -135,7 +135,8 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
                     "type": "object",
                     "properties": [
                         "template_id": ["type": "string", "description": "Template ID from get_templates."],
-                        "dates": ["type": "array", "items": ["type": "string"], "description": "Target dates in YYYY-MM-DD format."]
+                        "dates": ["type": "array", "items": ["type": "string"], "description": "Target dates in YYYY-MM-DD format."],
+                        "deload": ["type": "boolean", "description": "Omit it (default): the app makes a session lighter when its date is in a recovery week of the season plan. true = lighter on these dates although it is no recovery week. false = full session on these dates although it is one, e.g. for a test. It applies to every date of this call: for dates that differ, call the tool again."]
                     ],
                     "required": ["template_id", "dates"]
                 ]
@@ -374,18 +375,23 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
             return "✗ No template found for that template_id. List them with get_templates first."
         }
         guard let dates = arguments["dates"] as? [String], !dates.isEmpty else { return "✗ Error: dates is missing or empty." }
+        let deload: Deload.State = (arguments["deload"] as? Bool).map { $0 ? .on : .off } ?? .season
         var lines: [String] = []
         for dateStr in dates {
             guard let date = DateFormatter.ymd.date(from: dateStr) else {
                 lines.append("- \(dateStr) — ✗ invalid date (use YYYY-MM-DD)")
                 continue
             }
-            switch await DataSyncCoordinator.shared.addPlan(workoutData: template.workoutData, date: date, templateId: template.id) {
+            switch await DataSyncCoordinator.shared.addPlan(workoutData: template.workoutData, date: date,
+                                                              templateId: template.id, deload: deload) {
             case .rejected(let errors):
                 lines.append("- \(dateStr) — ✗ rejected (implausible): \(errors.joined(separator: "; "))")
             case .success(let outcome):
                 onCard(.workout(id: outcome.planId, caption: "Scheduled", undo: .deletePlan(id: outcome.planId)))
-                lines.append("- \(dateStr) \(outcome.name) \(Self.destination(outcome)) [id: \(outcome.planId)]")
+                let plan = TrainingDataStore.shared.scheduledWorkout(id: outcome.planId)
+                let lighter = plan?.deload == .applied ? ", made lighter by the app"
+                    : plan?.awaitsDeload(TrainingDataStore.shared.recoveryWeeks()) == true ? ", the app makes it lighter 4 days before" : ""
+                lines.append("- \(dateStr) \(outcome.name) \(Self.destination(outcome))\(lighter) [id: \(outcome.planId)]")
             }
         }
         return (["Scheduled '\(template.name)' on \(dates.count) date(s):"] + lines).joined(separator: "\n")
@@ -519,7 +525,8 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
             if !changes.isEmpty {
                 onCard(.workoutDiff(id: outcome.planId, name: after.name, caption: "Updated", changes: changes,
                                     undo: .restorePlan(id: outcome.planId,
-                                                       workoutDataJSON: WorkoutPayloadBuilder.workoutDataJSON(before.workoutData))))
+                                                       workoutDataJSON: WorkoutPayloadBuilder.workoutDataJSON(before.workoutData),
+                                                       deload: before.deload)))
             }
         }
         var msg = "✓ Updated '\(outcome.name)' \(Self.destination(outcome)). [id: \(outcome.planId)]"
@@ -563,7 +570,7 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
         await DataSyncCoordinator.shared.deletePlan(id: workoutId)
         onCard(.workoutDeleted(name: before.name, sport: before.sport, date: before.date,
                                undo: .recreatePlan(workoutDataJSON: WorkoutPayloadBuilder.workoutDataJSON(before.workoutData),
-                                                   date: before.date)))
+                                                   date: before.date, deload: before.deload)))
         return "✓ Deleted workout \(workoutId)."
     }
 

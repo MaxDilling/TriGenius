@@ -83,7 +83,7 @@ extension TrainingDataStore {
         let recentFrom = day(-Self.recentDays)
 
         var history = StrengthHistory()
-        for record in strengthRecords(to: day(14), now: now) {
+        for record in strengthRecords(to: day(14), now: now) where record.deload != .applied {
             guard let data = WorkoutPayloadBuilder.templateData(from: record) else { continue }
             let rows = StrengthSets.plannedSets(data["steps"] as? [[String: Any]] ?? []).filter { $0.exerciseId != nil || $0.exerciseName != nil }
             var names: [String] = []

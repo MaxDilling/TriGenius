@@ -122,6 +122,11 @@ volume cut already reflects that. When *filling* that week's sessions (via `add_
 or two short intensity touches rather than cutting intensity to zero — durability and neuromuscular
 sharpness fall off faster than aerobic fitness during a full week of only-easy work.
 
+Write these sessions at their **normal size**. The app itself makes every strength, run, bike and swim
+session of a recovery week lighter 4 days before its date: strength half the sets and automatic weights
+−10 %, endurance about 35 % off the main part, intensity unchanged. Never shorten them yourself on top.
+Taper and race weeks are not cut by the app.
+
 ---
 
 ## 5. Taper & event priority

@@ -52,6 +52,13 @@ extension TrainingDataStore {
         return ((try? context.fetch(descriptor)) ?? []).map(\.input)
     }
 
+    /// The Mondays of the season plan's recovery weeks — from its layout alone, which
+    /// needs no fitness history. Never a taper or race week.
+    func recoveryWeeks() -> Set<Date> {
+        guard let params = atpParams() else { return [] }
+        return Set(ATPPeriodization.layout(params: params, events: atpEvents()).filter(\.isRecovery).map(\.weekStart))
+    }
+
     func atpEvent(id: String) -> ATPEventInput? {
         (try? context.fetch(FetchDescriptor<ATPEvent>(predicate: #Predicate { $0.id == id })))?.first?.input
     }

@@ -353,11 +353,15 @@ final class TrainingDataStore {
         return a.detailsJSON.count >= b.detailsJSON.count
     }
 
-    /// Whether a day of a series was moved or edited: it differs from what its template plans.
+    /// Whether a day of a series was moved or edited: it differs from what its template
+    /// plans. One the app lightened is held against the lightened template.
     private func isChangedSlot(_ row: WorkoutRecord) -> Bool {
         guard let slot = Recurrence.slot(ofPlan: row.id), let template = template(id: slot.template) else { return false }
-        return slot.day != DateFormatter.ymd.string(from: row.date)
-            || WorkoutNormalizer.content(WorkoutPayloadBuilder.workoutData(from: row)) != WorkoutNormalizer.content(template.workoutData)
+        if slot.day != DateFormatter.ymd.string(from: row.date) || row.deload == .on || row.deload == .off { return true }
+        let own = WorkoutPayloadBuilder.workoutData(from: row)
+        guard row.deload == .applied else { return WorkoutNormalizer.content(own) != WorkoutNormalizer.content(template.workoutData) }
+        let lighter = Deload.apply(to: template.workoutData, family: row.family, thresholds: latestSnapshot())
+        return WorkoutNormalizer.content(own, frozen: true) != WorkoutNormalizer.content(lighter, frozen: true)
     }
 
     /// Delete every stored record — workouts and performance metrics. The

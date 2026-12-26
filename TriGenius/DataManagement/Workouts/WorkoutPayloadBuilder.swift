@@ -22,9 +22,15 @@ enum WorkoutPayloadBuilder {
 
     /// What a workout repeats as — a template, a copy, "Plan Again": the sets a
     /// strength session actually did, with the rests and auto weights its plan
-    /// prescribed, else its plan; nil when it has neither. `autoWeights` puts
-    /// every exercise that can be on auto weight.
+    /// prescribed, else its plan; nil when it has neither. A lightened one (`Deload`)
+    /// repeats as its library template, and without one not at all: its full version
+    /// isn't kept. `autoWeights` puts every exercise that can be on auto weight.
     static func templateData(from rec: WorkoutRecord, autoWeights: Bool = false) -> [String: Any]? {
+        if rec.deload == .applied {
+            guard var data = rec.fullVersion?.workoutData else { return nil }
+            data["steps"] = StrengthProgression.autoLoading(data["steps"] as? [[String: Any]] ?? [], all: autoWeights)
+            return data
+        }
         let performed = (rec.details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]]
         let rows = StrengthSets.rows(performed: performed ?? [])
         let plan = StrengthProgression.autoLoading(parseSteps(rec.stepsJSON) ?? [], all: autoWeights)

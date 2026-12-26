@@ -81,6 +81,9 @@ final class WorkoutRecord {
     /// The library template the plan was made from; its later edits reach the
     /// plan until it is frozen (`PlanResolution`).
     var templateId: String?
+    /// Whether the session is lightened (`Deload.State`). Goes with this row's steps:
+    /// a merge takes both from the winner, never one of them.
+    var deloadState: String = ""
 
     // MARK: Completed section (present when `isCompleted`)
 

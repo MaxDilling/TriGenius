@@ -259,7 +259,7 @@ struct WeekTimeGridView: View {
             items.append(TimedItem(id: "p-\(workout.id)", start: start, end: end,
                                    title: workout.name,
                                    color: SportFamily(sportKey: workout.sport).color,
-                                   detail: .planned(workout)))
+                                   detail: .planned(workout), lighter: viewModel.isLighter(workout)))
         }
         return items
     }
@@ -471,7 +471,8 @@ private struct DayHeaderCell: View, Equatable {
                 .contextMenu { WorkoutMenu(viewModel: viewModel, record: activity) }
         case .planned(let workout):
             AllDayPill(sport: workout.sport, title: workout.name,
-                       subtitle: Self.plannedMetadata(for: workout), kind: .planned, repeats: workout.isRecurring)
+                       subtitle: Self.plannedMetadata(for: workout), kind: .planned, repeats: workout.isRecurring,
+                       lighter: viewModel.isLighter(workout))
                 .contentShape(Rectangle())
                 .onTapGesture { onOpen(.planned(workout)) }
                 .contextMenu { WorkoutMenu(viewModel: viewModel, record: workout) }
@@ -617,6 +618,7 @@ private struct TimedItem: Identifiable, Equatable {
     let title: String
     let color: Color
     let detail: CalendarDetailItem
+    var lighter = false
 
     var repeats: Bool {
         if case .planned(let workout) = detail { return workout.isRecurring }
@@ -626,7 +628,7 @@ private struct TimedItem: Identifiable, Equatable {
     // Everything that drives the block's geometry/appearance; `detail` is derived from the
     // same record (used only on tap) so it's excluded.
     static func == (l: TimedItem, r: TimedItem) -> Bool {
-        l.id == r.id && l.start == r.start && l.end == r.end && l.title == r.title && l.color == r.color && l.repeats == r.repeats
+        l.id == r.id && l.start == r.start && l.end == r.end && l.title == r.title && l.color == r.color && l.repeats == r.repeats && l.lighter == r.lighter
     }
 }
 
@@ -648,6 +650,7 @@ private struct TimedItemBlock: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
+            if item.lighter { LighterMark() }
             if item.repeats { RepeatMark() }
         }
         .padding(.horizontal, 4)
@@ -674,6 +677,17 @@ struct RepeatMark: View {
     }
 }
 
+/// Marks a plan that is, or will be, lighter (`Deload`).
+struct LighterMark: View {
+    var body: some View {
+        Image(systemName: "arrow.down.right")
+            .font(.system(size: 8, weight: .semibold))
+            .foregroundStyle(Theme.Palette.recovery)
+            .padding(.top, 2)
+            .accessibilityLabel("Lighter week")
+    }
+}
+
 /// A compact pill in the all-day band. Workouts are discipline-tinted (completed
 /// filled, planned light) and carry a second metadata line; calendar events are muted
 /// and single-line. Tap/drag is wired by the caller (so `.draggable` keeps working).
@@ -685,6 +699,7 @@ private struct AllDayPill: View {
     let subtitle: String?
     let kind: Kind
     var repeats = false
+    var lighter = false
 
     private var family: SportFamily? { sport.map { SportFamily(sportKey: $0) } }
 
@@ -707,6 +722,7 @@ private struct AllDayPill: View {
                 }
             }
             Spacer(minLength: 0)
+            if lighter { LighterMark() }
             if repeats { RepeatMark() }
         }
         .padding(.horizontal, 5)

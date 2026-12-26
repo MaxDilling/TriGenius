@@ -17,11 +17,11 @@ enum ChatCard: Equatable {
         /// Undo an add.
         case deletePlan(id: String)
         /// Undo a modify — the stored `workout_data` as it was, compact JSON.
-        case restorePlan(id: String, workoutDataJSON: String)
+        case restorePlan(id: String, workoutDataJSON: String, deload: Deload.State)
         /// Undo a move.
         case movePlan(id: String, to: Date)
         /// Undo a delete: the plan is gone, so its data comes back with the card.
-        case recreatePlan(workoutDataJSON: String, date: Date)
+        case recreatePlan(workoutDataJSON: String, date: Date, deload: Deload.State)
     }
 
     /// A planned or completed workout, by store id. `caption` labels app-emitted

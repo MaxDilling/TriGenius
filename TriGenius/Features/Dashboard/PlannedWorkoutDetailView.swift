@@ -41,7 +41,7 @@ struct PlannedWorkoutDetailView: View {
     private var autoWeightCaptions: [String: String] {
         let keys = StrengthProgression.autoKeys(WorkoutPayloadBuilder.parseSteps(workout.stepsJSON) ?? [], frozen: true)
         guard !keys.isEmpty else { return [:] }
-        let sessions = TrainingDataStore.shared.recentSessions(keys: keys, count: 1)
+        let sessions = TrainingDataStore.shared.recentSessions(keys: keys, count: 1, deloads: true)
         return Dictionary(uniqueKeysWithValues: keys.map { key in
             let last = sessions[key]?.first.map { "last done \($0.date.formatted(.dateTime.day().month()))" }
             return (key, "Auto weight · \(last ?? "not done in the last \(StrengthProgression.historyDays) days")")
@@ -65,6 +65,7 @@ struct PlannedWorkoutDetailView: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 header
                 HeroMetricsRow(metrics: heroMetrics)
+                deloadCard
                 if let structure, !structure.steps.isEmpty {
                     PlannedStructureCard(structure: structure, accent: family.color)
                 } else if !exerciseBlocks.isEmpty {
@@ -118,8 +119,10 @@ struct PlannedWorkoutDetailView: View {
             if workout.source != TrainingDataStore.raceSource {
                 ToolbarItem {
                     Menu {
-                        Button("Save as Template", systemImage: "square.stack") {
-                            templateSave = TrainingDataStore.shared.saveTemplate(WorkoutPayloadBuilder.workoutData(from: workout))
+                        if workout.deload != .applied {
+                            Button("Save as Template", systemImage: "square.stack") {
+                                templateSave = TrainingDataStore.shared.saveTemplate(WorkoutPayloadBuilder.workoutData(from: workout))
+                            }
                         }
                         if !workout.isReadOnly {
                             SeriesMenuItems(record: workout) { editor = $0 }
@@ -161,6 +164,38 @@ struct PlannedWorkoutDetailView: View {
             if let fresh = TrainingDataStore.shared.scheduledWorkout(id: initialWorkout.id) {
                 live = fresh
             }
+        }
+    }
+
+    // MARK: Lighter week
+
+    /// Why the session is, or will be, lighter (`Deload`); a tap leads to the switch.
+    @ViewBuilder
+    private var deloadCard: some View {
+        let recovery = TrainingDataStore.shared.recoveryWeeks()
+        let pending = workout.awaitsDeload(recovery)
+        if pending || workout.deload == .applied {
+            let summary = Deload.summary(WorkoutPayloadBuilder.parseSteps(workout.stepsJSON) ?? [], family: family)
+            Button { editor = .edit(workout) } label: {
+                HStack(spacing: Theme.Spacing.m) {
+                    Image(systemName: "arrow.down.right.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(Theme.Palette.recovery)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(recovery.contains(TrainingVolume.weekStart(of: workout.date)) ? "Recovery week" : "Lighter week")
+                            .font(.subheadline.weight(.semibold))
+                        Text(pending ? "\(Deload.when(workout.date)): \(summary)" : summary.prefix(1).uppercased() + summary.dropFirst())
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if !workout.isCompleted { Chevron() }
+                }
+                .contentCard()
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(workout.isCompleted)
         }
     }
 

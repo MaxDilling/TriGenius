@@ -75,10 +75,9 @@ struct WorkoutMenu: View {
         }
     }
 
-    /// Only a strength session without recorded sets has no seed.
     private func withSeed(autoWeights: Bool = false, _ use: (PlanSeed) -> Void) {
         guard let seed = PlanSeed(record, autoWeights: autoWeights) else {
-            viewModel.planRejection = ["This session has no recorded sets to repeat."]
+            viewModel.planRejection = [PlanSeed.unavailable(record)]
             return
         }
         use(seed)

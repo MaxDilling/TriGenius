@@ -465,7 +465,7 @@ extension TrainingDataStore {
     /// recent planned strength session that used it. The athlete's own last
     /// working weight is the only honest starting point — there is no max test.
     func lastPlannedWeightKg(exerciseId: String) -> Double? {
-        for plan in strengthRecords(to: .now) where plan.isPlanned {
+        for plan in strengthRecords(to: .now) where plan.isPlanned && plan.deload != .applied {
             guard let steps = WorkoutPayloadBuilder.parseSteps(plan.stepsJSON) else { continue }
             if let kg = Self.plannedWeight(in: steps, exerciseId: exerciseId) { return kg }
         }
@@ -475,10 +475,11 @@ extension TrainingDataStore {
     /// Each exercise's sets in its latest `count` completed sessions of the last
     /// `StrengthProgression.historyDays`, latest first — what was lifted, matched
     /// on the key plan and record share (`SetRow.garminKey`) — with each session's
-    /// date and RPE. A key not recorded in that time is absent.
-    func recentSessions(keys: Set<String>, count: Int) -> [String: [StrengthProgression.Session]] {
+    /// date and RPE. A key not recorded in that time is absent. A lightened session
+    /// counts only with `deloads`: its sets and weights say nothing about progress.
+    func recentSessions(keys: Set<String>, count: Int, deloads: Bool = false) -> [String: [StrengthProgression.Session]] {
         var out: [String: [StrengthProgression.Session]] = [:]
-        for record in strengthRecords(to: .now) where record.isCompleted {
+        for record in strengthRecords(to: .now) where record.isCompleted && (deloads || record.deload != .applied) {
             let details = record.detailsJSON.jsonObject
             let entries = (details?["strength"] as? [String: Any])?["exercises"] as? [[String: Any]]
             let rows = StrengthSets.rows(performed: entries ?? [])

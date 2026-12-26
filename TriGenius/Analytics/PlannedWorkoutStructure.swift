@@ -352,6 +352,19 @@ extension WorkoutRecord {
         PlanResolution.isRelative(WorkoutPayloadBuilder.parseSteps(stepsJSON) ?? [])
     }
 
+    var deload: Deload.State {
+        get { Deload.State(rawValue: deloadState) ?? .season }
+        set { deloadState = newValue.rawValue }
+    }
+
+    /// The plan will be lightened once its day is due — never a race or a provider's plan.
+    @MainActor func awaitsDeload(_ recovery: Set<Date>) -> Bool {
+        source == "local" && isPlanned && !isCompleted && Deload.isPending(deload, family: family, date: date, recovery: recovery)
+    }
+
+    /// The library template a lightened plan can be rebuilt from.
+    @MainActor var fullVersion: WorkoutTemplate? { templateId.flatMap(TrainingDataStore.shared.template(id:)) }
+
     /// The plan is one day of a repeating template.
     var isRecurring: Bool { Recurrence.slot(ofPlan: id) != nil }
 
@@ -456,6 +469,11 @@ extension WorkoutRecord {
             parts.append(uppercased ? d.uppercased() : d)
         }
         if let load = plannedLoad.label(planned: true, approximate: isEstimatedTSS) { parts.append(load) }
+        if deload == .applied {
+            parts.append("lighter")
+        } else if awaitsDeload(TrainingDataStore.shared.recoveryWeeks()) {
+            parts.append("gets lighter")
+        }
         if let hint = structure?.compactHint { parts.append(hint) }
         // A strength plan's structure is its exercise list, which `structure`
         // (endurance-shaped) never sees — so name it here or the row reads empty.

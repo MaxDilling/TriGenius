@@ -67,6 +67,21 @@ nonisolated enum PlanResolution {
         }
     }
 
+    /// The steps without any value the app may have set, before or after the freeze: two
+    /// plans frozen on different days share it.
+    static func outline(_ steps: [[String: Any]]) -> [[String: Any]] {
+        frozen(steps).map { step in
+            var step = step
+            if step["load"] as? String == "set", let sets = step["sets"] as? [[String: Any]] {
+                step["sets"] = sets.map { $0.filter { $0.key != "weight_kg" } }
+            }
+            step["target_low"] = nil
+            step["target_high"] = nil
+            if let children = step["repeat_steps"] as? [[String: Any]] { step["repeat_steps"] = outline(children) }
+            return step
+        }
+    }
+
     /// The target value `percent` of the athlete's threshold stands for — pace
     /// in s/km (swim s/100 m), power in W, heart rate in bpm; nil when the
     /// threshold is unknown or the target type has none.

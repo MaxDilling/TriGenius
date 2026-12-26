@@ -54,6 +54,13 @@ extension PlanSeed {
         self.init(workoutData: data, startMinute: record.startMinute,
                   templateId: record.isCompleted ? nil : record.templateId)
     }
+
+    /// Why `record` gives no seed.
+    static func unavailable(_ record: WorkoutRecord) -> String {
+        record.deload == .applied
+            ? "This workout was lightened and isn’t in your library, so its full version is gone."
+            : "This session has no recorded sets to repeat."
+    }
 }
 
 struct WorkoutEditorSheet: View {
@@ -71,6 +78,11 @@ struct WorkoutEditorSheet: View {
     /// The `rule` and content the sheet opened with.
     private let openedRule: Recurrence?
     @State private var openedContent: NSDictionary?
+    /// Whether the plan is lightened, and as it was when the sheet opened.
+    @State private var deload = Deload.State.season
+    private let openedDeload: Deload.State
+    /// The season plan's recovery weeks.
+    private let recovery: Set<Date>
     /// The draft as it opened, to tell whether there is something to lose.
     @State private var opened: Data?
     @State private var history = StrengthHistory()
@@ -111,6 +123,9 @@ struct WorkoutEditorSheet: View {
         case .edit(let record): Recurrence.slot(ofPlan: record.id).flatMap { TrainingDataStore.shared.template(id: $0.template) }
         case .template(let template): template
         }
+        openedDeload = if case .edit(let record) = context { record.deload } else { .season }
+        _deload = State(initialValue: openedDeload)
+        recovery = TrainingDataStore.shared.recoveryWeeks()
         openedRule = series?.recurrence
         _rule = State(initialValue: openedRule)
     }
@@ -141,6 +156,7 @@ struct WorkoutEditorSheet: View {
                         if !isTemplate { whenRow }
                     }
                     repeatSection
+                    deloadSection
                     strengthSections
                     Section("Details") {
                         sportPicker
@@ -150,9 +166,10 @@ struct WorkoutEditorSheet: View {
                 } else {
                     basicsSection
                     repeatSection
+                    deloadSection
                     stepsSection
                 }
-                if !isTemplate {
+                if !isTemplate, deload != .applied {
                     Section {
                         Button("Save as Template", systemImage: "square.stack") {
                             templateSave = TrainingDataStore.shared.saveTemplate(draft.workoutData())
@@ -217,7 +234,7 @@ struct WorkoutEditorSheet: View {
         openedContent = draft.workoutData() as NSDictionary
     }
 
-    private var hasChanges: Bool { opened != nil && (draft.fingerprint != opened || rule != openedRule) }
+    private var hasChanges: Bool { opened != nil && (draft.fingerprint != opened || rule != openedRule || deload != openedDeload) }
 
     // MARK: Repeat
 
@@ -235,6 +252,66 @@ struct WorkoutEditorSheet: View {
             rule.startMinute = draft.startMinute
         }
         return rule
+    }
+
+    // MARK: Lighter week
+
+    /// Not for a new series: its days follow the season plan one by one.
+    private var offersDeload: Bool {
+        guard Deload.covers(draft.sport.family), draft.date >= Calendar.current.startOfDay(for: .now) else { return false }
+        return switch context {
+        case .create: rule == nil
+        case .edit(let record): record.source == "local" && !record.isCompleted
+        case .template: false
+        }
+    }
+
+    /// The library template a lightened plan comes back from.
+    private var fullVersion: WorkoutTemplate? {
+        if case .edit(let record) = context { record.fullVersion } else { nil }
+    }
+
+    private var getsLighter: Bool { Deload.isPending(deload, family: draft.sport.family, date: draft.date, recovery: recovery) }
+
+    @ViewBuilder
+    private var deloadSection: some View {
+        if offersDeload {
+            Section {
+                Toggle("Lighter Week", isOn: Binding(get: { deload == .applied || getsLighter }, set: setDeload))
+                    .disabled(deload == .applied && fullVersion == nil)
+            } footer: {
+                Text(deloadFooter)
+            }
+        }
+    }
+
+    private var deloadFooter: String {
+        let isRecovery = recovery.contains(TrainingVolume.weekStart(of: draft.date))
+        let summary = Deload.summary(draft.steps.map { $0.dict(swim: false) }, family: draft.sport.family)
+        if deload == .applied {
+            return fullVersion == nil
+                ? "Already lighter: \(summary). The full version isn’t kept, so this can’t be turned off. You can still change the workout by hand."
+                : "Already lighter: \(summary). Turn it off to bring back the version in your library."
+        }
+        guard getsLighter else {
+            return isRecovery ? "This is a recovery week in your season plan. This workout stays as it is." : "Turn it on to make this workout lighter: \(summary)."
+        }
+        let when = PlanResolution.isDue(draft.date) ? "when you save"
+            : "on \(PlanResolution.freezeDate(for: draft.date).formatted(.dateTime.day().month(.abbreviated)))"
+        return "\(isRecovery ? "Recovery week in your season plan" : "Lighter week"): \(summary), set \(when). Enter the full workout here."
+    }
+
+    private func setDeload(_ isOn: Bool) {
+        if deload == .applied, let full = fullVersion {
+            let entered = draft
+            draft = WorkoutDraft(workoutData: full.workoutData, date: entered.date)
+            draft.name = entered.name
+            draft.startMinute = entered.startMinute
+            draft.notes = entered.notes
+            draft.steps.applyAutoWeights(history)
+        }
+        deload = .season
+        if getsLighter != isOn { deload = isOn ? .on : .off }
     }
 
     // MARK: Basics
@@ -475,8 +552,13 @@ struct WorkoutEditorSheet: View {
         switch context {
         case .edit(let record):
             // Untouched content isn't written: a day of a series would count as changed on its own.
-            if draft.workoutData() as NSDictionary != openedContent,
-               case .rejected(let rejected) = await DataSyncCoordinator.shared.updatePlan(id: record.id, workoutData: draft.workoutData()) {
+            let content = draft.workoutData()
+            let isEdited = content as NSDictionary != openedContent
+            if isEdited || deload != openedDeload,
+               // A sync may have lightened the stored plan while the sheet was open.
+               case .rejected(let rejected) = await DataSyncCoordinator.shared.updatePlan(
+                   id: record.id, workoutData: isEdited || record.deload != openedDeload ? content : [:],
+                   deload: deload == record.deload ? nil : deload) {
                 errors = rejected
             } else {
                 if day != Calendar.current.startOfDay(for: record.date) {
@@ -503,7 +585,7 @@ struct WorkoutEditorSheet: View {
                 break
             }
             let result = await DataSyncCoordinator.shared.addPlan(workoutData: draft.workoutData(), date: day,
-                                                                  startMinute: draft.startMinute, templateId: templateId) { id in
+                                                                  startMinute: draft.startMinute, templateId: templateId, deload: deload) { id in
                 if startingLive { starting = id }
                 dismiss()
             }

@@ -46,6 +46,7 @@ extension TrainingDataStore {
                 )
                 rec.plannedDate = day
                 rec.isAdaptiveSuggestion = w.isAdaptiveSuggestion
+                rec.deload = w.deload
                 context.insert(rec)
                 if let aid = w.associatedActivityId {
                     rec.setExternalRef(target: Self.completedRefKey, externalId: "\(w.source):\(aid)")
@@ -268,13 +269,21 @@ extension TrainingDataStore {
         return open.filter { $0.externalRefs[target] == nil }
     }
 
-    /// Open, locally-authored plans on or before `through` that still leave
-    /// values to the app — the ones due to be frozen.
-    func relativePlans(through: Date) -> [WorkoutRecord] {
+    /// Open, locally-authored plans on or before `through` that are due for the app's
+    /// changes: they still leave values to it, or are to be lightened.
+    func duePlans(through: Date) -> [WorkoutRecord] {
         let day = Calendar.current.startOfDay(for: through)
+        let recovery = recoveryWeeks()
         return ((try? context.fetch(FetchDescriptor<WorkoutRecord>(
             predicate: #Predicate { $0.isPlanned && !$0.isCompleted && $0.source == "local" && $0.date <= day }
-        ))) ?? []).filter(\.hasAutomaticValues)
+        ))) ?? []).filter { $0.hasAutomaticValues || $0.awaitsDeload(recovery) }
+    }
+
+    func setDeload(id: String, _ state: Deload.State) {
+        guard let record = scheduledWorkout(id: id), record.deload != state else { return }
+        record.deload = state
+        try? context.save()
+        markChanged(thresholdInputs: false)
     }
 
     /// Open plans made from `templateId` after `after` — the ones its edits reach.

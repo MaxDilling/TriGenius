@@ -518,8 +518,9 @@ final class DataSyncCoordinator {
             counts.append("\(rows.count) completed")
         }
         if wantPlanned {
+            let recovery = store.recoveryWeeks()
             let rows = bySport(store.openScheduledWorkouts(from: start, to: end), sport)
-                .prefix(cap).map(plannedRow)
+                .prefix(cap).map { plannedRow($0, recovery: recovery) }
             data["planned"] = rows
             counts.append("\(rows.count) planned")
         }
@@ -538,7 +539,7 @@ final class DataSyncCoordinator {
             : CoachActivityProjection.summary(details, tss: rec.tss, tssBasis: rec.tssBasis)
     }
 
-    private func plannedRow(_ rec: WorkoutRecord) -> [String: Any] {
+    private func plannedRow(_ rec: WorkoutRecord, recovery: Set<Date>) -> [String: Any] {
         var row: [String: Any] = [
             "workout_id": rec.id,
             "date": DateFormatter.ymd.string(from: rec.date),
@@ -554,6 +555,7 @@ final class DataSyncCoordinator {
             if rec.isAdaptiveSuggestion { row["adaptive_suggestion"] = true }
             if let templateId = rec.templateId { row["template_id"] = templateId }
             if rec.isRecurring { row["recurring"] = true }
+            if rec.awaitsDeload(recovery) { row["deload"] = "pending" } else if rec.deload == .applied { row["deload"] = "applied" }
         }
         return row
     }
@@ -606,14 +608,17 @@ final class DataSyncCoordinator {
     /// `prepared` — the one normalization path) and push it to the active write
     /// target, unless its automatic values wait to be set. `templateId` links it
     /// to the library template it came from. Rejected (implausible) input is
-    /// never written. `onStored` gets the plan's id once it is stored, before the push.
+    /// never written. A plan already due is lightened at once where `deload` or the
+    /// season plan says so. `onStored` gets the plan's id once it is stored, before the push.
     func addPlan(workoutData raw: [String: Any], date: Date, startMinute: Int? = nil,
-                 templateId: String? = nil, onStored: (String) -> Void = { _ in }) async -> PlanWriteResult {
+                 templateId: String? = nil, deload: Deload.State = .season,
+                 onStored: (String) -> Void = { _ in }) async -> PlanWriteResult {
         let writeTarget = AppSettings.storedWriteTarget()
-        let (workoutData, notes, errors) = prepared(raw, on: date)
+        let lightens = isLightened(deload, sport: raw["sport"], on: date)
+        let (workoutData, notes, errors) = prepared(raw, on: date, lightened: lightens)
         guard errors.isEmpty else { return .rejected(errors) }
         let id = "local:\(UUID().uuidString)"
-        store.ingestScheduled([makePlan(id: id, workoutData: workoutData, date: date)])
+        store.ingestScheduled([makePlan(id: id, workoutData: workoutData, date: date, deload: lightens ? .applied : deload)])
         if let startMinute { store.setScheduledStartMinute(id: id, minute: startMinute) }
         if let templateId { store.linkTemplate(planId: id, templateId: templateId) }
         onStored(id)
@@ -637,18 +642,28 @@ final class DataSyncCoordinator {
     /// threshold the estimate scores against); other fields update only when
     /// present. Returns nil when no plan with `id` exists. Rejected (implausible)
     /// edits leave the stored plan untouched. `replacing` takes `raw` as the whole
-    /// content: what it lacks is cleared.
-    func updatePlan(id: String, workoutData raw: [String: Any], replacing: Bool = false) async -> PlanWriteResult? {
+    /// content: what it lacks is cleared. `deload` sets whether the plan is lightened,
+    /// and does it at once when its day is due; without it an edit never does.
+    func updatePlan(id: String, workoutData raw: [String: Any], replacing: Bool = false,
+                    deload: Deload.State? = nil) async -> PlanWriteResult? {
         guard let existing = editablePlan(id: id) else { return nil }
         let writeTarget = pushTarget(for: existing)
-        let editsSteps = replacing || raw["steps"] != nil
+        let lightens = !existing.isCompleted && deload.map { isLightened($0, sport: existing.sport, on: existing.date) } == true
+            && existing.source == "local"
+        let editsSteps = replacing || raw["steps"] != nil || lightens
         // Normalize the stored plan overlaid with the edits — never the partial
         // dict alone, or the normalizer invents defaults ("Other", pool length,
         // wrong sport for banding) for fields the plan already has.
         let (workoutData, notes, errors) = editsSteps
-            ? prepared(replacing ? raw : WorkoutPayloadBuilder.workoutData(from: existing).merging(raw) { _, edit in edit }, on: existing.date)
+            ? prepared(replacing ? raw : WorkoutPayloadBuilder.workoutData(from: existing).merging(raw) { _, edit in edit },
+                       on: existing.date, lightened: lightens)
             : (raw, [], [])
         guard errors.isEmpty else { return .rejected(errors) }
+        if let deload { store.setDeload(id: id, lightens ? .applied : deload) }
+        if raw.isEmpty, !lightens {
+            return .success(PlanWriteOutcome(planId: id, name: existing.name, notes: [], targetName: writeTarget.displayName,
+                                             pushed: true, pushMessage: ""))
+        }
         let steps = workoutData["steps"] as? [[String: Any]] ?? []
         let targetTSS: Double?? = (editsSteps || raw["sport"] != nil)
             ? .some(PlannedTSS.estimate(compactSteps: editsSteps ? steps : (WorkoutPayloadBuilder.parseSteps(existing.stepsJSON) ?? []),
@@ -784,9 +799,9 @@ final class DataSyncCoordinator {
     /// before/after, move-from, delete): the fields the card shows plus the
     /// canonical `workout_data` the diff compares — always the *stored* state,
     /// never the tool's request.
-    func plannedSnapshot(id: String) -> (name: String, sport: String, date: Date, workoutData: [String: Any])? {
+    func plannedSnapshot(id: String) -> (name: String, sport: String, date: Date, workoutData: [String: Any], deload: Deload.State)? {
         guard let rec = editablePlan(id: id) else { return nil }
-        return (rec.name, rec.sport, rec.date, WorkoutPayloadBuilder.workoutData(from: rec))
+        return (rec.name, rec.sport, rec.date, WorkoutPayloadBuilder.workoutData(from: rec), rec.deload)
     }
 
     /// Revert a plan change the coach made, from the card that reported it. Each
@@ -798,15 +813,15 @@ final class DataSyncCoordinator {
         switch undo {
         case .deletePlan(let id):
             return await deletePlan(id: id)
-        case .restorePlan(let id, let json):
+        case .restorePlan(let id, let json, let deload):
             guard let data = json.jsonObject else { return false }
-            if case .success = await updatePlan(id: id, workoutData: data) { return true }
+            if case .success = await updatePlan(id: id, workoutData: data, deload: deload) { return true }
             return false
         case .movePlan(let id, let date):
             return await movePlan(id: id, to: date) != nil
-        case .recreatePlan(let json, let date):
+        case .recreatePlan(let json, let date, let deload):
             guard let data = json.jsonObject else { return false }
-            if case .success = await addPlan(workoutData: data, date: date) { return true }
+            if case .success = await addPlan(workoutData: data, date: date, deload: deload) { return true }
             return false
         }
     }
@@ -815,20 +830,33 @@ final class DataSyncCoordinator {
 
     /// `raw` normalized for a plan on `date` — a `target_percent` set against
     /// the current thresholds — and, once the day is due, frozen: auto-load
-    /// weights set from the last sessions, the markers dropped.
-    private func prepared(_ raw: [String: Any], on date: Date) -> (workoutData: [String: Any], notes: [String], errors: [String]) {
-        var (data, notes, errors) = WorkoutNormalizer.normalize(raw, thresholds: store.latestSnapshot())
-        if PlanResolution.isDue(date), let steps = data["steps"] as? [[String: Any]], PlanResolution.isRelative(steps) {
-            data["steps"] = PlanResolution.frozen(store.progressing(steps))
+    /// weights set from the last sessions, then the session `lightened` (its −10 % is off
+    /// the weight that is due), the markers dropped.
+    private func prepared(_ raw: [String: Any], on date: Date, lightened: Bool) -> (workoutData: [String: Any], notes: [String], errors: [String]) {
+        let thresholds = store.latestSnapshot()
+        var (data, notes, errors) = WorkoutNormalizer.normalize(raw, thresholds: thresholds)
+        if PlanResolution.isDue(date), let steps = data["steps"] as? [[String: Any]], lightened || PlanResolution.isRelative(steps) {
+            data["steps"] = store.progressing(steps)
+            if lightened {
+                data = Deload.apply(to: data, family: SportFamily(sportKey: Coerce.token(data["sport"] as? String)), thresholds: thresholds)
+            }
+            data["steps"] = PlanResolution.frozen(data["steps"] as? [[String: Any]] ?? [])
         }
         return (data, notes, errors)
     }
 
-    /// Freeze every plan whose day is due — through `updatePlan`, which sets its
-    /// values and pushes it.
+    /// Whether a plan written now for `date` is stored in its lighter version (`Deload`).
+    private func isLightened(_ deload: Deload.State, sport: Any?, on date: Date) -> Bool {
+        PlanResolution.isDue(date) && Deload.isPending(deload, family: SportFamily(sportKey: Coerce.token(sport as? String)),
+                                                       date: date, recovery: store.recoveryWeeks())
+    }
+
+    /// Set the automatic values of every plan whose day is due and lighten it where it
+    /// has to be — through `updatePlan`, which pushes it. A plan with fixed values is on
+    /// the target since it was made and is updated there.
     private func freezeDuePlans() async {
-        for plan in store.relativePlans(through: PlanResolution.freezeLimit()) {
-            _ = await updatePlan(id: plan.id, workoutData: WorkoutPayloadBuilder.workoutData(from: plan))
+        for plan in store.duePlans(through: PlanResolution.freezeLimit()) {
+            _ = await updatePlan(id: plan.id, workoutData: WorkoutPayloadBuilder.workoutData(from: plan), deload: plan.deload)
         }
     }
 
@@ -839,7 +867,7 @@ final class DataSyncCoordinator {
         let followers: [String] = template.map { template in
             let content = WorkoutNormalizer.content(template.workoutData)
             return store.plans(templateId: template.id, after: PlanResolution.freezeLimit())
-                .filter { WorkoutNormalizer.content(WorkoutPayloadBuilder.workoutData(from: $0)) == content }.map(\.id)
+                .filter { $0.deload != .applied && WorkoutNormalizer.content(WorkoutPayloadBuilder.workoutData(from: $0)) == content }.map(\.id)
         } ?? []
         let errors = store.saveTemplate(workoutData, replacing: template)
         guard errors.isEmpty, let template else { return errors }
@@ -867,8 +895,10 @@ final class DataSyncCoordinator {
         let today = Calendar.current.startOfDay(for: .now)
         let rows = store.seriesRows(templateId: template.id)
         let new = rule.upcoming(today: today).filter { rows[DateFormatter.ymd.string(from: $0)] == nil }.map { date in
-            makePlan(id: Recurrence.planId(template: template.id, day: DateFormatter.ymd.string(from: date)),
-                     workoutData: prepared(template.workoutData, on: date).workoutData, date: date)
+            let lightens = isLightened(.season, sport: template.sport, on: date)
+            return makePlan(id: Recurrence.planId(template: template.id, day: DateFormatter.ymd.string(from: date)),
+                            workoutData: prepared(template.workoutData, on: date, lightened: lightens).workoutData, date: date,
+                            deload: lightens ? .applied : .season)
         }
         store.ingestScheduled(new)
         for plan in new {
@@ -917,7 +947,8 @@ final class DataSyncCoordinator {
 
     /// Make the stored plan `id` the first workout of a series.
     func repeatPlan(id: String, rule: Recurrence) async -> [String] {
-        guard let plan = editablePlan(id: id), let data = WorkoutPayloadBuilder.templateData(from: plan) else { return [] }
+        guard let plan = editablePlan(id: id) else { return [] }
+        guard let data = WorkoutPayloadBuilder.templateData(from: plan) else { return [PlanSeed.unavailable(plan)] }
         let (template, errors) = seriesTemplate(data, linked: plan.templateId, day: rule.start)
         guard let template else { return errors }
         store.setSeries(plan, templateId: template.id)
@@ -959,7 +990,7 @@ final class DataSyncCoordinator {
     }
 
     /// Build a local plan DTO from normalized `workout_data`.
-    private func makePlan(id: String, workoutData: [String: Any], date: Date) -> IngestedScheduledWorkout {
+    private func makePlan(id: String, workoutData: [String: Any], date: Date, deload: Deload.State) -> IngestedScheduledWorkout {
         let sport = Coerce.token(workoutData["sport"] as? String, default: "other")
         let minutes = (workoutData["duration_minutes"] as? NSNumber)?.doubleValue ?? 0
         let meters = (workoutData["distance_meters"] as? NSNumber)?.doubleValue ?? 0
@@ -978,7 +1009,8 @@ final class DataSyncCoordinator {
             targetTSS: targetTSS,
             notes: workoutData["description"] as? String ?? "",
             stepsJSON: WorkoutPayloadBuilder.stepsJSON(steps),
-            poolLengthMeters: (pool ?? 0) > 0 ? pool : nil
+            poolLengthMeters: (pool ?? 0) > 0 ? pool : nil,
+            deload: deload
         )
     }
 
