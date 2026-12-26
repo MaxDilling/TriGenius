@@ -3,7 +3,7 @@ import Combine
 
 // MARK: - Dashboard View
 //
-// The athlete's home screen. A `ScreenHeader` greeting the athlete by name, with
+// The athlete's home screen. A `ScreenHeader` greeting the athlete by name with
 // Settings as its one control and the plan line (current ATP period + countdown to
 // the next A event → Plan page) under it, a `MarkerMilestoneCard` once an improved
 // marker had its `MilestoneCelebration`, then the `DashboardSection` blocks in the
@@ -44,6 +44,9 @@ struct DashboardView: View {
     @State private var selectedGroup: TissueGroup?
     @State private var isEditing = false
     @State private var drag: SectionDrag?
+    @State private var lifted = LiftedPosition()
+    /// The section dropped last.
+    @State private var landed: DashboardSection?
     @State private var frames = SectionFrames()
     @State private var showsLayout = false
     @State private var showsWeekPlan = false
@@ -146,6 +149,12 @@ struct DashboardView: View {
 
     /// The scrolling content and its edit mode.
     private var page: some View {
+        ScrollViewReader { proxy in
+            scrollingPage(proxy)
+        }
+    }
+
+    private func scrollingPage(_ proxy: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(spacing: Theme.Spacing.xl) {
                 if viewModel.isLoading && viewModel.stats.pmc == nil {
@@ -184,6 +193,11 @@ struct DashboardView: View {
             }
         }
         .overlay(alignment: .top) { liftedSection }
+        .onChange(of: drag == nil) {
+            // Pinned unfolds again and must not push the dropped section off the screen.
+            guard drag == nil, let landed else { return }
+            withAnimation(.snappy) { proxy.scrollTo(landed.id, anchor: .center) }
+        }
         .coordinateSpace(.named(Self.space))
         .sensoryFeedback(.impact(weight: .medium), trigger: drag?.section) { $1 != nil }
         .sensoryFeedback(.selection, trigger: drag?.order) { $0 != nil && $1 != nil }
@@ -196,7 +210,11 @@ struct DashboardView: View {
             isEditing = false
         }
         .onChange(of: scenePhase) { if scenePhase == .background { isEditing = false } }
-        .onChange(of: isEditing) { if !isEditing { drag = nil } }
+        .onChange(of: isEditing) {
+            guard !isEditing else { return }
+            landed = nil
+            drag = nil
+        }
     }
 
     private var sections: some View {
@@ -223,7 +241,7 @@ struct DashboardView: View {
                 .padding(.horizontal, Theme.Spacing.l)
                 .scaleEffect(drag.isLanding ? 1 : 1.03)
                 .shadow(color: .black.opacity(drag.isLanding ? 0 : 0.2), radius: 16, y: 8)
-                .offset(y: drag.top)
+                .modifier(FollowsFinger(position: lifted))
                 .allowsHitTesting(false)
                 .transition(.identity)
         }
@@ -232,26 +250,26 @@ struct DashboardView: View {
     private func dragSection(_ section: DashboardSection, to location: CGPoint) {
         guard var drag else {
             guard let frame = frames.frames[section] else { return }
+            lifted.top = frame.minY
             withAnimation(.snappy) {
-                self.drag = SectionDrag(section: section, order: visibleSections,
-                                        grab: location.y - frame.minY, top: frame.minY)
+                self.drag = SectionDrag(section: section, order: visibleSections, grab: location.y - frame.minY)
             }
             return
         }
         guard drag.section == section, !drag.isLanding else { return }
-        drag.top = location.y - drag.grab
-        self.drag?.top = drag.top
-        drag.reorder(frames: frames.frames)
-        if drag.order != self.drag?.order { withAnimation(.snappy) { self.drag?.order = drag.order } }
+        lifted.top = location.y - drag.grab
+        drag.reorder(top: lifted.top, frames: frames.frames)
+        if drag.order != self.drag?.order { withAnimation(.snappy) { self.drag = drag } }
     }
 
     private func dropSection() {
         guard let drag, !drag.isLanding else { return }
         let next = drag.order.drop { $0 != drag.section }.dropFirst().first
         settings.dashboardLayout.move([drag.section], before: next, isShown: { settings.isVisible($0.section) })
-        withAnimation(.snappy) {
+        landed = drag.section == .pinned ? nil : drag.section
+        withAnimation(.snappy(duration: 0.3)) {
             self.drag?.isLanding = true
-            if let slot = frames.frames[drag.section] { self.drag?.top = slot.minY }
+            if let slot = frames.frames[drag.section] { lifted.top = slot.minY }
         } completion: {
             withAnimation(.snappy) { self.drag = nil }
         }
@@ -328,18 +346,19 @@ struct DashboardView: View {
     }
 
     private var editControls: some View {
-        HStack(spacing: 0) {
+        Group {
             Button { showsLayout = true } label: {
                 Image(systemName: "plus").font(.title3).headerSegment()
             }
             .accessibilityLabel("Add Cards")
+            .headerPill()
             Button { isEditing = false } label: {
                 Text("Done").font(.body.weight(.semibold)).headerSegment()
             }
             .keyboardShortcut(.cancelAction)
+            .headerPill()
         }
         .buttonStyle(.plain)
-        .headerPill()
     }
 
     private var greeting: String {
@@ -400,10 +419,13 @@ struct DashboardView: View {
                     .font(.subheadline).foregroundStyle(.secondary)
                     .contentCard()
             }
-            SpanGrid(columns: wide.isWide ? 4 : nil, spacing: Theme.Spacing.m) {
+            SpanGrid(columns: wide.isWide ? 4 : nil, spacing: Theme.Spacing.m,
+                     overhang: RemoveBadge.overhang, fillsLines: !isEditing) {
                 ForEach(shownCards) { card in
                     StatCardView(card: card, stats: stats, markerRange: .threeMonths)
                         .editableCard(isEditing) { withAnimation(.snappy) { settings.togglePin(card) } }
+                        .padding(RemoveBadge.overhang)
+                        .contentShape(.dragPreview, EditedCardShape(isEditing: isEditing, cornerRadius: Theme.Radius.l))
                         .gridSpan(card.span(wide: wide.isWide, fitnessParts: stats.pmc?.snapshot?.showsStrength == true))
                 }
                 .reorderable()

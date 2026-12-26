@@ -8,6 +8,11 @@ struct SpanGrid: Layout {
     /// rest of it.
     let columns: Int?
     let spacing: CGFloat
+    /// Room a cell draws into beyond its place on every side, for what hangs over its
+    /// edge: a lifted cell is clipped to its own bounds.
+    var overhang: CGFloat = 0
+    /// Off, every cell keeps its size wherever it is moved.
+    var fillsLines = true
 
     /// The whole line, however many columns it has.
     static let fullSpan = 1000
@@ -24,8 +29,8 @@ struct SpanGrid: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (subview, frame) in zip(subviews, frames(width: bounds.width, subviews)) {
-            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
-                          proposal: ProposedViewSize(frame.size))
+            subview.place(at: CGPoint(x: bounds.minX + frame.minX - overhang, y: bounds.minY + frame.minY - overhang),
+                          proposal: ProposedViewSize(frame.insetBy(dx: -overhang, dy: -overhang).size))
         }
     }
 
@@ -37,10 +42,10 @@ struct SpanGrid: Layout {
         var y: CGFloat = 0
         func closeLine() {
             guard !line.isEmpty else { return }
-            if self.columns == nil { line[line.count - 1].span += columns - line.map(\.span).reduce(0, +) }
+            if self.columns == nil, fillsLines { line[line.count - 1].span += columns - line.map(\.span).reduce(0, +) }
             let widths = line.map { unit * CGFloat($0.span) + spacing * CGFloat($0.span - 1) }
             let height = zip(line, widths).map { cell, width in
-                cell.subview.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+                cell.subview.sizeThatFits(ProposedViewSize(width: width + 2 * overhang, height: nil)).height - 2 * overhang
             }.max() ?? 0
             var x: CGFloat = 0
             for width in widths {
@@ -51,7 +56,11 @@ struct SpanGrid: Layout {
             line = []
         }
         for subview in subviews {
-            let span = min(Int(subview.dimensions(in: .unspecified)[HorizontalAlignment(Span.self)]), columns)
+            // The gap `reorderable()` keeps open for a lifted cell has no guide, only that
+            // cell's fixed size.
+            let least = subview.sizeThatFits(ProposedViewSize(width: unit + 2 * overhang, height: nil)).width - 2 * overhang
+            let span = min(max(Int(subview.dimensions(in: .unspecified)[HorizontalAlignment(Span.self)]),
+                               Int(((least + spacing) / (unit + spacing)).rounded())), columns)
             if line.map(\.span).reduce(0, +) + span > columns { closeLine() }
             line.append((subview, span))
         }

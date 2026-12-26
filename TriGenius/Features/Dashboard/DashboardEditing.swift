@@ -30,10 +30,44 @@ extension View {
     func editDashboardMenu() -> some View { modifier(EditDashboardMenu()) }
 }
 
+/// The minus on a card's top left corner.
+nonisolated enum RemoveBadge {
+    static let size: CGFloat = 26
+    /// From the card's corner to the middle of the minus.
+    static let inset: CGFloat = 5
+    /// How far it reaches over the card's edge, wiggle included.
+    static let overhang: CGFloat = 12
+}
+
+/// A card with its minus, within a frame that is `RemoveBadge.overhang` larger on every
+/// side: what is lifted is this and not the frame around it. The path still spans the
+/// whole frame, because the gap left behind takes its size from it.
+nonisolated struct EditedCardShape: Shape {
+    let isEditing: Bool
+    let cornerRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let card = rect.insetBy(dx: RemoveBadge.overhang, dy: RemoveBadge.overhang)
+        var path = Path(roundedRect: card, cornerRadius: cornerRadius, style: .continuous)
+        if isEditing {
+            // A little larger than the minus, which the wiggle moves.
+            let middle = CGPoint(x: card.minX + RemoveBadge.inset, y: card.minY + RemoveBadge.inset)
+            let badge = CGRect(origin: middle, size: .zero).insetBy(dx: -RemoveBadge.size / 2 - 1, dy: -RemoveBadge.size / 2 - 1)
+            path = path.union(Path(ellipseIn: badge))
+        }
+        for corner in [rect.origin, CGPoint(x: rect.maxX, y: rect.maxY)] {
+            path.addRect(CGRect(origin: corner, size: .zero))
+        }
+        return path
+    }
+}
+
 private struct EditableCard: ViewModifier {
     let isEditing: Bool
     let editingHeight: CGFloat?
     let onRemove: () -> Void
+
+    private var badgeOffset: CGFloat { RemoveBadge.inset - RemoveBadge.size / 2 - Theme.Spacing.s }
 
     func body(content: Content) -> some View {
         content
@@ -49,13 +83,14 @@ private struct EditableCard: ViewModifier {
                         Image(systemName: "minus")
                             .font(.footnote.weight(.bold))
                             .foregroundStyle(.primary)
-                            .frame(width: 26, height: 26)
-                            .glassSurface(cornerRadius: 13)
+                            .frame(width: RemoveBadge.size, height: RemoveBadge.size)
+                            // Not glass: it moves with every card on every frame.
+                            .background(Color.appAdaptive(light: 0xD1D1D6, dark: 0x545458), in: .circle)
                             .padding(Theme.Spacing.s)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .offset(x: -Theme.Spacing.l, y: -Theme.Spacing.l)
+                    .offset(x: badgeOffset, y: badgeOffset)
                     .accessibilityLabel("Remove")
                     .transition(.scale.combined(with: .opacity))
                 }
@@ -96,17 +131,27 @@ struct SectionDrag: Equatable {
     var order: [DashboardSection]
     /// From the finger to the section's top.
     let grab: CGFloat
-    var top: CGFloat
     var isLanding = false
 
-    /// Takes the place among the others that the copy's middle has reached.
-    mutating func reorder(frames: [DashboardSection: CGRect]) {
+    /// Takes the place among the others that the middle of the copy at `top` has reached.
+    mutating func reorder(top: CGFloat, frames: [DashboardSection: CGRect]) {
         guard let height = frames[section]?.height else { return }
         let middle = top + height / 2
         let others = order.filter { $0 != section }
         let index = others.lastIndex { (frames[$0]?.midY ?? .infinity) < middle }.map { $0 + 1 } ?? 0
         order = Array(others[..<index]) + [section] + Array(others[index...])
     }
+}
+
+/// Where the copy is. Apart from `SectionDrag`, because it changes with every move of the
+/// finger and only the copy may redraw then, not the dashboard.
+@Observable
+final class LiftedPosition { var top: CGFloat = 0 }
+
+struct FollowsFinger: ViewModifier {
+    let position: LiftedPosition
+
+    func body(content: Content) -> some View { content.offset(y: position.top) }
 }
 
 /// Press and hold (on the Mac: drag) to move a section; locations are in `space`.

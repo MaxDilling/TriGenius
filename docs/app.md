@@ -41,12 +41,16 @@ The playful layer, off by default; Settings, App switches it, `AthleteSettingsSy
 
 ## Dashboard edit mode (`Features/Dashboard/DashboardEditing.swift`)
 
-A pinned card is moved by press-and-drag at any time. "Edit Dashboard" — in every card's long-press menu and as a button at the end — starts the edit mode: a minus on every card, sections movable too (press and hold their card, for Pinned its heading), links and menus off, the milestone card hidden, "+" for `DashboardLayoutView`. It ends with Done (Esc), on leaving the screen or in the background. Every drop is saved at once to `pinnedCards` / `dashboardLayout`; `Array.move(_:before:isShown:)` keeps the entries that aren't on screen (hidden, no data) in place.
+A pinned card is moved by press-and-drag at any time. "Edit Dashboard" — in every card's long-press menu and as a button at the end — starts the edit mode: a minus on every card, sections movable too (press and hold their card, for Pinned its heading), links and menus off, the milestone card hidden, "+" (its own button beside Done) for `DashboardLayoutView`. It ends with Done (Esc), on leaving the screen or in the background. Every drop is saved at once to `pinnedCards` / `dashboardLayout`; `Array.move(_:before:isShown:)` keeps the entries that aren't on screen (hidden, no data) in place.
 
-Three traps of SwiftUI's reordering (iOS 27) shape the code:
+Every card keeps its size while editing (`SpanGrid.fillsLines` off), so a move never resizes its neighbours. A finger on the move redraws only the lifted copy (`LiftedPosition`), and the minus is opaque: glass on every wiggling card costs a tenth of the main thread. After a drop the page scrolls to the section in the same animation that unfolds Pinned.
+
+Five traps of SwiftUI's reordering (iOS 27) shape the code:
 - **Reorder containers don't nest**: lifting an item of the outer one traps. So only the cards use `reorderable()`; sections follow a `SectionDrag`, a copy under the finger while the section holds the gap, with Pinned folded short so every place is on screen.
 - `reorderContainer` belongs **on the `ScrollView`**; on a stack inside it the dropped card flies off by the scroll offset.
 - `reorderable()` hides a card's layout values from its container, hence `SpanGrid`'s span is an alignment guide (`gridSpan(_:)`).
+- The gap for a lifted card carries no guide either, only the card's fixed size, from which `SpanGrid` reads its columns. A gap of another size than the card makes everything jump after the drop.
+- The lifted card is **clipped to its cell**, and the gap is as large as the drag preview's path. So a cell is `RemoveBadge.overhang` larger than its card on every side (`SpanGrid.overhang`), and `EditedCardShape` draws card and minus but spans the whole cell.
 
 ## Live strength workout (`Features/LiveStrength/`)
 
