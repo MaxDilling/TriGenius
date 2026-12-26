@@ -22,16 +22,28 @@ struct SpanGrid: Layout {
         static func defaultValue(in context: ViewDimensions) -> CGFloat { 1 }
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    /// The cells' frames per width, until a cell changes.
+    typealias Cache = [CGFloat: [CGRect]]
+
+    func makeCache(subviews: Subviews) -> Cache { [:] }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions().width
-        return CGSize(width: width, height: frames(width: width, subviews).map(\.maxY).max() ?? 0)
+        return CGSize(width: width, height: frames(width: width, subviews, &cache).map(\.maxY).max() ?? 0)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (subview, frame) in zip(subviews, frames(width: bounds.width, subviews)) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        for (subview, frame) in zip(subviews, frames(width: bounds.width, subviews, &cache)) {
             subview.place(at: CGPoint(x: bounds.minX + frame.minX - overhang, y: bounds.minY + frame.minY - overhang),
                           proposal: ProposedViewSize(frame.insetBy(dx: -overhang, dy: -overhang).size))
         }
+    }
+
+    private func frames(width: CGFloat, _ subviews: Subviews, _ cache: inout Cache) -> [CGRect] {
+        if let known = cache[width] { return known }
+        let frames = frames(width: width, subviews)
+        cache[width] = frames
+        return frames
     }
 
     private func frames(width: CGFloat, _ subviews: Subviews) -> [CGRect] {
