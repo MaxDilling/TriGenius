@@ -28,7 +28,7 @@ struct MetricChatCard: View {
                 }
             }
             .task {
-                points = TrainingDataStore.shared.metricHistory(key)
+                points = await TrainingDataStore.shared.metricHistory(key)
                 loaded = true
             }
         }

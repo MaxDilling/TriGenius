@@ -87,7 +87,7 @@ final class ActivityReadToolHandler: CoachToolHandler {
         case "analyze_workout":
             return analyzeWorkout(arguments: arguments)
         case "get_metric_history":
-            return metricHistory(arguments: arguments)
+            return await metricHistory(arguments: arguments)
         case "set_performance_metric":
             return setPerformanceMetric(arguments: arguments)
         default:
@@ -181,7 +181,7 @@ final class ActivityReadToolHandler: CoachToolHandler {
         return String(compactJSON: ["period": period, "curve": curve])
     }
 
-    private func metricHistory(arguments: [String: Any]) -> String {
+    private func metricHistory(arguments: [String: Any]) async -> String {
         let requested = (arguments["metrics"] as? [Any])?.compactMap(Coerce.string) ?? []
         guard !requested.isEmpty else {
             return "✗ Error: metrics must be a non-empty array of metric keys."
@@ -214,19 +214,21 @@ final class ActivityReadToolHandler: CoachToolHandler {
             start = Calendar.current.date(byAdding: .month, value: -6, to: end)!
         }
         guard start <= end else { return "✗ Error: start_date must be on or before end_date." }
+        var entries: [[String: Any]] = []
+        for metric in metrics { entries.append(await metricEntry(metric, start: start, end: end)) }
         return String(compactJSON: [
             "period": ["start": DateFormatter.ymd.string(from: start), "end": DateFormatter.ymd.string(from: end)],
-            "metrics": metrics.map { metricEntry($0, start: start, end: end) }
+            "metrics": entries
         ])
     }
 
     /// One metric's response entry. `current` comes from the full series so a
     /// marker that last changed before the window still reports its live value;
     /// summary + history come from the window.
-    private func metricEntry(_ metric: PerformanceMetric, start: Date, end: Date) -> [String: Any] {
+    private func metricEntry(_ metric: PerformanceMetric, start: Date, end: Date) async -> [String: Any] {
         var entry: [String: Any] = ["metric": metric.key]
         if !metric.unit.isEmpty { entry["unit"] = metric.unit }
-        let all = TrainingDataStore.shared.metricHistory(metric.key)
+        let all = await TrainingDataStore.shared.metricHistory(metric.key)
         guard !all.isEmpty else {
             entry["history"] = "no stored values — the athlete's sources have never reported this marker"
             return entry
@@ -234,7 +236,9 @@ final class ActivityReadToolHandler: CoachToolHandler {
         entry["current"] = currentLine(metric, series: all)
         // A derived threshold must never read back as a measurement.
         if all.last?.isEstimated == true, let note = metric.estimateNote { entry["basis"] = note }
-        let window = all.filter { $0.date >= start && $0.date <= end }
+        // To the end of the last day: an estimate's final point carries the time it was resolved.
+        let windowEnd = Calendar.current.dateInterval(of: .day, for: end)!.end
+        let window = all.filter { $0.date >= start && $0.date < windowEnd }
         guard let first = window.first else {
             entry["history"] = "no readings in this period"
             return entry
