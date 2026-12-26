@@ -14,25 +14,7 @@ import Foundation
 // list of days/months (≈1 year / ±2 years) so scrolling feels endless without an
 // unbounded view tree; the loaded *data* window slides as the grid scrolls.
 
-enum CalendarMode: String, CaseIterable {
-    case week, month, list
-
-    var label: String {
-        switch self {
-        case .week: "Week"
-        case .month: "Month"
-        case .list: "List"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .week: "rectangle.split.3x1"
-        case .month: "square.grid.3x3"
-        case .list: "list.bullet"
-        }
-    }
-}
+enum CalendarMode: String { case week, month, list }
 
 @MainActor
 @Observable
@@ -94,6 +76,8 @@ final class CalendarViewModel {
     private(set) var needsCalendarAccess: Bool = false
 
     private static let modeKey = "calendar.mode"
+    /// The calendar view the list was opened from, which leaving it returns to.
+    private static let gridModeKey = "calendar.grid_mode"
     private let cal = TrainingVolume.weekCalendar()
 
     init(today: Date = Date()) {
@@ -166,18 +150,18 @@ final class CalendarViewModel {
     /// The athlete's choice, which the screen reopens with.
     private func choose(_ mode: CalendarMode) {
         UserDefaults.standard.set(mode.rawValue, forKey: Self.modeKey)
+        if mode != .list { UserDefaults.standard.set(mode.rawValue, forKey: Self.gridModeKey) }
         self.mode = mode
     }
 
-    /// Switch the view, staying in the month on screen between week and month.
-    func show(_ new: CalendarMode) {
-        switch new {
-        case mode: break
-        case .week:
-            let staysOnDay = mode == .list || cal.isDate(firstVisibleDay, equalTo: visibleMonth, toGranularity: .month)
-            focusWeek(on: staysOnDay ? firstVisibleDay : visibleMonthDay)
-        case .month: showMonth()
-        case .list: choose(.list)
+    /// Between the list and the calendar, which comes back as it was left.
+    func toggleList() {
+        guard mode == .list else { return choose(.list) }
+        if UserDefaults.standard.string(forKey: Self.gridModeKey) == CalendarMode.month.rawValue {
+            monthFocusWeek = TrainingVolume.weekStart(of: visibleMonthDay)
+            choose(.month)
+        } else {
+            focusWeek(on: firstVisibleDay)
         }
     }
 

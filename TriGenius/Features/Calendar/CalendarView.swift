@@ -110,6 +110,7 @@ struct CalendarView: View {
             detail = nil
             viewModel.showList()
         }
+        .onChange(of: router.calendarReselections) { if detail == nil { viewModel.goToToday() } }
         .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in
             viewModel.load()
         }
@@ -135,19 +136,26 @@ struct CalendarView: View {
         #endif
     }
 
-    private var calendar: some View {
-        VStack(spacing: Theme.Spacing.s) {
-            CalendarNavBar(viewModel: viewModel, visibleCount: visibleCount, wide: useColumns)
-                .padding(.horizontal)
-                .padding(.top, Theme.Spacing.s)
-
-            if viewModel.needsCalendarAccess, viewModel.mode != .list {
-                calendarAccessPrompt.padding(.horizontal)
+    @ViewBuilder private var calendar: some View {
+        if viewModel.mode == .list {
+            WorkoutListView(viewModel: viewModel, onOpen: { detail = $0 })
+                .safeAreaBar(edge: .top) { header.padding(.bottom, Theme.Spacing.s) }
+        } else {
+            VStack(spacing: Theme.Spacing.s) {
+                header
+                if viewModel.needsCalendarAccess {
+                    calendarAccessPrompt.padding(.horizontal)
+                }
+                grid
+                    .frame(maxHeight: .infinity)
             }
-
-            content
-                .frame(maxHeight: .infinity)
         }
+    }
+
+    private var header: some View {
+        CalendarNavBar(viewModel: viewModel, visibleCount: visibleCount, wide: useColumns)
+            .padding(.horizontal)
+            .padding(.top, Theme.Spacing.s)
     }
 
     private var library: some View {
@@ -160,16 +168,13 @@ struct CalendarView: View {
     }
 
     @ViewBuilder
-    private var content: some View {
-        switch viewModel.mode {
-        case .month:
+    private var grid: some View {
+        if viewModel.mode == .month {
             MonthScrollView(viewModel: viewModel, useColumns: useColumns,
                             onOpen: { detail = $0 })
-        case .week:
+        } else {
             WeekTimeGridView(viewModel: viewModel, visibleCount: visibleCount,
                              onOpen: { detail = $0 })
-        case .list:
-            WorkoutListView(viewModel: viewModel, onOpen: { detail = $0 })
         }
     }
 

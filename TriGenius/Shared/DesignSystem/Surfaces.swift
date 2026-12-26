@@ -35,11 +35,12 @@ extension View {
 
     /// A glass capsule at the shared chrome height around one or more `headerSegment`s.
     /// `minWidth` matches the height so a lone narrow glyph renders as a circle.
-    func headerPill() -> some View {
+    /// `tint` marks a control that is on.
+    func headerPill(tint: Color? = nil) -> some View {
         self.padding(.horizontal, Theme.Spacing.xs)
             .frame(height: Theme.Chrome.pillHeight)
             .frame(minWidth: Theme.Chrome.pillHeight)
-            .glassSurface(cornerRadius: Theme.Chrome.pillHeight / 2)
+            .glassSurface(cornerRadius: Theme.Chrome.pillHeight / 2, tint: tint)
     }
 
     /// One control's slice of a `headerPill`, full height. A button wears it on its
@@ -174,37 +175,28 @@ extension View {
 // MARK: - Segmented picker
 
 /// The segmented switch every heading, card and toolbar uses to change what a view
-/// shows — compact, or spanning the width it is given (`fill`), with `icon` in place of
-/// the words where these don't fit. In a toolbar only as a `SegmentedToolbarItem`.
+/// shows — compact, or spanning the width it is given (`fill`). In a toolbar only as a
+/// `SegmentedToolbarItem`.
 struct SegmentedPicker<Value: Hashable>: View {
     private let title: String
     @Binding private var selection: Value
     private let options: [Value]
     private let label: (Value) -> String
     private let fill: Bool
-    private let icon: ((Value) -> String)?
 
     init(_ title: String, selection: Binding<Value>, options: [Value], fill: Bool = false,
-         icon: ((Value) -> String)? = nil, label: @escaping (Value) -> String) {
+         label: @escaping (Value) -> String) {
         self.title = title
         self._selection = selection
         self.options = options
         self.fill = fill
-        self.icon = icon
         self.label = label
     }
 
     var body: some View {
         Picker(title, selection: $selection) {
             ForEach(options, id: \.self) { option in
-                Group {
-                    if let icon {
-                        Image(systemName: icon(option)).accessibilityLabel(label(option))
-                    } else {
-                        Text(label(option))
-                    }
-                }
-                .tag(option)
+                Text(label(option)).tag(option)
             }
         }
         .pickerStyle(.segmented)

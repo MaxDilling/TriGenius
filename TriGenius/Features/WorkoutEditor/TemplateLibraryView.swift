@@ -53,7 +53,12 @@ struct TemplateLibraryView: View {
                 buttons
             }
             .labelStyle(.iconOnly)
+            #if os(macOS)
             .buttonStyle(.borderless)
+            #else
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            #endif
             .padding(.horizontal, Theme.Spacing.l)
             .padding(.vertical, Theme.Spacing.m)
             list

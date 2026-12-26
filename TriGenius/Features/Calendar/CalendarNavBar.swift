@@ -2,13 +2,13 @@ import SwiftUI
 
 // MARK: - Calendar nav chrome (glass)
 //
-// The floating glass control layer above the calendar, on one row in every view: the
-// month on screen as the title, the Week / Month / List switch (its words where there
-// is room for them), Today, the "+" menu (a new plan per sport, on today while it is on
-// screen; the week's free days) and, on a wide layout, the library toggle; iPhone keeps
-// the library in the "+" menu. The row below belongs to the view: a date strip of the
-// visible week that highlights the selected day and the columns on screen, the month's
-// weekday letters, the list's search and sport filter.
+// The floating glass control layer above the calendar, on one row: the month on screen
+// (in the week a back pill that zooms out, in the list a tap back to today), the toggle
+// between calendar and list, Today, on a wide layout the library toggle, and the "+" menu
+// (a new plan per sport, on today while it is on screen; the week's free days; on iPhone
+// the library). The row below belongs to the view: a date strip of the visible week that
+// highlights the selected day and the columns on screen, the month's weekday letters, the
+// list's search and sport filter.
 
 struct CalendarNavBar: View {
     @Bindable var viewModel: CalendarViewModel
@@ -21,13 +21,10 @@ struct CalendarNavBar: View {
         VStack(spacing: Theme.Spacing.s) {
             GlassEffectContainer(spacing: Theme.Spacing.s) {
                 HStack(spacing: Theme.Spacing.s) {
-                    Text(viewModel.monthLabel)
-                        .font(wide ? .largeTitle.weight(.bold) : .title2.weight(.bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                    title
                     Spacer(minLength: 0)
-                    modeSwitch
-                    todayPill
+                    listToggle
+                    if viewModel.mode != .list { todayPill }
                     if wide { libraryToggle }
                     controls
                 }
@@ -40,9 +37,45 @@ struct CalendarNavBar: View {
         }
     }
 
-    private var modeSwitch: some View {
-        SegmentedPicker("View", selection: Binding { viewModel.mode } set: { viewModel.show($0) },
-                        options: CalendarMode.allCases, icon: wide ? nil : \.icon, label: \.label)
+    @ViewBuilder private var title: some View {
+        switch viewModel.mode {
+        case .week:
+            Button { viewModel.showMonth() } label: {
+                HStack(spacing: Theme.Spacing.xs) {
+                    Image(systemName: "chevron.left").font(.subheadline.weight(.semibold))
+                    monthLabel.font(.title3.weight(.semibold))
+                }
+                .padding(.trailing, Theme.Spacing.xs)
+                .headerSegment()
+            }
+            .buttonStyle(.plain)
+            .headerPill()
+        case .month:
+            monthLabel.font(.largeTitle.weight(.bold))
+        case .list:
+            Button { viewModel.goToToday() } label: {
+                monthLabel.font(.largeTitle.weight(.bold)).contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Scrolls to today")
+        }
+    }
+
+    private var monthLabel: some View {
+        Text(viewModel.monthLabel).lineLimit(1).minimumScaleFactor(0.7)
+    }
+
+    /// Shows where it leads.
+    private var listToggle: some View {
+        let isList = viewModel.mode == .list
+        return Button { viewModel.toggleList() } label: {
+            Image(systemName: isList ? "calendar" : "list.bullet").headerSegment()
+        }
+        .buttonStyle(.plain)
+        .font(.body.weight(.medium))
+        .headerPill()
+        .accessibilityLabel(isList ? "Calendar" : "List")
+        .help(isList ? "Calendar" : "List")
     }
 
     // MARK: List controls
@@ -51,7 +84,7 @@ struct CalendarNavBar: View {
         HStack(spacing: Theme.Spacing.s) {
             HStack(spacing: Theme.Spacing.s) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Name, sport or month", text: $viewModel.listQuery)
+                TextField(isFiltered ? "Search \(viewModel.listFilter.label)" : "Name, sport or month", text: $viewModel.listQuery)
                     .textFieldStyle(.plain)
                     .autocorrectionDisabled()
                 if !viewModel.listQuery.isEmpty {
@@ -67,6 +100,8 @@ struct CalendarNavBar: View {
         }
     }
 
+    private var isFiltered: Bool { viewModel.listFilter != .all }
+
     private var sportFilter: some View {
         Menu {
             Picker("Sport", selection: $viewModel.listFilter) {
@@ -74,17 +109,17 @@ struct CalendarNavBar: View {
             }
             .pickerStyle(.inline)
         } label: {
-            HStack(spacing: Theme.Spacing.xs) {
-                Text(viewModel.listFilter.label)
-                Image(systemName: "chevron.down").font(.caption.weight(.semibold))
-            }
-            .font(.subheadline.weight(.semibold))
-            .headerSegment()
+            Image(systemName: "line.3.horizontal.decrease")
+                .font(.body.weight(.medium))
+                .foregroundStyle(isFiltered ? .white : .primary)
+                .headerSegment()
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
-        .headerPill()
+        .headerPill(tint: isFiltered ? .accentColor : nil)
+        .accessibilityLabel("Sport")
+        .accessibilityValue(viewModel.listFilter.label)
     }
 
     // Month mode: the weekday row, indented to line up with the grid's week-number

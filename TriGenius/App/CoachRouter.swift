@@ -32,6 +32,8 @@ final class CoachRouter {
     var openedWorkoutID: String?
     /// The filter the calendar's list is to open with; nil once taken over.
     var listFilter: ActivityFilter?
+    /// Counts the taps on the calendar's tab while it is selected: back to today.
+    var calendarReselections = 0
     /// The workout whose feedback sheet is up — the post-workout question in the foreground.
     var feedbackWorkoutID: String?
     /// What an update brought and the athlete has not seen; the dashboard decides when.

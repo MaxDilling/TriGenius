@@ -51,7 +51,10 @@ struct RootTabView: View {
         // Through `shownTab`: UIKit traps on a selection without a tab, even for the one
         // update before `settleSelection` runs. An area without a place has no `Tab` at all:
         // reordering `hidden` ones makes UIKit trap on a view controller shared by two tabs.
-        TabView(selection: Binding(get: { shownTab }, set: { router.selectedTab = $0 })) {
+        TabView(selection: Binding(get: { shownTab }, set: { tab in
+            if tab == .area(.calendar), tab == shownTab { router.calendarReselections += 1 }
+            router.selectedTab = tab
+        })) {
             ForEach(tabs) { area in
                 Tab(area.title, systemImage: area.icon, value: CoachRouter.RootTab.area(area)) {
                     NavigationStack { areaView(area) }
