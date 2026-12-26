@@ -534,9 +534,11 @@ final class DataSyncCoordinator {
 
     private func completedRow(_ rec: WorkoutRecord, detailed: Bool) -> [String: Any] {
         let details = rec.details
-        return detailed
+        var row = detailed
             ? CoachActivityProjection.detail(details, tss: rec.tss, tssBasis: rec.tssBasis)
             : CoachActivityProjection.summary(details, tss: rec.tss, tssBasis: rec.tssBasis)
+        row["tissue_impact"] = rec.tissueImpact?.text
+        return row
     }
 
     private func plannedRow(_ rec: WorkoutRecord, recovery: Set<Date>) -> [String: Any] {
@@ -545,6 +547,7 @@ final class DataSyncCoordinator {
             "date": DateFormatter.ymd.string(from: rec.date),
             "sport": rec.sport,
         ]
+        row["tissue_impact"] = rec.tissueImpact?.text
         if rec.raceLoad != nil {
             row["name"] = rec.name
             row["race_event_id"] = String(rec.id.dropFirst("race:".count))

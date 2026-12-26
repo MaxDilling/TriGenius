@@ -76,11 +76,17 @@ struct ExerciseSetsCard: View {
         let showTime = (sets + plans).contains { $0.seconds != nil }
         let showPlanTime = plans.contains { $0.seconds != nil }
         let showRest = sets.contains { $0.rest != nil }
-        let targets = TissueSession.targets(sets)
         wide.outer {
-            if !targets.isEmpty {
-                MuscleMap(targets: targets)
-                    .padding(.vertical, Theme.Spacing.s)
+            if let impact = TissueImpact(sets: sets) {
+                VStack(spacing: Theme.Spacing.m) {
+                    MuscleMap(targets: TissueSession.targets(sets))
+                    Text(impact.text)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, Theme.Spacing.s)
             }
             Grid(alignment: .trailing, horizontalSpacing: Theme.Spacing.s, verticalSpacing: Theme.Spacing.xs) {
                 GridRow {

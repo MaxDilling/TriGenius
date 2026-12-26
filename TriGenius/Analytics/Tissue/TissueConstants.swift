@@ -62,6 +62,8 @@ nonisolated enum TissueConstants {
     /// A session loads a group when the group takes at least this share of its
     /// largest group dose.
     static let loadsShare = 0.25
+    /// From this share on, the session rests on the group.
+    static let mainShare = 0.5
 
     // MARK: Chronic
 

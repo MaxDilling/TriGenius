@@ -110,7 +110,13 @@ private struct WorkoutChatCard: View {
             if let workout, !workout.isCompleted {
                 let blocks = StrengthSets.blocks(planned: WorkoutPayloadBuilder.parseSteps(workout.stepsJSON) ?? [])
                 if !blocks.isEmpty {
-                    ExerciseLines(blocks: blocks).padding(.leading, 44 + Theme.Spacing.m)
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                        ExerciseLines(blocks: blocks)
+                        if let impact = workout.tissueImpact {
+                            Text(impact.text).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.leading, 44 + Theme.Spacing.m)
                 }
             }
         }

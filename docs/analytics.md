@@ -104,6 +104,12 @@ is the primary value in every surface; the load levels behind it are the evidenc
 - **`TissueLogic`** — `clearDay` / `clearLabel` / `cardRows` / `freeGroups` /
   `chronicStatus` / `chronicRows`. Pure and pinned by `TriGeniusTests/Analytics/Tissue/`.
 - **`TissueLeadLine`** — the card's headline, a decision tree over fixed templates.
+- **`TissueImpact`** — the one sentence on what a session loads ("Loads mainly quads and
+  glutes; also hamstrings. Computed from the exercises."), pinned by `TissueImpactTests`.
+  Strength reads the groups the muscle map paints, every other session its dose (main from
+  `mainShare` of the largest group, also from `loadsShare`); no known exercise or no dose,
+  no sentence. It stands under the muscle map, on the chat card of a strength plan and as
+  `tissue_impact` in `get_workouts`; the prompts forbid the model to write its own.
 - **`CoachTissueContext`** — what the coach is handed when the athlete asks about a
   group, through its `get_tissue_load` tool (without a group: every group not clear or
   in conflict): snake_case keys, calendar days, coarse confidence. The coach explains and

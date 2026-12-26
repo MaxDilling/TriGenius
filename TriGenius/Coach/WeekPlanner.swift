@@ -153,9 +153,7 @@ final class WeekPlanner {
 
     /// Whether `group` is one of the tissues hard work in `family` rests on.
     private static func loads(_ family: SportFamily, _ group: TissueGroup) -> Bool {
-        let weights = TissueConstants.enduranceWeights[family] ?? [:]
-        let largest = weights.values.map(\.total).max() ?? 0
-        return (weights[group]?.total ?? 0) >= largest / 2
+        TissueSession.groups(TissueConstants.enduranceWeights[family] ?? [:], share: TissueConstants.mainShare).contains(group)
     }
 
     // MARK: Proposing
@@ -379,7 +377,7 @@ extension WeekPlanner {
     7. Build on LAST SESSIONS: change one thing, never two.
     8. When a template fits the line's sport, kind and TSS, use its `template_id` instead of `workout_data`.
     9. A line marked `recovery week` already has the lower load. Do not shorten it further.
-    10. `reason`: one short sentence to the athlete, at most 12 words, about why this session on this day. No numbers from the lines.
+    10. `reason`: one short sentence to the athlete, at most 12 words, about why this session on this day. No numbers from the lines, and nothing about muscles or tendons: the app computes what a session loads.
     """
 
     /// Everything the model needs for `layout`, once.

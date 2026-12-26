@@ -85,6 +85,12 @@ nonisolated struct TissueSession: Sendable {
         return out
     }
 
+    /// The groups that take at least `share` of the largest group dose, in anatomical order.
+    static func groups(_ dose: [TissueGroup: TissueDose], share: Double) -> [TissueGroup] {
+        let largest = dose.values.map(\.total).max() ?? 0
+        return TissueGroup.allCases.filter { largest > 0 && (dose[$0]?.total ?? 0) >= largest * share }
+    }
+
     static func strength(_ sets: [StrengthSets.SetRow]) -> [TissueGroup: TissueDose] {
         let hardSet = TissueConstants.tlPerHardSet
         var out: [TissueGroup: TissueDose] = [:]
@@ -183,8 +189,7 @@ nonisolated enum TissueLoadModel {
         }
 
         func loads(_ session: TissueSession) -> Set<TissueGroup> {
-            let largest = session.dose.values.map(\.total).max() ?? 0
-            return Set(session.dose.filter { largest > 0 && $0.value.total >= largest * TissueConstants.loadsShare }.keys)
+            Set(TissueSession.groups(session.dose, share: TissueConstants.loadsShare))
         }
         var plannedSessions = planned.map {
             PlannedSession(id: UUID(), date: $0.date, sport: $0.sport, title: $0.title, isKey: false,
