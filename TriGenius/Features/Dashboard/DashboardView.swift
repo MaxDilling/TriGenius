@@ -439,6 +439,9 @@ struct DashboardView: View {
             .modifier(HoldToEdit(isEditing: $isEditing))
             // Every section short, so any place is in reach without scrolling.
             .cutShort(drag == nil ? nil : Self.editingHeight, surface: .appBackground)
+            // The part cut off still takes touches: folding up, it slides under the finger
+            // that holds a section, and the system would lift that card instead.
+            .allowsHitTesting(drag == nil)
         }
     }
 
