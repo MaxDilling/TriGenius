@@ -407,6 +407,8 @@ struct CoachChatView: View {
     /// What the athlete was about to do when their consent to cloud AI was missing.
     @State private var afterConsent: (() -> Void)?
     @State private var asksConsent = false
+    @State private var explainsPlanning = false
+    @State private var showsModelSettings = false
     private let onBackendChanged: () -> Void
 
     init(brain: CoachBrain, onBackendChanged: @escaping () -> Void) {
@@ -437,6 +439,21 @@ struct CoachChatView: View {
         asksConsent = true
     }
 
+    /// What the Plan button does, nil without one. Plan mode needs a second model, which
+    /// only OpenRouter has, once it is connected.
+    private var planAction: (() -> Void)? {
+        guard settings.selectedBackend == .openRouter, !settings.openRouterAPIKey.isEmpty else { return nil }
+        return { withConsent(togglePlanning) }
+    }
+
+    private func togglePlanning() {
+        if viewModel.planModel == nil {
+            explainsPlanning = true
+        } else {
+            viewModel.isPlanning.toggle()
+        }
+    }
+
     /// A tap on a thumb: the active one withdraws the vote, 👎 asks for reasons first.
     private func rate(_ message: ChatMessage, up: Bool) {
         if message.activeRating?.isUp == up {
@@ -460,7 +477,8 @@ struct CoachChatView: View {
                 isFocused: $inputFocused,
                 isResponding: viewModel.isResponding,
                 planModel: viewModel.planModel,
-                isPlanning: $viewModel.isPlanning,
+                isPlanning: viewModel.isPlanning,
+                onPlan: planAction,
                 onSend: { withConsent { viewModel.sendMessage() } },
                 onStop: { viewModel.stop() }
             )
@@ -483,6 +501,23 @@ struct CoachChatView: View {
         .toolbar(.hidden, for: .navigationBar)
         #endif
         .cloudConsentSheet(isPresented: $asksConsent, settings: settings, onBackendChanged: onBackendChanged) { afterConsent?() }
+        .alert("Plan mode needs its own model", isPresented: $explainsPlanning) {
+            Button("Choose Plan Model") { showsModelSettings = true }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It plans your season with a stronger model than the chat's, but both are set to the same one.")
+        }
+        .sheet(isPresented: $showsModelSettings) {
+            NavigationStack {
+                AIModelSettingsView(settings: settings, onBackendChanged: onBackendChanged)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { showsModelSettings = false } }
+                    }
+            }
+            #if os(macOS)
+            .frame(minWidth: 420, minHeight: 640)
+            #endif
+        }
         .sheet(isPresented: $showReport) {
             ReportComposerView(messageCount: viewModel.messages.count) { note in
                 viewModel.fileReport(note: note)
@@ -1026,9 +1061,10 @@ private struct InputBar: View {
     @Binding var text: String
     var isFocused: FocusState<Bool>.Binding
     let isResponding: Bool
-    /// nil hides the plan button.
     let planModel: String?
-    @Binding var isPlanning: Bool
+    let isPlanning: Bool
+    /// nil hides the plan button.
+    let onPlan: (() -> Void)?
     let onSend: () -> Void
     let onStop: () -> Void
 
@@ -1051,8 +1087,8 @@ private struct InputBar: View {
         .animation(.snappy, value: isPlanning)
     }
 
-    private var planButton: some View {
-        Button { isPlanning.toggle() } label: {
+    private func planButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             Label("Plan", systemImage: "map")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(isPlanning ? Color.white : .primary)
@@ -1069,7 +1105,7 @@ private struct InputBar: View {
 
     private var messageRow: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            if planModel != nil { planButton }
+            if let onPlan { planButton(onPlan) }
             TextField(isPlanning ? "Plan ahead…" : "Message…", text: $text, axis: .vertical)
                 .lineLimit(1...5)
                 .padding(.horizontal, 14)

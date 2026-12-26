@@ -91,7 +91,7 @@ struct AIModelSettingsView: View {
             }
             .onChange(of: settings.openRouterPlanModel) { onBackendChanged() }
             Text(settings.openRouterPlanModel == settings.openRouterModel
-                 ? "Same as the chat's model, so the chat shows no Plan button and the coach has nobody to ask about the long term."
+                 ? "Same as the chat's model, so plan mode and the long-term coach are off. Pick a stronger model here to use them."
                  : "Answers while Plan is switched on in the chat, for season and block planning. Without it, your coach may ask this model one short question about season build-up, a plateau or a comeback after a break. A stronger model costs more.")
                 .font(.caption)
                 .foregroundStyle(.secondary)

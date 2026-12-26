@@ -547,8 +547,8 @@ final class AppSettings: ObservableObject {
         makeBackend(openRouterModel: openRouterModel, reasoningEffort: Self.openRouterReasoningEffort(for: openRouterModel))
     }
 
-    /// The chat's plan mode backend. nil hides the mode: only OpenRouter has a second
-    /// model to switch to, and it must differ from the chat's own.
+    /// The chat's plan mode backend. nil switches the mode off: only OpenRouter has
+    /// a second model to switch to, and it must differ from the chat's own.
     func makePlanBackend() -> LLMBackend? {
         guard selectedBackend == .openRouter, canCoachAnswer, openRouterPlanModel != openRouterModel else { return nil }
         return makeBackend(openRouterModel: openRouterPlanModel, reasoningEffort: Self.openRouterReasoningEffort(for: openRouterPlanModel))
