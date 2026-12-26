@@ -63,13 +63,12 @@ struct StatCard: Hashable, Identifiable {
 
     var title: String { Self.fixedTitles[self] ?? metric?.title ?? id }
 
-    /// The columns a card takes in a `SpanGrid`: one for a `SummaryTile`, two for Weekly
-    /// Target on wide layouts (filling a line's gap beside the tiles), else all of them —
-    /// on narrow layouts so does the Fitness card once it shows its two parts.
-    func span(wide: Bool, fitnessParts: Bool) -> Int {
-        if self == .ctl, fitnessParts, !wide { return SpanGrid.fullSpan }
-        if metric != nil || Self.pmcTiles.contains(self) { return 1 }
-        return wide && self == .weeklyTarget ? 2 : SpanGrid.fullSpan
+    /// The least width a card needs in a `SpanGrid`: a column for a `SummaryTile`, the
+    /// whole line for a chart.
+    func gridWidth(fitnessParts: Bool) -> CGFloat {
+        if self == .ctl, fitnessParts { return FitnessCard.minWidth }
+        if self == .weeklyTarget { return WeeklyTargetCard.minWidth }
+        return metric != nil || Self.pmcTiles.contains(self) ? SummaryTile.compactMinWidth : SpanGrid.fullWidth
     }
 }
 

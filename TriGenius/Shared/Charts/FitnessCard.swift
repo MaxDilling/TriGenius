@@ -14,6 +14,9 @@ struct FitnessCard: View {
 
     @State private var hoverDate: Date?
 
+    /// Holds what keeps the strength in one line.
+    static let minWidth: CGFloat = 320
+
     var body: some View {
         let points = result.points.filter { range.contains($0.date) }
         if let latest = points.last {

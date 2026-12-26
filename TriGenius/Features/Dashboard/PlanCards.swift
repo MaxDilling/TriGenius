@@ -26,6 +26,9 @@ struct WeeklyTargetCard: View {
 
     @State private var metric: VolumeMetric = .tss
 
+    /// Holds three rings with their figures.
+    static let minWidth: CGFloat = 340
+
     init(week: WeekTargets) { self.week = week }
 
     var body: some View {
@@ -49,10 +52,12 @@ struct WeeklyTargetCard: View {
     }
 
     private func rings(horizontal: Bool) -> some View {
-        HStack(alignment: horizontal ? .center : .top, spacing: horizontal ? Theme.Spacing.l : Theme.Spacing.s) {
+        HStack(alignment: horizontal ? .center : .top, spacing: Theme.Spacing.s) {
             ForEach(week.visibleFamilies) { family in
                 VolumeRing(family: family, metric: metric, horizontal: horizontal,
                            goal: week.target(for: family), projection: week.projection(for: family))
+                // Shares out the free width, not equal thirds: figures differ in length.
+                if horizontal { Spacer(minLength: 0) }
             }
         }
     }
@@ -154,7 +159,8 @@ private struct VolumeRing: View {
                     .padding(.top, 2)
             }
         }
-        .frame(maxWidth: .infinity, alignment: horizontal ? .leading : .center)
+        .fixedSize(horizontal: horizontal, vertical: false)
+        .frame(maxWidth: horizontal ? nil : .infinity)
     }
 
     private var secondaryMetric: VolumeMetric { metric == .tss ? .distance : .tss }

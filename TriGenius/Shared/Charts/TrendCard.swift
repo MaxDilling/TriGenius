@@ -29,7 +29,7 @@ struct TrendCard: View {
                 average(trend.change.recent, "Last \(trend.periods.recent) \(unit)", .trailing, color)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .contentCard()
     }
 

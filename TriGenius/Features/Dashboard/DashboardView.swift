@@ -400,14 +400,13 @@ struct DashboardView: View {
                     .font(.subheadline).foregroundStyle(.secondary)
                     .contentCard()
             }
-            SpanGrid(columns: wide.isWide ? 4 : nil, spacing: Theme.Spacing.m,
-                     overhang: RemoveBadge.overhang, fillsLines: !isEditing) {
+            SpanGrid(overhang: RemoveBadge.overhang, fillsLines: !isEditing) {
                 ForEach(shownCards) { card in
                     StatCardView(card: card, stats: stats, markerRange: .threeMonths)
                         .editableCard(isEditing) { withAnimation(.snappy) { settings.togglePin(card) } }
                         .padding(RemoveBadge.overhang)
                         .contentShape(.dragPreview, EditedCardShape(isEditing: isEditing, cornerRadius: Theme.Radius.l))
-                        .gridSpan(card.span(wide: wide.isWide, fitnessParts: stats.pmc?.snapshot?.showsStrength == true))
+                        .gridWidth(card.gridWidth(fitnessParts: stats.pmc?.snapshot?.showsStrength == true))
                 }
                 .reorderable()
             }

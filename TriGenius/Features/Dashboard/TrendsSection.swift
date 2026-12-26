@@ -65,7 +65,6 @@ extension Trend {
 struct TrendsGrid: View {
     let trends: [Trend]
     @Environment(CoachRouter.self) private var router
-    private var wide = WideLayout()
     @State private var showsAll = false
 
     init(trends: [Trend]) { self.trends = trends }
@@ -74,7 +73,7 @@ struct TrendsGrid: View {
 
     var body: some View {
         VStack(spacing: Theme.Spacing.m) {
-            SpanGrid(columns: wide.isWide ? 3 : 1, spacing: Theme.Spacing.m) {
+            SpanGrid(minColumn: 240, maxColumns: 3) {
                 ForEach(showsAll ? trends : Array(trends.prefix(Self.collapsedCount))) { link($0) }
             }
             if trends.count > Self.collapsedCount {

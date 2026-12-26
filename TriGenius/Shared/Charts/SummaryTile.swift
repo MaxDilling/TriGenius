@@ -42,7 +42,7 @@ struct SummaryTile: View {
 
     /// The narrowest tile whose title ("Fitness (CTL)") doesn't truncate — still two
     /// columns on the smallest iPhone.
-    static let compactMinWidth: CGFloat = 165
+    nonisolated static let compactMinWidth: CGFloat = 165
     /// Tiles flow into as many columns as fit.
     static func columns(wide: Bool) -> [GridItem] {
         [GridItem(.adaptive(minimum: wide ? 240 : compactMinWidth), spacing: Theme.Spacing.m)]
@@ -53,8 +53,8 @@ struct SummaryTile: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 CardHeader(title: title, color: color, date: hovered?.date ?? date)
                 HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
-                    Text(hovered.map(display) ?? value).font(.title.bold()).monospacedDigit()
-                    Text(unit).font(.caption).foregroundStyle(.secondary)
+                    ShrinkingText(text: hovered.map(display) ?? value, scale: 0.7).font(.title.bold()).monospacedDigit()
+                    Text(unit).font(.caption).foregroundStyle(.secondary).fixedSize()
                     Spacer(minLength: 0)
                     if let delta {
                         HStack(spacing: 1) {
@@ -63,6 +63,7 @@ struct SummaryTile: View {
                         }
                         .font(.caption2)
                         .foregroundStyle(delta.color)
+                        .fixedSize()
                         // The delta is today's; it steps aside while an older reading shows.
                         .opacity(hovered == nil ? 1 : 0)
                     }
@@ -170,6 +171,21 @@ nonisolated private extension CGRect {
     }
 }
 
+/// One line that gets smaller when its card is too narrow for it. `minimumScaleFactor`
+/// alone also shrinks what fits.
+private struct ShrinkingText: View {
+    let text: String
+    let scale: CGFloat
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(text)
+            Text(text).minimumScaleFactor(scale)
+        }
+        .lineLimit(1)
+    }
+}
+
 /// A card's title row: the name in its colour, the date of the reading, a chevron.
 struct CardHeader: View {
     let title: String
@@ -178,7 +194,7 @@ struct CardHeader: View {
 
     var body: some View {
         HStack(spacing: Theme.Spacing.xs) {
-            Text(title).font(.headline).foregroundStyle(color).lineLimit(1).layoutPriority(1)
+            ShrinkingText(text: title, scale: 0.8).font(.headline).foregroundStyle(color).layoutPriority(1)
             Spacer(minLength: Theme.Spacing.xs)
             if let date, let label = Self.label(date) {
                 Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)

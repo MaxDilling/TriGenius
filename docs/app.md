@@ -68,7 +68,7 @@ Every card keeps its size while editing (`SpanGrid.fillsLines` off), so a move n
 Five traps of SwiftUI's reordering (iOS 27) shape the code:
 - **Reorder containers don't nest**: lifting an item of the outer one traps. So only the cards use `reorderable()`; sections follow a `SectionDrag`, a copy under the finger while the section holds the gap, with Pinned folded short so every place is on screen.
 - `reorderContainer` belongs **on the `ScrollView`**; on a stack inside it the dropped card flies off by the scroll offset.
-- `reorderable()` hides a card's layout values from its container, hence `SpanGrid`'s span is an alignment guide (`gridSpan(_:)`).
+- `reorderable()` hides a card's layout values from its container, hence the width a card needs in a `SpanGrid` is an alignment guide (`gridWidth(_:)`).
 - The gap for a lifted card carries no guide either, only the card's fixed size, from which `SpanGrid` reads its columns. A gap of another size than the card makes everything jump after the drop.
 - The lifted card is **clipped to its cell**, and the gap is as large as the drag preview's path. So a cell is `RemoveBadge.overhang` larger than its card on every side (`SpanGrid.overhang`), and `EditedCardShape` draws card and minus but spans the whole cell.
 

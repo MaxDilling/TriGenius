@@ -14,7 +14,6 @@ import SwiftUI
 struct StatisticsView: View {
     private let weeklyStructure: WeeklyStructure
     @State private var viewModel: StatisticsViewModel
-    private var wide = WideLayout()
 
     init(weeklyStructure: WeeklyStructure) {
         self.weeklyStructure = weeklyStructure
@@ -28,9 +27,9 @@ struct StatisticsView: View {
 
                 if let today = viewModel.pmc?.snapshot {
                     section("Fitness & Form") {
-                        SpanGrid(columns: wide.isWide ? 4 : nil, spacing: Theme.Spacing.m) {
+                        SpanGrid {
                             ForEach(StatCard.pmcTiles) {
-                                card($0).gridSpan($0.span(wide: wide.isWide, fitnessParts: today.showsStrength))
+                                card($0).gridWidth($0.gridWidth(fitnessParts: today.showsStrength))
                             }
                         }
                     }
