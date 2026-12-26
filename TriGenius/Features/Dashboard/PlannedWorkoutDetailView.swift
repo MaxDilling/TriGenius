@@ -71,6 +71,11 @@ struct PlannedWorkoutDetailView: View {
                 } else if !exerciseBlocks.isEmpty {
                     ExerciseSetsCard(blocks: exerciseBlocks, captions: autoWeightCaptions) { editor = .edit(workout) }
                 }
+                if WeekLayout.isFilled(planId: workout.id) {
+                    Label("Added by TriGenius to fill a free day.", systemImage: "calendar.badge.plus")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 if workout.hasAutomaticValues {
                     let setAt = PlanResolution.isDue(workout.date) ? "the next sync"
                         : PlanResolution.freezeDate(for: workout.date).formatted(date: .abbreviated, time: .omitted)

@@ -80,6 +80,7 @@ Sessions for the free days of the next 7 days, in three steps: `WeekLayout` sets
 - **Only free days.** Every write checks again that the day is still empty; nothing existing is changed, moved or deleted.
 - **No AI, no plan.** Without consent, key or connection the days stay empty and one line says why. There is no rule-based plan in its place.
 - The reason is stored as the session's description unless the AI wrote one.
+- A session the app added without asking says so on its page, read off its plan id (`WeekLayout.isFilled`). The line stays after an edit: it tells where the session came from, not who wrote what it holds now.
 - The chat's own planning (`add_workouts`, `schedule_template`) does not pass `PlanCheck`.
 
 ## ProactiveCoach (`Coach/ProactiveCoach.swift`)
