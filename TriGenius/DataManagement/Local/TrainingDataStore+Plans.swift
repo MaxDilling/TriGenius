@@ -291,6 +291,34 @@ extension TrainingDataStore {
         try? context.save()
     }
 
+    /// Every row that stands for a slot of `templateId`'s recurrence, done or not, by the slot's day.
+    func seriesRows(templateId: String) -> [String: WorkoutRecord] {
+        let prefix = Recurrence.planId(template: templateId, day: "")
+        let rows = (try? context.fetch(FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id.starts(with: prefix) }))) ?? []
+        return Dictionary(rows.map { (String($0.id.dropFirst(prefix.count)), $0) }) { first, _ in first }
+    }
+
+    /// Make `plan` the slot of `templateId`'s recurrence on its day (`Recurrence.planId`),
+    /// or, with nil, a plan of its own.
+    func setSeries(_ plan: WorkoutRecord, templateId: String?) {
+        plan.id = templateId.map { Recurrence.planId(template: $0, day: DateFormatter.ymd.string(from: plan.date)) }
+            ?? "local:\(UUID().uuidString)"
+        plan.templateId = templateId
+        try? context.save()
+        markChanged(thresholdInputs: false)
+    }
+
+    /// The last times `workout`'s template was done before it, latest first.
+    func previousRuns(of workout: WorkoutRecord, count: Int = 8) -> [WorkoutRecord] {
+        guard let templateId = workout.templateId else { return [] }
+        let id = workout.id, date = workout.date
+        var descriptor = FetchDescriptor<WorkoutRecord>(
+            predicate: #Predicate { $0.isPlanned && $0.isCompleted && $0.templateId == templateId && $0.id != id && $0.date <= date },
+            sortBy: [SortDescriptor(\.date, order: .reverse)])
+        descriptor.fetchLimit = count
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
     /// Clear the `target` external ref on any open, locally-authored plan within
     /// `[from, to]` whose recorded id is *not* in `present` — i.e. the athlete
     /// deleted TriGenius's copy on the provider. Dropping the dead ref lets

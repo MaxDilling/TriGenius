@@ -471,7 +471,7 @@ private struct DayHeaderCell: View, Equatable {
                 .contextMenu { WorkoutMenu(viewModel: viewModel, record: activity) }
         case .planned(let workout):
             AllDayPill(sport: workout.sport, title: workout.name,
-                       subtitle: Self.plannedMetadata(for: workout), kind: .planned)
+                       subtitle: Self.plannedMetadata(for: workout), kind: .planned, repeats: workout.isRecurring)
                 .contentShape(Rectangle())
                 .onTapGesture { onOpen(.planned(workout)) }
                 .contextMenu { WorkoutMenu(viewModel: viewModel, record: workout) }
@@ -618,10 +618,15 @@ private struct TimedItem: Identifiable, Equatable {
     let color: Color
     let detail: CalendarDetailItem
 
+    var repeats: Bool {
+        if case .planned(let workout) = detail { return workout.isRecurring }
+        return false
+    }
+
     // Everything that drives the block's geometry/appearance; `detail` is derived from the
     // same record (used only on tap) so it's excluded.
     static func == (l: TimedItem, r: TimedItem) -> Bool {
-        l.id == r.id && l.start == r.start && l.end == r.end && l.title == r.title && l.color == r.color
+        l.id == r.id && l.start == r.start && l.end == r.end && l.title == r.title && l.color == r.color && l.repeats == r.repeats
     }
 }
 
@@ -643,6 +648,7 @@ private struct TimedItemBlock: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
+            if item.repeats { RepeatMark() }
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 2)
@@ -657,6 +663,17 @@ private struct TimedItemBlock: View {
     }
 }
 
+/// Marks a plan that repeats.
+struct RepeatMark: View {
+    var body: some View {
+        Image(systemName: "repeat")
+            .font(.system(size: 8, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.top, 2)
+            .accessibilityLabel("Repeats")
+    }
+}
+
 /// A compact pill in the all-day band. Workouts are discipline-tinted (completed
 /// filled, planned light) and carry a second metadata line; calendar events are muted
 /// and single-line. Tap/drag is wired by the caller (so `.draggable` keeps working).
@@ -667,6 +684,7 @@ private struct AllDayPill: View {
     /// Optional metadata line (workouts only) — load + distance/time.
     let subtitle: String?
     let kind: Kind
+    var repeats = false
 
     private var family: SportFamily? { sport.map { SportFamily(sportKey: $0) } }
 
@@ -689,6 +707,7 @@ private struct AllDayPill: View {
                 }
             }
             Spacer(minLength: 0)
+            if repeats { RepeatMark() }
         }
         .padding(.horizontal, 5)
         .padding(.vertical, 3)

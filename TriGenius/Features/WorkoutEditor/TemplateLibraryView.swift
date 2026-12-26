@@ -14,6 +14,8 @@ struct TemplateLibraryView: View {
 
     @Query(sort: \WorkoutTemplate.name) private var templates: [WorkoutTemplate]
     @State private var editor: WorkoutEditorContext?
+    /// The repeating template about to be deleted.
+    @State private var deleting: WorkoutTemplate?
 
     private var groups: [(family: SportFamily, templates: [WorkoutTemplate])] {
         Dictionary(grouping: templates, by: \.family)
@@ -72,6 +74,14 @@ struct TemplateLibraryView: View {
                                        description: Text("Create one here, or save a workout as a template from its editor."))
             }
         }
+        .alert("Delete “\(deleting?.name ?? "")”?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+               presenting: deleting) { template in
+            Button("Delete with Upcoming Workouts", role: .destructive) { delete(template, withWorkouts: true) }
+            Button("Delete Template Only", role: .destructive) { delete(template, withWorkouts: false) }
+            Button("Cancel", role: .cancel) { }
+        } message: { _ in
+            Text("This template repeats. Its workouts already planned can stay in the calendar.")
+        }
         // On iPhone the library is a sheet itself, still there when the editor is gone.
         .sheet(item: $editor) { WorkoutEditorSheet(context: $0, offersStart: false) }
     }
@@ -85,7 +95,13 @@ struct TemplateLibraryView: View {
                 .frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(template.name)
-                Text(Self.detail(template.workoutData)).font(.caption).foregroundStyle(.secondary)
+                let detail = Self.detail(template.workoutData)
+                if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                if let rule = template.recurrence {
+                    Text("\(Image(systemName: "repeat")) \(rule.summary())")
+                        .font(.caption)
+                        .foregroundStyle(Color.accentColor)
+                }
             }
             Spacer(minLength: 0)
             Chevron()
@@ -95,12 +111,20 @@ struct TemplateLibraryView: View {
         .draggable(template.dragID)
         .contextMenu {
             Button("Edit Template", systemImage: "pencil") { editor = .template(template) }
-            Button("Delete", systemImage: "trash", role: .destructive) { TrainingDataStore.shared.deleteTemplate(template) }
+            Button("Delete", systemImage: "trash", role: .destructive) { delete(template) }
         }
         .swipeActions {
-            Button("Delete", systemImage: "trash", role: .destructive) { TrainingDataStore.shared.deleteTemplate(template) }
+            Button("Delete", systemImage: "trash", role: .destructive) { delete(template) }
             Button("Edit", systemImage: "pencil") { editor = .template(template) }
         }
+    }
+
+    private func delete(_ template: WorkoutTemplate, withWorkouts: Bool) {
+        Task { await DataSyncCoordinator.shared.deleteTemplate(template, withWorkouts: withWorkouts) }
+    }
+
+    private func delete(_ template: WorkoutTemplate) {
+        if template.recurrence == nil { TrainingDataStore.shared.deleteTemplate(template) } else { deleting = template }
     }
 
     /// "6 exercises", else the planned duration ("45 min").

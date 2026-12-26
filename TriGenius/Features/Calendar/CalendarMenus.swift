@@ -48,6 +48,7 @@ struct WorkoutMenu: View {
             let editable = !record.isCompleted && !record.isReadOnly
             if editable {
                 Button("Edit", systemImage: "pencil") { viewModel.editor = .edit(record) }
+                SeriesMenuItems(record: record) { viewModel.editor = $0 }
             }
             // A plan or a strength session can repeat (`templateData`). The seed is
             // built on use: a completed row's details are too costly to parse per chip.
@@ -69,9 +70,7 @@ struct WorkoutMenu: View {
             }
             if editable {
                 Divider()
-                Button("Delete", systemImage: "trash", role: .destructive) {
-                    Task { await DataSyncCoordinator.shared.deletePlan(id: record.id) }
-                }
+                DeletePlanItems(record: record)
             }
         }
     }
@@ -83,6 +82,60 @@ struct WorkoutMenu: View {
             return
         }
         use(seed)
+    }
+}
+
+/// The series a plan is a day of, or "Repeat" to make it one: on its weekday, for good.
+struct SeriesMenuItems: View {
+    let record: WorkoutRecord
+    let edit: (WorkoutEditorContext) -> Void
+
+    var body: some View {
+        if let series = record.series {
+            Button("Edit Series", systemImage: "repeat") { edit(.template(series)) }
+        } else {
+            Menu("Repeat", systemImage: "repeat") {
+                Button("Every Week") { plan(every: 1) }
+                Button("Every 2 Weeks") { plan(every: 2) }
+            }
+        }
+    }
+
+    private func plan(every weeks: Int) {
+        let rule = Recurrence(weekdays: [Calendar.current.component(.weekday, from: record.date)], intervalWeeks: weeks,
+                              start: DateFormatter.ymd.string(from: record.date), startMinute: record.startMinute)
+        Task { _ = await DataSyncCoordinator.shared.repeatPlan(id: record.id, rule: rule) }
+    }
+}
+
+/// Delete a plan; one that repeats asks for this day or the rest of the series too.
+struct DeletePlanItems: View {
+    let record: WorkoutRecord
+    var onDelete: () -> Void = { }
+
+    var body: some View {
+        if record.series != nil {
+            Menu("Delete", systemImage: "trash") {
+                Button("This Workout Only", role: .destructive) {
+                    delete { await DataSyncCoordinator.shared.deletePlan(id: $0) }
+                }
+                Button("This and All Following", role: .destructive) {
+                    delete { await DataSyncCoordinator.shared.deleteSeries(from: $0) }
+                }
+            }
+        } else {
+            Button("Delete", systemImage: "trash", role: .destructive) {
+                delete { await DataSyncCoordinator.shared.deletePlan(id: $0) }
+            }
+        }
+    }
+
+    private func delete(_ action: @escaping (String) async -> Void) {
+        let id = record.id
+        Task {
+            await action(id)
+            onDelete()
+        }
     }
 }
 

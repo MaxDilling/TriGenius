@@ -75,6 +75,11 @@ struct PlannedWorkoutDetailView: View {
                           systemImage: "wand.and.stars")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                } else if workout.isHeld {
+                    Label("Sent to \(AppSettings.storedWriteTarget().displayName) on \(PlanResolution.freezeDate(for: workout.date).formatted(date: .abbreviated, time: .omitted)).",
+                          systemImage: "repeat")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 if family == .strength, AppSettings.storedWriteTarget() == .appleWatch {
                     appleWatchCard
@@ -85,6 +90,7 @@ struct PlannedWorkoutDetailView: View {
                 if !detailRowList.isEmpty {
                     detailRows
                 }
+                PreviousRunsCard(workout: workout)
             }
             .padding()
         }
@@ -116,8 +122,13 @@ struct PlannedWorkoutDetailView: View {
                             templateSave = TrainingDataStore.shared.saveTemplate(WorkoutPayloadBuilder.workoutData(from: workout))
                         }
                         if !workout.isReadOnly {
-                            Button(role: .destructive) { confirmDelete = true } label: {
-                                Label("Delete workout", systemImage: "trash")
+                            SeriesMenuItems(record: workout) { editor = $0 }
+                            if workout.series != nil {
+                                DeletePlanItems(record: workout) { dismiss() }
+                            } else {
+                                Button(role: .destructive) { confirmDelete = true } label: {
+                                    Label("Delete workout", systemImage: "trash")
+                                }
                             }
                         }
                     } label: {
@@ -252,6 +263,9 @@ struct PlannedWorkoutDetailView: View {
             rows.append(.init(label: "Start time", value: startTimeText, icon: "clock"))
         } else if let segment = workout.startMinute.flatMap({ TimeOfDaySegment.containing(minute: $0) }) {
             rows.append(.init(label: "Time of day", value: segment.label, icon: "clock"))
+        }
+        if let recurrence = workout.recurrenceLabel {
+            rows.append(.init(label: "Repeats", value: recurrence, icon: "repeat"))
         }
         if let context = weeklyContext {
             let percent = Int((context.loadShare * 100).rounded())

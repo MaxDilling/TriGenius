@@ -40,6 +40,22 @@ nonisolated enum PlanResolution {
         }
     }
 
+    /// The steps without the values the app sets: what the athlete prescribed.
+    static func prescribed(_ steps: [[String: Any]]) -> [[String: Any]] {
+        steps.map { step in
+            var step = step
+            if StrengthProgression.isAuto(step), let sets = step["sets"] as? [[String: Any]] {
+                step["sets"] = sets.map { $0.filter { $0.key != "weight_kg" } }
+            }
+            if step["target_percent"] != nil {
+                step["target_low"] = nil
+                step["target_high"] = nil
+            }
+            if let children = step["repeat_steps"] as? [[String: Any]] { step["repeat_steps"] = prescribed(children) }
+            return step
+        }
+    }
+
     /// The steps with no value left to the app — their values stay as set.
     static func frozen(_ steps: [[String: Any]]) -> [[String: Any]] {
         steps.map { step in

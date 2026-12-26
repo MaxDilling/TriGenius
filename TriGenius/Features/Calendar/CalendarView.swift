@@ -316,7 +316,7 @@ private struct DayCell: View {
             }
             let plannedSlots = max(0, 3 - completed.count)
             ForEach(planned.prefix(plannedSlots)) { workout in
-                eventRow(sport: workout.sport, title: workout.name, filled: false)
+                eventRow(sport: workout.sport, title: workout.name, filled: false, repeats: workout.isRecurring)
                     .contentShape(Rectangle())
                     .onTapGesture { onOpen(.planned(workout)) }
                     .contextMenu { WorkoutMenu(viewModel: viewModel, record: workout) }
@@ -331,7 +331,7 @@ private struct DayCell: View {
         }
     }
 
-    private func eventRow(sport: String, title: String, filled: Bool) -> some View {
+    private func eventRow(sport: String, title: String, filled: Bool, repeats: Bool = false) -> some View {
         let family = SportFamily(sportKey: sport)
         return HStack(spacing: 4) {
             Image(systemName: family.icon)
@@ -342,6 +342,7 @@ private struct DayCell: View {
                 .lineLimit(1)
                 .foregroundStyle(filled ? Color.white : .primary)
             Spacer(minLength: 0)
+            if repeats { RepeatMark() }
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 2)
@@ -359,7 +360,7 @@ private struct DayCell: View {
                     .contextMenu { WorkoutMenu(viewModel: viewModel, record: activity) }
             }
             ForEach(planned.prefix(max(0, 2 - completed.count))) { workout in
-                sportChip(sport: workout.sport, completed: false)
+                sportChip(sport: workout.sport, completed: false, repeats: workout.isRecurring)
                     .contentShape(Rectangle())
                     .onTapGesture { onOpen(.planned(workout)) }
                     .contextMenu { WorkoutMenu(viewModel: viewModel, record: workout) }
@@ -374,7 +375,7 @@ private struct DayCell: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func sportChip(sport: String, completed: Bool) -> some View {
+    private func sportChip(sport: String, completed: Bool, repeats: Bool = false) -> some View {
         let family = SportFamily(sportKey: sport)
         return Image(systemName: family.icon)
             .font(.system(size: 9))
@@ -382,6 +383,9 @@ private struct DayCell: View {
             // Fixed height so every chip is the same size — the swim glyph is
             // flatter than bike/run and would otherwise make a shorter capsule.
             .frame(maxWidth: .infinity, minHeight: 12, maxHeight: 12)
+            .overlay(alignment: .trailing) {
+                if repeats { Image(systemName: "repeat").font(.system(size: 7, weight: .bold)).foregroundStyle(family.color).padding(.trailing, 5) }
+            }
             .padding(.vertical, 2)
             .background(
                 Group {

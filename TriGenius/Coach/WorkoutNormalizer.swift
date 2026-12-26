@@ -426,6 +426,17 @@ nonisolated enum WorkoutNormalizer {
         return label
     }
 
+    /// What `data` prescribes, normalized and without the values the app sets, to tell
+    /// whether two workouts are the same one.
+    static func content(_ data: [String: Any]) -> NSDictionary {
+        let data = normalize(data).workoutData
+        return ["name": data["name"] as? String ?? "", "sport": token(data["sport"]) ?? "other",
+                "description": data["description"] as? String ?? "",
+                "duration_minutes": Coerce.double(data["duration_minutes"]) ?? 0,
+                "distance_meters": Coerce.double(data["distance_meters"]) ?? 0,
+                "steps": PlanResolution.prescribed(data["steps"] as? [[String: Any]] ?? [])]
+    }
+
     /// The (up to) two tissue groups most exercises work as a primary mover.
     private static func focusGroups(_ steps: [[String: Any]]) -> String? {
         func exercises(_ steps: [[String: Any]]) -> [Exercise] {

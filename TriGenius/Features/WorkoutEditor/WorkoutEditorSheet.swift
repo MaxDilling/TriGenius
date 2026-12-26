@@ -64,6 +64,13 @@ struct WorkoutEditorSheet: View {
     @State private var draft: WorkoutDraft
     /// The template a new plan stays linked to.
     @State private var templateId: String?
+    /// The days the workout repeats on; nil for once.
+    @State private var rule: Recurrence?
+    /// The series this edits: the template's own, or the one its plan is a day of.
+    private let series: WorkoutTemplate?
+    /// The `rule` and content the sheet opened with.
+    private let openedRule: Recurrence?
+    @State private var openedContent: NSDictionary?
     /// The draft as it opened, to tell whether there is something to lose.
     @State private var opened: Data?
     @State private var history = StrengthHistory()
@@ -99,6 +106,13 @@ struct WorkoutEditorSheet: View {
             if draft.sport == .strength, draft.steps.isEmpty { _picking = State(initialValue: .add(into: nil)) }
         }
         _draft = State(initialValue: draft)
+        series = switch context {
+        case .create: nil
+        case .edit(let record): Recurrence.slot(ofPlan: record.id).flatMap { TrainingDataStore.shared.template(id: $0.template) }
+        case .template(let template): template
+        }
+        openedRule = series?.recurrence
+        _rule = State(initialValue: openedRule)
     }
 
     private var isTemplate: Bool {
@@ -110,7 +124,7 @@ struct WorkoutEditorSheet: View {
         switch context {
         case .create: return "New Workout"
         case .edit: return "Edit \(draft.sport.label) Workout"
-        case .template(let template): return template == nil ? "New Template" : "Edit Template"
+        case .template(let template): return template == nil ? "New Template" : openedRule == nil ? "Edit Template" : "Edit Series"
         }
     }
 
@@ -126,6 +140,7 @@ struct WorkoutEditorSheet: View {
                         nameField
                         if !isTemplate { whenRow }
                     }
+                    repeatSection
                     strengthSections
                     Section("Details") {
                         sportPicker
@@ -134,6 +149,7 @@ struct WorkoutEditorSheet: View {
                     }
                 } else {
                     basicsSection
+                    repeatSection
                     stepsSection
                 }
                 if !isTemplate {
@@ -198,9 +214,28 @@ struct WorkoutEditorSheet: View {
         history = TrainingDataStore.shared.strengthHistory()
         draft.steps.applyAutoWeights(history)
         opened = draft.fingerprint
+        openedContent = draft.workoutData() as NSDictionary
     }
 
-    private var hasChanges: Bool { opened != nil && draft.fingerprint != opened }
+    private var hasChanges: Bool { opened != nil && (draft.fingerprint != opened || rule != openedRule) }
+
+    // MARK: Repeat
+
+    private var repeatSection: some View {
+        RepeatSection(rule: $rule, saved: openedRule, day: draft.date, startMinute: isTemplate ? nil : draft.startMinute,
+                      place: isTemplate ? .template : series == nil ? .plan : .series)
+    }
+
+    /// The rule as it is saved: a new one starts on the plan's own day and time.
+    private var savedRule: Recurrence? {
+        guard var rule else { return nil }
+        guard openedRule == nil else { return openedRule?.changed(to: rule, today: .now) }
+        if !isTemplate {
+            rule.start = DateFormatter.ymd.string(from: draft.date)
+            rule.startMinute = draft.startMinute
+        }
+        return rule
+    }
 
     // MARK: Basics
 
@@ -439,7 +474,9 @@ struct WorkoutEditorSheet: View {
         var errors: [String] = []
         switch context {
         case .edit(let record):
-            if case .rejected(let rejected) = await DataSyncCoordinator.shared.updatePlan(id: record.id, workoutData: draft.workoutData()) {
+            // Untouched content isn't written: a day of a series would count as changed on its own.
+            if draft.workoutData() as NSDictionary != openedContent,
+               case .rejected(let rejected) = await DataSyncCoordinator.shared.updatePlan(id: record.id, workoutData: draft.workoutData()) {
                 errors = rejected
             } else {
                 if day != Calendar.current.startOfDay(for: record.date) {
@@ -448,8 +485,23 @@ struct WorkoutEditorSheet: View {
                 if draft.startMinute != record.startMinute {
                     _ = TrainingDataStore.shared.setScheduledStartMinute(id: record.id, minute: draft.startMinute)
                 }
+                if rule != openedRule {
+                    if let series {
+                        await DataSyncCoordinator.shared.setRecurrence(savedRule, of: series, keeping: rule == nil ? record.id : nil)
+                    } else if let savedRule {
+                        errors = await DataSyncCoordinator.shared.repeatPlan(id: record.id, rule: savedRule)
+                    }
+                }
             }
         case .create:
+            if let savedRule {
+                errors = await DataSyncCoordinator.shared.addSeries(workoutData: draft.workoutData(), rule: savedRule, templateId: templateId) { id in
+                    if startingLive { starting = id }
+                    dismiss()
+                }
+                if errors.isEmpty { return }
+                break
+            }
             let result = await DataSyncCoordinator.shared.addPlan(workoutData: draft.workoutData(), date: day,
                                                                   startMinute: draft.startMinute, templateId: templateId) { id in
                 if startingLive { starting = id }
@@ -458,7 +510,11 @@ struct WorkoutEditorSheet: View {
             guard case .rejected(let rejected) = result else { return }
             errors = rejected
         case .template(let template):
+            let template = template ?? WorkoutTemplate()
             errors = await DataSyncCoordinator.shared.saveTemplate(draft.workoutData(), replacing: template)
+            if errors.isEmpty, rule != openedRule {
+                await DataSyncCoordinator.shared.setRecurrence(savedRule, of: template)
+            }
         }
         guard errors.isEmpty else {
             validationError = errors.joined(separator: "\n")

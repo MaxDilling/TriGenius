@@ -11,8 +11,8 @@ import SwiftData
 // the duplicates a CloudKit merge of two offline devices can create.
 
 /// One workout slot — planned, completed, or both. Keyed by a stable id
-/// (`garmin:<id>`, `healthkit:<uuid>`, `local:<uuid>`) so repeated syncs upsert
-/// instead of duplicating. Completed fields are non-optional with defaults so the
+/// (`garmin:<id>`, `healthkit:<uuid>`, `local:<uuid>`, a recurring session's
+/// `Recurrence.planId`) so repeated syncs upsert instead of duplicating. Completed fields are non-optional with defaults so the
 /// analytics layer (which only ever sees completed rows) reads them directly.
 @Model
 final class WorkoutRecord {
@@ -237,7 +237,11 @@ extension WorkoutRecord {
     /// Parse `"HH:mm"` (the value `GarminService` writes from `startTimeLocal`) into
     /// minutes after midnight. Used at completed-ingest to populate `startMinute`.
     static func clockMinute(fromDetails detailsJSON: String) -> Int? {
-        guard let time = detailsJSON.jsonObject?["time"] as? String else { return nil }
+        (detailsJSON.jsonObject?["time"] as? String).flatMap { clockMinute($0) }
+    }
+
+    /// Minutes after midnight of `"HH:mm"`.
+    static func clockMinute(_ time: String) -> Int? {
         let parts = time.split(separator: ":")
         guard parts.count >= 2, let h = Int(parts[0]), let m = Int(parts[1]),
               (0..<24).contains(h), (0..<60).contains(m) else { return nil }

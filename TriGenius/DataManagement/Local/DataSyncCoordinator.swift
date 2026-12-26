@@ -552,6 +552,8 @@ final class DataSyncCoordinator {
         } else {
             row["workout_data"] = WorkoutPayloadBuilder.workoutData(from: rec)
             if rec.isAdaptiveSuggestion { row["adaptive_suggestion"] = true }
+            if let templateId = rec.templateId { row["template_id"] = templateId }
+            if rec.isRecurring { row["recurring"] = true }
         }
         return row
     }
@@ -562,10 +564,11 @@ final class DataSyncCoordinator {
     /// onto it, recording the returned external id. Called on launch and whenever the
     /// write target changes, so switching targets never loses an upcoming plan.
     func reconcileWriteTarget(_ target: WriteTarget) async {
+        await planRecurrences()
         await freezeDuePlans()
         let syncTarget = WorkoutTargetFactory.make(target)
         guard await syncTarget.isAvailable else { return }
-        for plan in store.plansMissingRef(target: target.refKey, from: Date()) where !plan.hasAutomaticValues {
+        for plan in store.plansMissingRef(target: target.refKey, from: Date()) where !plan.isHeld {
             let payload = PlannedWorkout(
                 workoutData: WorkoutPayloadBuilder.workoutData(from: plan),
                 date: DateFormatter.ymd.string(from: plan.date)
@@ -633,16 +636,17 @@ final class DataSyncCoordinator {
     /// recomputed when `steps` or `sport` change (the sport family picks the
     /// threshold the estimate scores against); other fields update only when
     /// present. Returns nil when no plan with `id` exists. Rejected (implausible)
-    /// edits leave the stored plan untouched.
-    func updatePlan(id: String, workoutData raw: [String: Any]) async -> PlanWriteResult? {
+    /// edits leave the stored plan untouched. `replacing` takes `raw` as the whole
+    /// content: what it lacks is cleared.
+    func updatePlan(id: String, workoutData raw: [String: Any], replacing: Bool = false) async -> PlanWriteResult? {
         guard let existing = editablePlan(id: id) else { return nil }
         let writeTarget = pushTarget(for: existing)
-        let editsSteps = raw["steps"] != nil
+        let editsSteps = replacing || raw["steps"] != nil
         // Normalize the stored plan overlaid with the edits — never the partial
         // dict alone, or the normalizer invents defaults ("Other", pool length,
         // wrong sport for banding) for fields the plan already has.
         let (workoutData, notes, errors) = editsSteps
-            ? prepared(WorkoutPayloadBuilder.workoutData(from: existing).merging(raw) { _, edit in edit }, on: existing.date)
+            ? prepared(replacing ? raw : WorkoutPayloadBuilder.workoutData(from: existing).merging(raw) { _, edit in edit }, on: existing.date)
             : (raw, [], [])
         guard errors.isEmpty else { return .rejected(errors) }
         let steps = workoutData["steps"] as? [[String: Any]] ?? []
@@ -655,14 +659,14 @@ final class DataSyncCoordinator {
             id: id,
             sport: workoutData["sport"] as? String,
             name: workoutData["name"] as? String,
-            targetDurationMinutes: (workoutData["duration_minutes"] as? NSNumber)?.doubleValue,
-            targetDistanceMeters: (workoutData["distance_meters"] as? NSNumber)?.doubleValue,
+            targetDurationMinutes: (workoutData["duration_minutes"] as? NSNumber)?.doubleValue ?? (replacing ? 0 : nil),
+            targetDistanceMeters: (workoutData["distance_meters"] as? NSNumber)?.doubleValue ?? (replacing ? 0 : nil),
             targetTSS: targetTSS,
-            notes: workoutData["description"] as? String,
+            notes: workoutData["description"] as? String ?? (replacing ? "" : nil),
             stepsJSON: editsSteps ? WorkoutPayloadBuilder.stepsJSON(steps) : nil
         )
         guard let updated = store.scheduledWorkout(id: id) else { return nil }
-        if updated.hasAutomaticValues {
+        if updated.isHeld {
             return .success(.held(planId: id, name: updated.name, notes: notes, target: writeTarget, date: updated.date))
         }
         let payload = PlannedWorkout(workoutData: WorkoutPayloadBuilder.workoutData(from: updated),
@@ -691,7 +695,7 @@ final class DataSyncCoordinator {
         let fromDate = DateFormatter.ymd.string(from: rec.date)
         let toDate = DateFormatter.ymd.string(from: date)
         store.moveScheduledWorkout(id: id, to: date)
-        if rec.hasAutomaticValues {
+        if rec.isHeld {
             if PlanResolution.isDue(date),
                case .success(let outcome)? = await updatePlan(id: id, workoutData: WorkoutPayloadBuilder.workoutData(from: rec)) {
                 return outcome
@@ -716,9 +720,19 @@ final class DataSyncCoordinator {
 
     /// Delete a planned workout locally and from *every* write target it was pushed
     /// to — not just the active one. A plan pushed to Garmin while the write target
-    /// is now the Apple Watch would otherwise be orphaned on Garmin.
+    /// is now the Apple Watch would otherwise be orphaned on Garmin. One day of a
+    /// series is skipped in its rule, or it would be planned again.
     @discardableResult
     func deletePlan(id: String) async -> Bool {
+        if editablePlan(id: id) != nil, let slot = Recurrence.slot(ofPlan: id), let template = store.template(id: slot.template),
+           var rule = Recurrence(json: template.recurrenceJSON), !rule.skipped.contains(slot.day) {
+            rule.skipped.append(slot.day)
+            store.setRecurrence(rule, of: template)
+        }
+        return await removePlan(id: id)
+    }
+
+    private func removePlan(id: String) async -> Bool {
         guard let rec = editablePlan(id: id) else { return false }
         for wt in WriteTarget.allCases {
             guard let ext = rec.externalId(for: wt) else { continue }
@@ -818,15 +832,129 @@ final class DataSyncCoordinator {
     }
 
     /// Save a library template — new, or `template` replaced — and carry the
-    /// change into every plan made from it that is not frozen yet. The errors
-    /// that rejected it; empty when saved.
+    /// change into every plan made from it that is not frozen yet and that the
+    /// athlete hasn't changed on its own. The errors that rejected it; empty when saved.
     func saveTemplate(_ workoutData: [String: Any], replacing template: WorkoutTemplate? = nil) async -> [String] {
+        let followers: [String] = template.map { template in
+            let content = WorkoutNormalizer.content(template.workoutData)
+            return store.plans(templateId: template.id, after: PlanResolution.freezeLimit())
+                .filter { WorkoutNormalizer.content(WorkoutPayloadBuilder.workoutData(from: $0)) == content }.map(\.id)
+        } ?? []
         let errors = store.saveTemplate(workoutData, replacing: template)
         guard errors.isEmpty, let template else { return errors }
-        for plan in store.plans(templateId: template.id, after: PlanResolution.freezeLimit()) {
-            _ = await updatePlan(id: plan.id, workoutData: template.workoutData)
+        for id in followers {
+            _ = await updatePlan(id: id, workoutData: template.workoutData, replacing: true)
         }
         return []
+    }
+
+    // MARK: - Recurring workouts (`Recurrence`)
+    //
+    // A template's rule becomes ordinary plans, `Recurrence.horizonDays` ahead, on
+    // every sync. The plan's id names the template and the day it was planned for, so
+    // a moved, changed or done one is never planned twice.
+
+    private func planRecurrences() async {
+        for template in store.templates() {
+            if let rule = Recurrence(json: template.recurrenceJSON) { await planSeries(of: template, rule) }
+        }
+    }
+
+    /// Plan the days of `rule` that aren't yet, and remove the open ones from today on
+    /// that are no longer among them.
+    private func planSeries(of template: WorkoutTemplate, _ rule: Recurrence) async {
+        let today = Calendar.current.startOfDay(for: .now)
+        let rows = store.seriesRows(templateId: template.id)
+        let new = rule.upcoming(today: today).filter { rows[DateFormatter.ymd.string(from: $0)] == nil }.map { date in
+            makePlan(id: Recurrence.planId(template: template.id, day: DateFormatter.ymd.string(from: date)),
+                     workoutData: prepared(template.workoutData, on: date).workoutData, date: date)
+        }
+        store.ingestScheduled(new)
+        for plan in new {
+            store.linkTemplate(planId: plan.id, templateId: template.id)
+            if let minute = rule.startMinute { store.setScheduledStartMinute(id: plan.id, minute: minute) }
+        }
+
+        let open = rows.filter { $0.key >= DateFormatter.ymd.string(from: today) && $0.value.isPlanned && !$0.value.isCompleted }
+        guard let last = open.keys.max().flatMap(DateFormatter.ymd.date(from:)) else { return }
+        let days = Set(rule.dates(from: today, through: last).map { DateFormatter.ymd.string(from: $0) })
+        for id in open.filter({ !days.contains($0.key) }).values.map(\.id) { _ = await removePlan(id: id) }
+    }
+
+    /// Repeat `template` by `rule`, or with nil no longer: the open workouts of the
+    /// series from today on follow the change. `keeping` stays as a plan of its own.
+    func setRecurrence(_ rule: Recurrence?, of template: WorkoutTemplate, keeping planId: String? = nil) async {
+        if let plan = planId.flatMap(editablePlan(id:)) { store.setSeries(plan, templateId: nil) }
+        let old = Recurrence(json: template.recurrenceJSON)
+        let today = Calendar.current.startOfDay(for: .now)
+        let open = store.seriesRows(templateId: template.id).values.filter { $0.isPlanned && !$0.isCompleted && $0.date >= today }
+        store.setRecurrence(rule, of: template)
+        if let rule {
+            for plan in open where plan.startMinute == old?.startMinute && plan.startMinute != rule.startMinute {
+                store.setScheduledStartMinute(id: plan.id, minute: rule.startMinute)
+            }
+            await planSeries(of: template, rule)
+        } else {
+            for id in open.map(\.id) { _ = await removePlan(id: id) }
+        }
+        await reconcileWriteTarget(AppSettings.storedWriteTarget())
+    }
+
+    /// Plan a new workout that repeats by `rule` from its start on. The series hangs on
+    /// the library template `templateId` while the content is still the template's and
+    /// it doesn't repeat yet, else on a new one. `onStored` gets the first workout's id.
+    func addSeries(workoutData: [String: Any], rule: Recurrence, templateId: String? = nil,
+                   onStored: (String) -> Void = { _ in }) async -> [String] {
+        let (template, errors) = seriesTemplate(workoutData, linked: templateId, day: rule.start)
+        guard let template else { return errors }
+        store.setRecurrence(rule, of: template)
+        await planSeries(of: template, rule)
+        onStored(Recurrence.planId(template: template.id, day: rule.start))
+        await reconcileWriteTarget(AppSettings.storedWriteTarget())
+        return []
+    }
+
+    /// Make the stored plan `id` the first workout of a series.
+    func repeatPlan(id: String, rule: Recurrence) async -> [String] {
+        guard let plan = editablePlan(id: id), let data = WorkoutPayloadBuilder.templateData(from: plan) else { return [] }
+        let (template, errors) = seriesTemplate(data, linked: plan.templateId, day: rule.start)
+        guard let template else { return errors }
+        store.setSeries(plan, templateId: template.id)
+        await setRecurrence(rule, of: template)
+        return []
+    }
+
+    private func seriesTemplate(_ data: [String: Any], linked id: String?, day: String) -> (WorkoutTemplate?, errors: [String]) {
+        if let template = id.flatMap(store.template(id:)), template.recurrence == nil,
+           store.seriesRows(templateId: template.id)[day] == nil,
+           WorkoutNormalizer.content(data) == WorkoutNormalizer.content(template.workoutData) {
+            return (template, [])
+        }
+        let template = WorkoutTemplate()
+        let errors = store.saveTemplate(data, replacing: template)
+        return (errors.isEmpty ? template : nil, errors)
+    }
+
+    /// Delete the workout `id` and every later one of its series, which ends before it.
+    func deleteSeries(from id: String) async {
+        guard let slot = Recurrence.slot(ofPlan: id) else { return }
+        if let template = store.template(id: slot.template), let rule = Recurrence(json: template.recurrenceJSON) {
+            store.setRecurrence(rule.ending(before: slot.day), of: template)
+        }
+        let rows = store.seriesRows(templateId: slot.template).filter { $0.key >= slot.day && !$0.value.isCompleted }
+        for id in rows.values.map(\.id) { _ = await removePlan(id: id) }
+    }
+
+    /// Delete a template: its upcoming workouts with it, or each left as a plan of its own.
+    func deleteTemplate(_ template: WorkoutTemplate, withWorkouts: Bool) async {
+        let today = DateFormatter.ymd.string(from: .now)
+        let open = store.seriesRows(templateId: template.id).filter { $0.key >= today && $0.value.isPlanned && !$0.value.isCompleted }.map(\.value)
+        store.deleteTemplate(template)
+        if withWorkouts {
+            for id in open.map(\.id) { _ = await removePlan(id: id) }
+        } else {
+            for plan in open { store.setSeries(plan, templateId: nil) }
+        }
     }
 
     /// Build a local plan DTO from normalized `workout_data`.

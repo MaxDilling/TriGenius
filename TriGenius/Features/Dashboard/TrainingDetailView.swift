@@ -134,6 +134,7 @@ struct TrainingDetailView: View {
                 ActivityMetricsCard(details: details)
                 WorkoutZonesCard(details: details, charted: charts.whole, chartsLoaded: charts.scoredAgainst != nil)
                 feelCard
+                PreviousRunsCard(workout: record)
                 markersCard
                 streamsSection(charts.whole)
                 SwimSection(details: details)
@@ -179,6 +180,7 @@ struct TrainingDetailView: View {
             plannedStructureCard
             ActivityMetricsCard(details: details, title: legs.isEmpty ? "Activity" : "Metrics", extra: transitionsRow)
             feelCard
+            if legs.isEmpty { PreviousRunsCard(workout: record) }
             markersCard
             WorkoutZonesCard(details: details, charted: legs.isEmpty ? charts.whole : [], chartsLoaded: charts.scoredAgainst != nil)
                 .frame(maxHeight: .infinity, alignment: .top)

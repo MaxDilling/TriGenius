@@ -55,3 +55,16 @@ private func day(_ offset: Int, from now: Date) -> Date {
     let frozen = PlanResolution.frozen(steps)
     #expect(!PlanResolution.isRelative(frozen) && Coerce.double(frozen[0]["target_low"]) == 266)
 }
+
+@Test func whatIsPrescribedLeavesOutTheValuesTheAppSets() {
+    let steps: [[String: Any]] = [
+        ["type": "exercise", "load": "auto", "sets": [["reps": 8, "weight_kg": 60.0]]],
+        ["type": "exercise", "sets": [["reps": 8, "weight_kg": 60.0]]],
+        ["type": "repeat", "repeat_steps": [["type": "interval", "target_percent": 105, "target_low": 266, "target_high": 296]]],
+    ]
+    #expect(PlanResolution.prescribed(steps) as NSArray == [
+        ["type": "exercise", "load": "auto", "sets": [["reps": 8]]],
+        ["type": "exercise", "sets": [["reps": 8, "weight_kg": 60]]],
+        ["type": "repeat", "repeat_steps": [["type": "interval", "target_percent": 105]]],
+    ] as NSArray)
+}

@@ -352,6 +352,17 @@ extension WorkoutRecord {
         PlanResolution.isRelative(WorkoutPayloadBuilder.parseSteps(stepsJSON) ?? [])
     }
 
+    /// The plan is one day of a repeating template.
+    var isRecurring: Bool { Recurrence.slot(ofPlan: id) != nil }
+
+    /// The plan is not pushed yet: it leaves values to the app, or repeats and its day
+    /// is further off than `PlanResolution.freezeDays` — a series would fill the watch's
+    /// limited schedule, and two devices planning it at once would push it twice.
+    @MainActor var isHeld: Bool {
+        hasAutomaticValues || (isRecurring && !PlanResolution.isDue(date)
+            && !WriteTarget.allCases.contains { externalId(for: $0) != nil })
+    }
+
     /// Parsed structured steps, when the workout carries any. Estimators inside
     /// read the athlete's latest thresholds (cached on the store), so the derived
     /// duration/distance/TSS are @MainActor like every other store read.

@@ -125,24 +125,50 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
             ),
             ToolDefinition(
                 name: "get_templates",
-                description: "The athlete's workout library: sessions saved as templates. One line per template, `template_id — name · sport · exercise_ids (strength; * = auto weight) or duration`. Call it before writing a session: when a template fits, schedule it with schedule_template instead of writing a new workout or copying an old one.",
+                description: "The athlete's workout library: sessions saved as templates. One line per template, `template_id — name · sport · exercise_ids (strength; * = auto weight) or duration`, then `repeats:` and its rule when the template repeats. Call it before writing a session: when a template fits, schedule it with schedule_template instead of writing a new workout or copying an old one.",
                 parameters: ["type": "object", "properties": [:], "required": []]
             ),
             ToolDefinition(
                 name: "schedule_template",
-                description: "Schedule a library template (template_id from get_templates) on one or more dates — a weekly routine is one call with every date. Its automatic values (load auto, target_percent) are set 4 days before each session, and only then is it sent to the watch; later edits of the template reach every session not set yet.",
+                description: "Schedule a library template (template_id from get_templates) on one or more single dates. For a session that repeats every week or every few weeks use repeat_template instead. Its automatic values (load auto, target_percent) are set 4 days before each session, and only then is it sent to the watch; later edits of the template reach every session not set yet.",
                 parameters: [
                     "type": "object",
                     "properties": [
                         "template_id": ["type": "string", "description": "Template ID from get_templates."],
-                        "dates": ["type": "array", "items": ["type": "string"], "description": "Target dates in YYYY-MM-DD format, e.g. the next five Mondays."]
+                        "dates": ["type": "array", "items": ["type": "string"], "description": "Target dates in YYYY-MM-DD format."]
                     ],
                     "required": ["template_id", "dates"]
                 ]
             ),
             ToolDefinition(
+                name: "repeat_template",
+                description: "Make a library template (template_id from get_templates) repeat on fixed weekdays, or change how it repeats. The app then plans its sessions 4 weeks ahead on its own: never also schedule them with schedule_template or add_workouts. Send the complete rule every time: it replaces the old one, and planned sessions that no longer fit it are deleted. If the template already repeats, ask the athlete before you change the rule. End it either with until or with count, never both; omit both to repeat with no end.",
+                parameters: [
+                    "type": "object",
+                    "properties": [
+                        "template_id": ["type": "string", "description": "Template ID from get_templates."],
+                        "weekdays": ["type": "array", "items": ["type": "string", "enum": Self.weekdayTokens], "description": "The weekdays it repeats on, e.g. [\"tue\"] or [\"mon\", \"thu\"]."],
+                        "interval_weeks": ["type": "integer", "description": "1 = every week (default), 2 = every second week, up to 4."],
+                        "start_date": ["type": "string", "description": "First day in YYYY-MM-DD format. Default today. Ignored when the template already repeats."],
+                        "start_time": ["type": "string", "description": "Time of day as HH:MM, e.g. \"18:00\". Omit when there is no fixed time."],
+                        "until": ["type": "string", "description": "Last possible day in YYYY-MM-DD format."],
+                        "count": ["type": "integer", "description": "Total number of sessions, e.g. 6 for a block of six. Sessions already done in the block are included."]
+                    ],
+                    "required": ["template_id", "weekdays"]
+                ]
+            ),
+            ToolDefinition(
+                name: "stop_repeating_template",
+                description: "End a repeating template: deletes its open planned sessions from today on. The template stays in the library. Only when the athlete asks to end the series; to drop ONE session use delete_workout.",
+                parameters: [
+                    "type": "object",
+                    "properties": ["template_id": ["type": "string", "description": "Template ID from get_templates."]],
+                    "required": ["template_id"]
+                ]
+            ),
+            ToolDefinition(
                 name: "save_template",
-                description: "Create a library template, or change one (template_id from get_templates). Same workout_data as add_workouts, without a date; for a session that repeats, give strength exercises load auto and endurance targets as target_percent, so each session gets current values. A change merges top-level fields into the template (include `steps` to replace its structure) and reaches every planned session from it not set yet. Save one when the athlete asks, or when a session will repeat (a weekly gym routine), then plan it with schedule_template.",
+                description: "Create a library template, or change one (template_id from get_templates). Same workout_data as add_workouts, without a date; for a session that repeats, give strength exercises load auto and endurance targets as target_percent, so each session gets current values. A change merges top-level fields into the template (include `steps` to replace its structure) and reaches every planned session from it not set yet. It does not reach a session the athlete changed on its own. Save one when the athlete asks, or when a session will repeat (a weekly gym routine), then call repeat_template.",
                 parameters: [
                     "type": "object",
                     "properties": [
@@ -159,7 +185,7 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
             ),
             ToolDefinition(
                 name: "delete_workout",
-                description: "Delete a PLANNED workout by its workout_id (from get_workouts, status planned) — locally and from every device/service it was pushed to. Completed activities cannot be deleted.",
+                description: "Delete a PLANNED workout by its workout_id (from get_workouts, status planned) — locally and from every device/service it was pushed to. Completed activities cannot be deleted. On a row with `recurring: true` it deletes only this date and the series goes on; stop_repeating_template ends the series.",
                 parameters: [
                     "type": "object",
                     "properties": ["workout_id": ["type": "string", "description": "Workout ID from get_workouts."]],
@@ -244,6 +270,10 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
             return Self.templateCatalog()
         case "schedule_template":
             return await scheduleTemplate(arguments)
+        case "repeat_template":
+            return await repeatTemplate(arguments)
+        case "stop_repeating_template":
+            return await stopRepeating(arguments)
         case "save_template":
             return await saveTemplate(arguments)
         case "add_workouts":
@@ -324,7 +354,8 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
                 .map { ($0.exerciseId ?? $0.title) + ($0.garminKey.map(auto.contains) == true ? "*" : "") }
                 .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
             let content = exercises.isEmpty ? Coerce.int(data["duration_minutes"]).map { "\($0) min" } : exercises.joined(separator: ", ")
-            lines.append("\(template.id) — " + [template.name, template.sport, content].compactMap { $0 }.joined(separator: " · "))
+            let repeats = template.recurrence.map { "repeats: \($0.summary())" }
+            lines.append("\(template.id) — " + [template.name, template.sport, content, repeats].compactMap { $0 }.joined(separator: " · "))
         }
         return lines.joined(separator: "\n")
     }
@@ -333,7 +364,7 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
     /// values are set, or kept locally after a failed push.
     private static func destination(_ outcome: PlanWriteOutcome) -> String {
         if let held = outcome.heldUntil {
-            return "→ \(outcome.targetName) on \(DateFormatter.ymd.string(from: held)), once its automatic values are set"
+            return "→ \(outcome.targetName) on \(DateFormatter.ymd.string(from: held))"
         }
         return outcome.pushed ? "→ \(outcome.targetName)" : "saved locally, \(outcome.targetName) push failed: \(outcome.pushMessage)"
     }
@@ -358,6 +389,56 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
             }
         }
         return (["Scheduled '\(template.name)' on \(dates.count) date(s):"] + lines).joined(separator: "\n")
+    }
+
+    private static let weekdayTokens = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+
+    private func repeatTemplate(_ arguments: [String: Any]) async -> String {
+        guard let id = Coerce.string(arguments["template_id"]), let template = TrainingDataStore.shared.template(id: id) else {
+            return "✗ No template found for that template_id. List them with get_templates first."
+        }
+        let tokens = arguments["weekdays"] as? [String] ?? []
+        let weekdays = tokens.compactMap { Self.weekdayTokens.firstIndex(of: $0.lowercased()).map { $0 + 1 } }
+        guard !weekdays.isEmpty, weekdays.count == tokens.count else {
+            return "✗ Error: weekdays must list at least one of \(Self.weekdayTokens.joined(separator: ", "))."
+        }
+        let interval = Coerce.int(arguments["interval_weeks"]) ?? 1
+        guard (1...4).contains(interval) else { return "✗ Error: interval_weeks must be 1 to 4." }
+        let today = DateFormatter.ymd.string(from: .now)
+        let start = arguments["start_date"] as? String ?? today
+        guard DateFormatter.ymd.date(from: start) != nil, start >= today else { return "✗ Error: start_date must be today or later, as YYYY-MM-DD." }
+        var minute: Int?
+        if let time = arguments["start_time"] as? String {
+            minute = WorkoutRecord.clockMinute(time)
+            if minute == nil { return "✗ Error: start_time must be HH:MM." }
+        }
+        let until = arguments["until"] as? String
+        if let until, DateFormatter.ymd.date(from: until) == nil || until < start { return "✗ Error: until must be a day on or after start_date, as YYYY-MM-DD." }
+        let count = Coerce.int(arguments["count"])
+        if let count, !(2...104).contains(count) { return "✗ Error: count must be 2 to 104." }
+        guard until == nil || count == nil else { return "✗ Error: give until or count, not both." }
+
+        let current = template.recurrence
+        let edited = Recurrence(weekdays: weekdays, intervalWeeks: interval, start: current?.start ?? start,
+                                startMinute: minute, until: until, count: count)
+        let rule = current?.changed(to: edited, today: .now) ?? edited
+        guard rule.next(from: .now) != nil else { return "✗ Error: this rule leaves no session from today on." }
+        await DataSyncCoordinator.shared.setRecurrence(rule, of: template)
+
+        let rows = TrainingDataStore.shared.seriesRows(templateId: template.id)
+            .filter { $0.key >= today && $0.value.isPlanned && !$0.value.isCompleted }.map(\.value).sorted { $0.date < $1.date }
+        if let next = rows.first { onCard(.workout(id: next.id, caption: rule.pattern())) }
+        return (["✓ '\(template.name)' repeats: \(rule.summary()). The app keeps it planned 4 weeks ahead; planned now:"]
+            + rows.map { "- \(DateFormatter.ymd.string(from: $0.date)) [id: \($0.id)]" }).joined(separator: "\n")
+    }
+
+    private func stopRepeating(_ arguments: [String: Any]) async -> String {
+        guard let id = Coerce.string(arguments["template_id"]), let template = TrainingDataStore.shared.template(id: id) else {
+            return "✗ No template found for that template_id. List them with get_templates first."
+        }
+        guard template.recurrence != nil else { return "✗ '\(template.name)' does not repeat." }
+        await DataSyncCoordinator.shared.setRecurrence(nil, of: template)
+        return "✓ '\(template.name)' no longer repeats; its open sessions from today on are deleted. The template stays in the library."
     }
 
     private func saveTemplate(_ arguments: [String: Any]) async -> String {

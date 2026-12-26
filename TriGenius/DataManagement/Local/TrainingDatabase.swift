@@ -317,7 +317,7 @@ final class TrainingDataStore {
         for row in rows {
             guard let k = key(row) else { keyless.append(row); continue }
             guard let current = winners[k] else { winners[k] = row; continue }
-            let winner = Self.outranks(current, row) ? current : row
+            let winner = outranks(current, row) ? current : row
             merge(winner === current ? row : current, into: winner)
             winners[k] = winner
         }
@@ -341,13 +341,23 @@ final class TrainingDataStore {
 
     /// Winner between two rows for the same workout: the locally-authored row is
     /// authoritative (plan edits and the write-target reconcile key off it), then a
-    /// completed section beats a plan-only row, a plan beats neither, then the
+    /// completed section beats a plan-only row, a plan beats neither, then a day of a
+    /// series the athlete changed beats the one another device planned anew, then the
     /// richer `detailsJSON` wins.
-    private static func outranks(_ a: WorkoutRecord, _ b: WorkoutRecord) -> Bool {
+    private func outranks(_ a: WorkoutRecord, _ b: WorkoutRecord) -> Bool {
         if (a.source == "local") != (b.source == "local") { return a.source == "local" }
         if a.isCompleted != b.isCompleted { return a.isCompleted }
         if a.isPlanned != b.isPlanned { return a.isPlanned }
+        let changed = (isChangedSlot(a), isChangedSlot(b))
+        if changed.0 != changed.1 { return changed.0 }
         return a.detailsJSON.count >= b.detailsJSON.count
+    }
+
+    /// Whether a day of a series was moved or edited: it differs from what its template plans.
+    private func isChangedSlot(_ row: WorkoutRecord) -> Bool {
+        guard let slot = Recurrence.slot(ofPlan: row.id), let template = template(id: slot.template) else { return false }
+        return slot.day != DateFormatter.ymd.string(from: row.date)
+            || WorkoutNormalizer.content(WorkoutPayloadBuilder.workoutData(from: row)) != WorkoutNormalizer.content(template.workoutData)
     }
 
     /// Delete every stored record — workouts and performance metrics. The
