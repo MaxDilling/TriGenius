@@ -211,53 +211,21 @@ struct PerformanceMetric: Identifiable {
     }
 }
 
-// MARK: - Section
+// MARK: - Grid
 
-/// The physiological-marker tiles on the Statistics screen, from the view model's
-/// histories; a marker without data has no tile.
-struct PerformanceMetricsSection: View {
+/// Marker tiles on the Statistics screen, from the view model's histories.
+struct MarkerGrid: View {
+    let metrics: [PerformanceMetric]
     let stats: StatisticsViewModel
 
     private var wide = WideLayout()
-    @State private var showAdd = false
 
-    init(stats: StatisticsViewModel) { self.stats = stats }
-
-    private func available(_ group: PerformanceMetric.Group) -> [PerformanceMetric] {
-        PerformanceMetric.all.filter { $0.group == group && stats.histories[$0.key] != nil }
+    init(metrics: [PerformanceMetric], stats: StatisticsViewModel) {
+        self.metrics = metrics
+        self.stats = stats
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                SectionHeading("Performance") {
-                    Button { showAdd = true } label: { Image(systemName: "plus") }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .accessibilityLabel("Add performance value")
-                }
-                let performance = available(.performance)
-                if !performance.isEmpty {
-                    grid(performance)
-                } else if stats.metricsLoaded {
-                    Text("No performance metrics yet. VO₂max, FTP and your threshold values appear here once your data source reports them.")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                        .contentCard()
-                }
-            }
-
-            let recovery = available(.recovery)
-            if !recovery.isEmpty {
-                VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                    SectionHeading("Recovery")
-                    grid(recovery)
-                }
-            }
-        }
-        .sheet(isPresented: $showAdd) { ManualMetricEntryView() }
-    }
-
-    private func grid(_ metrics: [PerformanceMetric]) -> some View {
         LazyVGrid(columns: SummaryTile.columns(wide: wide.isWide), spacing: Theme.Spacing.m) {
             ForEach(metrics) { StatCardView(card: .metric($0), stats: stats).modifier(PinMenu(card: .metric($0))) }
         }

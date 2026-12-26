@@ -39,14 +39,12 @@ struct StatCard: Hashable, Identifiable {
     static let workoutCards: [StatCard] = [.sportShare, .timeInZone, .powerCurve]
     static let defaultPinned = pmcTiles + [.fitnessPlan, .weeklyTarget]
 
-    /// Every card, as the layout editor lists them.
+    /// Every card, as the layout editor lists them: by the Statistics view it is on.
     static let groups: [(title: String, cards: [StatCard])] = [
-        ("Progress", [.season]),
-        ("Fitness & Form", pmcTiles),
-        ("Plan", [.fitnessPlan, .weeklyTarget]),
-        ("Training Mix", workoutCards + [.paceCurve, .muscleVolume, .routes]),
-        ("Performance", PerformanceMetric.all.filter { $0.group == .performance }.map { .metric($0) }),
+        ("Fitness", [.season] + pmcTiles + [.fitnessPlan]),
         ("Recovery", PerformanceMetric.all.filter { $0.group == .recovery }.map { .metric($0) }),
+        ("Training", [.weeklyTarget, .sportShare, .timeInZone, .muscleVolume, .routes]),
+        ("Performance", [.powerCurve, .paceCurve] + PerformanceMetric.all.filter { $0.group == .performance }.map { .metric($0) }),
     ]
 
     /// A stored id; nil when this build has no such card.

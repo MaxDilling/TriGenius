@@ -221,7 +221,19 @@ struct DashboardView: View {
     }
 
     private var visibleSections: [DashboardSection] {
-        settings.dashboardLayout.map(\.section).filter(settings.isVisible)
+        settings.dashboardLayout.map(\.section).filter(isShown)
+    }
+
+    /// Without content a section is left out, or its gap would stay.
+    private func isShown(_ section: DashboardSection) -> Bool {
+        guard settings.isVisible(section) else { return false }
+        return switch section {
+        case .streak: viewModel.streak != nil
+        case .trends: !viewModel.trends.isEmpty
+        case .tissueLoad: viewModel.tissueCard != nil
+        case .aiInsight: viewModel.insight?.isEmpty == false
+        case .upNext, .pinned: true
+        }
     }
 
     // MARK: Moving a section
@@ -261,7 +273,7 @@ struct DashboardView: View {
     private func dropSection() {
         guard let drag, !drag.isLanding else { return }
         let next = drag.order.drop { $0 != drag.section }.dropFirst().first
-        settings.dashboardLayout.move([drag.section], before: next, isShown: { settings.isVisible($0.section) })
+        settings.dashboardLayout.move([drag.section], before: next, isShown: { isShown($0.section) })
         landed = drag.section == .pinned ? nil : drag.section
         withAnimation(.snappy(duration: 0.3)) {
             self.drag?.isLanding = true
@@ -445,13 +457,11 @@ struct DashboardView: View {
 
     // MARK: Trends
 
-    @ViewBuilder private var trends: some View {
-        if !viewModel.trends.isEmpty {
-            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                heading(.trends)
-                TrendsGrid(trends: viewModel.trends)
-                    .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.trends) }
-            }
+    private var trends: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            heading(.trends)
+            TrendsGrid(trends: viewModel.trends)
+                .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.trends) }
         }
     }
 

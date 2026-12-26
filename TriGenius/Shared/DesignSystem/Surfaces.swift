@@ -117,7 +117,7 @@ struct Chevron: View {
 /// controls. Deliberately not `navigationBarTitleDisplayMode(.large)` — that puts
 /// the title on its own row below the controls, which reads as two unrelated
 /// bands. Tabs using this hide the navigation bar (`CalendarNavBar` builds its own
-/// variant on the same metrics, because its leading slot changes with the mode).
+/// variant on the same metrics, which also holds its view switch).
 struct ScreenHeader<Controls: View>: View {
     private let title: String
     private let controls: Controls

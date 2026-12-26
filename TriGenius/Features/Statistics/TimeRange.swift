@@ -14,6 +14,17 @@ enum TimeRange: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// In words, where the range stands alone.
+    var title: String {
+        switch self {
+        case .oneMonth: "1 Month"
+        case .threeMonths: "3 Months"
+        case .sixMonths: "6 Months"
+        case .oneYear: "1 Year"
+        case .all: "All Time"
+        }
+    }
+
     var months: Int? {
         switch self {
         case .oneMonth: return 1
@@ -49,6 +60,27 @@ enum TimeRange: String, CaseIterable, Identifiable {
     /// The shortest range spanning `months` — the chat's metric token asks in months.
     static func covering(months: Int) -> TimeRange {
         allCases.first { ($0.months ?? .max) >= months } ?? .all
+    }
+}
+
+/// The range as a menu, for a screen whose segmented control already switches views.
+struct RangeMenu: View {
+    @Binding var range: TimeRange
+
+    var body: some View {
+        Menu {
+            Picker("Range", selection: $range) {
+                ForEach(TimeRange.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: Theme.Spacing.xs) {
+                Text(range.title)
+                Image(systemName: "chevron.down").font(.caption.weight(.semibold))
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+        .menuIndicator(.hidden)
     }
 }
 
