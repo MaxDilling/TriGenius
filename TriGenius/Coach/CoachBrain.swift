@@ -372,8 +372,10 @@ final class CoachBrain {
     /// the next session would start with. Exposed for the Debug Mode prompt viewer.
     var debugSystemPrompt: String { sessionSystemPrompt ?? buildSystemPrompt() }
 
-    /// Warm up a self-managing backend so the first turn responds faster.
+    /// Warm up a self-managing backend so the first turn responds faster. Any other has
+    /// nothing to warm up, and its prompt is built with the first message.
     func prewarm() {
+        guard backend.managesOwnConversation else { return }
         backend.prewarm(systemPrompt: systemPrompt(), tools: availableTools)
     }
 
