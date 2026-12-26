@@ -3,14 +3,16 @@ import SwiftData
 
 // MARK: - Workout library
 //
-// The athlete's templates by sport, shown as the calendar's inspector — a
-// column beside the calendar on a wide layout, a sheet on iPhone. Tapping one
+// The athlete's templates by sport: a column beside the calendar on a wide
+// layout (the Mac's inspector), a sheet on iPhone. Tapping one
 // opens the editor prefilled on `date`; on a wide layout a row can also be
 // dragged straight onto a calendar day (`CalendarViewModel.move`).
 
 struct TemplateLibraryView: View {
     let date: Date
     @Binding var isPresented: Bool
+    /// Beside the calendar, not a screen of its own.
+    var isColumn = false
 
     @Query(sort: \WorkoutTemplate.name) private var templates: [WorkoutTemplate]
     @State private var editor: WorkoutEditorContext?
@@ -25,9 +27,25 @@ struct TemplateLibraryView: View {
 
     var body: some View {
         #if os(macOS)
-        // The Mac's header is the view's own, not a navigation toolbar: an
-        // inspector's toolbar items join the window's toolbar, and its dismiss
-        // action closes the window.
+        column
+        #else
+        if isColumn {
+            column
+        } else {
+            NavigationStack {
+                list
+                    .navigationTitle("Library")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItemGroup(placement: .primaryAction) { buttons } }
+            }
+        }
+        #endif
+    }
+
+    /// With a header of its own: on the Mac an inspector's toolbar items join the
+    /// window's toolbar and its dismiss action closes the window, on iPad the calendar's
+    /// navigation bar is hidden.
+    private var column: some View {
         VStack(spacing: 0) {
             HStack(spacing: Theme.Spacing.m) {
                 Text("Library").font(.headline)
@@ -40,14 +58,6 @@ struct TemplateLibraryView: View {
             .padding(.vertical, Theme.Spacing.m)
             list
         }
-        #else
-        NavigationStack {
-            list
-                .navigationTitle("Library")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItemGroup(placement: .primaryAction) { buttons } }
-        }
-        #endif
     }
 
     @ViewBuilder

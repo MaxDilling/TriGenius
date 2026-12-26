@@ -67,18 +67,7 @@ struct CalendarView: View {
 
     var body: some View {
         @Bindable var router = router
-        VStack(spacing: Theme.Spacing.s) {
-            CalendarNavBar(viewModel: viewModel, visibleCount: visibleCount, wide: useColumns)
-                .padding(.horizontal)
-                .padding(.top, Theme.Spacing.s)
-
-            if viewModel.needsCalendarAccess, viewModel.mode != .list {
-                calendarAccessPrompt.padding(.horizontal)
-            }
-
-            content
-                .frame(maxHeight: .infinity)
-        }
+        page
         .background(Color.appBackground)
         #if os(iOS)
         // Pushed from More it needs the bar's way back.
@@ -95,11 +84,11 @@ struct CalendarView: View {
         }
         .navigationDestination(item: $router.openedWorkoutID) { WorkoutDetailDestination(id: $0) }
         .sheet(item: $viewModel.editor) { WorkoutEditorSheet(context: $0) }
-        // An inspector only as a column: on iPhone its navigation bar would end up in
-        // the calendar's hidden one.
+        #if os(macOS)
         .inspector(isPresented: showsLibrary(asColumn: true)) {
-            if useColumns { library.inspectorColumnWidth(min: 260, ideal: 300, max: 400) }
+            library.inspectorColumnWidth(min: 260, ideal: 300, max: 400)
         }
+        #endif
         .sheet(isPresented: showsLibrary(asColumn: false)) { library }
         .sheet(isPresented: $viewModel.showingWeekPlan) { WeekPlanSheet() }
         .templateSaveAlert($viewModel.templateSave)
@@ -126,8 +115,43 @@ struct CalendarView: View {
         }
     }
 
+    private var page: some View {
+        #if os(iOS)
+        // Not an `inspector`, which on iPad starts below the top tab bar and still insets
+        // its content by the bar's height once the sidebar has been open.
+        HStack(spacing: 0) {
+            calendar
+            if showsLibrary(asColumn: true).wrappedValue {
+                HStack(spacing: 0) {
+                    Divider()
+                    library.frame(width: 300).background(.background)
+                }
+                .transition(.move(edge: .trailing))
+            }
+        }
+        .animation(.snappy, value: viewModel.showingLibrary)
+        #else
+        calendar
+        #endif
+    }
+
+    private var calendar: some View {
+        VStack(spacing: Theme.Spacing.s) {
+            CalendarNavBar(viewModel: viewModel, visibleCount: visibleCount, wide: useColumns)
+                .padding(.horizontal)
+                .padding(.top, Theme.Spacing.s)
+
+            if viewModel.needsCalendarAccess, viewModel.mode != .list {
+                calendarAccessPrompt.padding(.horizontal)
+            }
+
+            content
+                .frame(maxHeight: .infinity)
+        }
+    }
+
     private var library: some View {
-        TemplateLibraryView(date: viewModel.libraryDay, isPresented: $viewModel.showingLibrary)
+        TemplateLibraryView(date: viewModel.libraryDay, isPresented: $viewModel.showingLibrary, isColumn: useColumns)
     }
 
     private func showsLibrary(asColumn: Bool) -> Binding<Bool> {
