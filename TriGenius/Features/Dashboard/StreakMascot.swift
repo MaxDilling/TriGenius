@@ -3,11 +3,13 @@ import SwiftUI
 // MARK: - Mascot (draft)
 //
 // The squirrel on the Weeks on Plan card: it gathers one week after the other. It repeats
-// what the card says and adds nothing, never scolds, and lives on this card only.
+// what stands beside it and adds nothing, never scolds, and lives on this card and in the
+// year in review only.
 // Everything about it is in this file.
 
 struct StreakMascot: View {
     let mood: Mood
+    var width: CGFloat = 92
 
     nonisolated enum Mood: CaseIterable {
         /// The week can still be kept.
@@ -26,7 +28,6 @@ struct StreakMascot: View {
         var blink = 0.0
     }
 
-    private static let width: CGFloat = 92
     private static let box = CGSize(width: 120, height: 92)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isShown = false
@@ -58,7 +59,7 @@ struct StreakMascot: View {
             .id(mood)
             .transition(.opacity)
             .animation(.snappy, value: mood)
-            .frame(width: Self.width, height: Self.width * Self.box.height / Self.box.width)
+            .frame(width: width, height: width * Self.box.height / Self.box.width)
             .onAppear { if !reduceMotion { isShown = true } }
             .onChange(of: mood) { if !reduceMotion { isShown.toggle() } }
             .accessibilityHidden(true)

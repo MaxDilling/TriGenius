@@ -122,3 +122,12 @@ private func streak(_ sessions: [PlanStreak.Session], breaks: Set<Date> = [], is
     #expect(s.count == 40)
     #expect(s.weeks.count == 41)
 }
+
+/// Three weeks kept with a break between them beat the two after the missed one.
+@Test func theLongestRunOfASeason() {
+    let s = streak(week(-7, 2, of: 2) + week(-6, 0, of: 3) + week(-5, 2, of: 2) + week(-4, 2, of: 2) + week(-3, 0, of: 2)
+                   + week(-2, 2, of: 2) + week(-1, 2, of: 2), breaks: [day(-6)])
+    #expect(s.count == 2)
+    #expect(s.longest(in: Season(year: 2023, today: wednesday)) == 3)
+    #expect(s.longest(in: Season(year: 2024, today: wednesday)) == 0)
+}

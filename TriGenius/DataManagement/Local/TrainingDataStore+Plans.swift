@@ -237,20 +237,23 @@ extension TrainingDataStore {
     /// that reaches further back.
     func planStreak(isSynced: Bool, today: Date = .now) -> PlanStreak {
         let perf = Perf.begin("PlanStreak"); defer { Perf.end(perf) }
-        let breaks = planBreaks
-        func streak(since: Date) -> PlanStreak {
-            var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate {
-                $0.isPlanned && ($0.plannedDate ?? $0.date) >= since
-            })
-            descriptor.propertiesToFetch = [\.date, \.plannedDate, \.isCompleted, \.isAdaptiveSuggestion, \.source]
-            let sessions = ((try? context.fetch(descriptor)) ?? []).compactMap {
-                PlanStreak.Session(day: $0.plannedDate ?? $0.date, isDone: $0.isCompleted,
-                                   isSuggestion: $0.isAdaptiveSuggestion, isRace: $0.source == Self.raceSource)
-            }
-            return PlanStreak(sessions, breaks: breaks, isSynced: isSynced, today: today)
+        let recent = planStreak(since: TrainingVolume.recentWeekStarts(weeks: 26, today: today).first ?? .distantPast,
+                                isSynced: isSynced, today: today)
+        return recent.weeks.contains { $0.state == .missed } ? recent
+            : planStreak(since: .distantPast, isSynced: isSynced, today: today)
+    }
+
+    /// The weeks on plan with the sessions planned from `since` on.
+    func planStreak(since: Date, isSynced: Bool, today: Date = .now) -> PlanStreak {
+        var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate {
+            $0.isPlanned && ($0.plannedDate ?? $0.date) >= since
+        })
+        descriptor.propertiesToFetch = [\.date, \.plannedDate, \.isCompleted, \.isAdaptiveSuggestion, \.source]
+        let sessions = ((try? context.fetch(descriptor)) ?? []).compactMap {
+            PlanStreak.Session(day: $0.plannedDate ?? $0.date, isDone: $0.isCompleted,
+                               isSuggestion: $0.isAdaptiveSuggestion, isRace: $0.source == Self.raceSource)
         }
-        let recent = streak(since: TrainingVolume.recentWeekStarts(weeks: 26, today: today).first ?? .distantPast)
-        return recent.weeks.contains { $0.state == .missed } ? recent : streak(since: .distantPast)
+        return PlanStreak(sessions, breaks: planBreaks, isSynced: isSynced, today: today)
     }
 
     /// The weeks pinned to 0 TSS in the season plan.

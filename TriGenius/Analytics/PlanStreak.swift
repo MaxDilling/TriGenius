@@ -56,6 +56,16 @@ nonisolated struct PlanStreak: Equatable, Sendable {
     /// The running week.
     var current: Week? { weeks.last }
 
+    /// The most weeks kept without a missed one between them, among those starting in `season`.
+    func longest(in season: Season) -> Int {
+        var run = 0, longest = 0
+        for week in weeks where season.contains(week.start) {
+            if week.state == .kept { run += 1 } else if week.state == .missed { run = 0 }
+            longest = max(longest, run)
+        }
+        return longest
+    }
+
     /// At least 80 % of the planned sessions, in whole sessions.
     static func needed(of planned: Int) -> Int { (planned * 4 + 4) / 5 }
 

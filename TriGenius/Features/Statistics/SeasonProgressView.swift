@@ -281,6 +281,7 @@ struct SeasonProgressView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentCard()
                     } else {
+                        YearStoryCard(season: comparison.season)
                         did(comparison)
                     }
                     canDo(comparison.season)

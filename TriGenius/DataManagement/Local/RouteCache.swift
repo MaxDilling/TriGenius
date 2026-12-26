@@ -11,15 +11,15 @@ nonisolated enum RouteCache {
 
     private static let directory = URL.cachesDirectory.appending(path: "routes")
 
-    /// The lines of every completed workout since `since` (nil for all of them);
-    /// drops the files of workouts no longer stored.
-    @concurrent static func lines(since: Date?) async -> [RouteLine] {
+    /// The lines of every completed workout since `since` (nil for all of them) and before
+    /// `before`; drops the files of workouts no longer stored.
+    @concurrent static func lines(since: Date?, before: Date = .distantFuture) async -> [RouteLine] {
         let items = await TrainingDataStore.shared.activityListItems()
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let cached = Set((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
         for orphan in cached.subtracting(items.map { file($0.id) }) { remove(orphan) }
 
-        let ids = items.filter { item in since.map { item.start >= $0 } ?? true }.map(\.id)
+        let ids = items.filter { $0.start >= since ?? .distantPast && $0.start < before }.map(\.id)
         var lines = ids.filter { cached.contains(file($0)) }.flatMap { id in
             (try? JSONDecoder().decode([RouteLine].self, from: Data(contentsOf: directory.appending(path: file(id))))) ?? []
         }
