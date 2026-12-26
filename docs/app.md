@@ -8,10 +8,10 @@ Builds `CoachBrain` once; `applyBackend` re-applies backend + `setSources` + `re
 
 ## Tabs, More & routing (`App/RootTabView.swift`, `Features/More/`)
 
-`AppArea` names every destination of the app; its first eight (`AppArea.tabs`) can be a tab.
+`AppArea` names every destination of the app; its first eight (`AppArea.tabs`) can be a tab on the phone.
 
 - **Phone, narrow iPad window** (`\.hasMoreTab`) — a bar of up to four tabs in the athlete's order (`AppSettings.tabBar`, key `tab_bar`, mirrored by `AthleteSettingsSync`) plus **More**, which always comes last. Dashboard and Coach can be moved but not removed. `MoreView` lists every other area whatever the bar holds: one with a tab selects it, the rest are pushed, the library is a sheet. `TabBarEditorView` ("Edit Tabs" on More, "Tab Bar" in Settings) works on a draft over a miniature of the bar.
-- **iPad, Mac** — no More: all eight areas are in the sidebar, and all in the iPad's top bar, which scrolls where they don't fit; both edited with the system's own customization (`TabViewCustomization`, per device). Settings can't be taken off the sidebar.
+- **iPad, Mac** — no More: `AppArea.wideTabs`, the eight and the route heatmap, are all in the sidebar and in the iPad's top bar, which scrolls where they don't fit; both edited with the system's own customization (`TabViewCustomization`, per device). Settings can't be taken off the sidebar.
 
 **Settings has one home:** its tab, sidebar entry or More row, plus ⌘, (`CommandGroup(replacing: .appSettings)`). No screen carries a gear. Code opens it like any area, `router.selectedTab = .area(.settings)`. `MoreView` lists areas, `SettingsView` everything that is set once.
 

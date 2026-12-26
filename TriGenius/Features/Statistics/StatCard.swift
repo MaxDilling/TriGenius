@@ -2,8 +2,8 @@ import SwiftUI
 
 // MARK: - Stat card
 //
-// One card of the Statistics screen, by a stable id. Statistics shows them all; the
-// dashboard's Pinned section shows the athlete's ordered pick
+// One card of the Statistics screen, by a stable id. Statistics shows them all but the
+// route heatmap; the dashboard's Pinned section shows the athlete's ordered pick
 // (`AppSettings.pinnedCards`). Both render through `StatCardView` from a
 // `StatisticsViewModel`, so a card reads the same on either screen.
 

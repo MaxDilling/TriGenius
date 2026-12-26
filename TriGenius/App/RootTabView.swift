@@ -25,7 +25,7 @@ struct RootTabView: View {
     #endif
 
     private var tabs: [AppArea] {
-        hasMoreTab ? settings.tabBar : AppArea.tabs
+        hasMoreTab ? settings.tabBar : AppArea.wideTabs
     }
 
     /// Where the selected area is on screen: under More while it has no tab in the bar,
@@ -34,7 +34,7 @@ struct RootTabView: View {
         switch router.selectedTab {
         case .area(let area) where hasMoreTab && !settings.tabBar.contains(area): .more
         case .more where !hasMoreTab:
-            .area(router.moreArea.flatMap { AppArea.tabs.contains($0) ? $0 : nil } ?? .dashboard)
+            .area(router.moreArea.flatMap { AppArea.wideTabs.contains($0) ? $0 : nil } ?? .dashboard)
         case let tab: tab
         }
     }

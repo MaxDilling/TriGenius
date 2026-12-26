@@ -46,10 +46,11 @@ struct MarkerChange: View {
 
 // MARK: - Marker page
 
-/// The workouts behind an estimated marker's curve, the largest move first.
+/// The workouts behind an estimated marker's curve, newest first; collapsed, only those
+/// that moved it most.
 struct MarkerWorkoutsSection: View {
     let metric: PerformanceMetric
-    /// Ranked; nil while they are being worked out.
+    /// The largest move first; nil while they are being worked out.
     let workouts: [MarkerWorkout]?
     @Binding var showsAll: Bool
 
@@ -59,7 +60,8 @@ struct MarkerWorkoutsSection: View {
     private static func collapses(_ workouts: [MarkerWorkout]) -> Bool { workouts.count > collapsedCount + 2 }
 
     static func listed(_ workouts: [MarkerWorkout], all: Bool) -> [MarkerWorkout] {
-        all || !collapses(workouts) ? workouts : Array(workouts.prefix(collapsedCount))
+        (all || !collapses(workouts) ? workouts : Array(workouts.prefix(collapsedCount)))
+            .sorted { $0.move.date > $1.move.date }
     }
 
     var body: some View {
@@ -73,7 +75,7 @@ struct MarkerWorkoutsSection: View {
                 } else {
                     list(workouts)
                 }
-                Text(note)
+                Text(!showsAll && Self.collapses(workouts) ? "The \(Self.collapsedCount) that moved it most, newest first. \(note)" : note)
                     .font(.footnote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {

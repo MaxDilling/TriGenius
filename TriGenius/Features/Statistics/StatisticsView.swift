@@ -5,7 +5,7 @@ import SwiftUI
 // The analysis screen behind the dashboard's "All Stats" link, grouped by the
 // question it answers: the season so far (what did I do), Fitness & Form (am I fit and fresh), Plan (am I on plan),
 // Training Mix (is my training balanced), Power and Pace Curve, Performance / Recovery
-// (am I actually faster) — every card a `StatCard`. One range control beneath the
+// (am I actually faster) — every card a `StatCard`; the route heatmap is an area of its own (`AppArea.routes`) and only a card to pin. One range control beneath the
 // navigation bar governs every card below it and opens each detail page at the
 // same window. All charts render shared
 // `Shared/Charts/` components from plain value models; missing data shows as
@@ -50,7 +50,6 @@ struct StatisticsView: View {
 
                 card(.powerCurve)
                 card(.paceCurve)
-                card(.routes)
 
                 PerformanceMetricsSection(stats: viewModel)
             }

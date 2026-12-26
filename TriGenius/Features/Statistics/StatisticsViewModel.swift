@@ -15,7 +15,7 @@ final class StatisticsViewModel {
     var shareMetric: SportShareModel.Metric = .tss { didSet { rebuildShare() } }
     var zoneSport: SportFamily = .run { didSet { rebuildZones() } }
     var weeklyStructure: WeeklyStructure
-    /// The cards to load for; nil loads them all (the Statistics screen).
+    /// The cards to load for; nil loads what the Statistics screen shows.
     var cards: [StatCard]?
 
     /// The running calendar year beside the last, whatever the range; nil before the first
@@ -87,7 +87,7 @@ final class StatisticsViewModel {
                 : .current(year: Calendar.current.component(.year, from: now), today: now)
         }
         if cards?.contains(.muscleVolume) ?? true { muscleVolume = TrainingDataStore.shared.muscleVolume(today: now) }
-        if cards?.contains(.routes) ?? true {
+        if cards?.contains(.routes) == true {
             routeLoad?.cancel()
             routeLoad = Task {
                 let lines = await RouteCache.lines(since: range.start(now: now))

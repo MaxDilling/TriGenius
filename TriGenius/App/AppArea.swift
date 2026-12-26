@@ -1,7 +1,7 @@
 import Foundation
 
-/// A destination of the app. The first eight can be a tab; the rest are reached
-/// through the More page only.
+/// A destination of the app. The first eight can be a tab on the phone; the rest are
+/// reached through the More page there.
 enum AppArea: String, CaseIterable, Identifiable {
     case dashboard, coach, calendar, activities
     case seasonPlan = "season_plan"
@@ -46,6 +46,11 @@ enum AppArea: String, CaseIterable, Identifiable {
 
     static let tabs: [AppArea] = [.dashboard, .coach, .calendar, .activities,
                                   .seasonPlan, .statistics, .tissueLoad, .settings]
+
+    /// The iPad's and the Mac's, which have no More page. The library is the calendar's
+    /// inspector there, Performance a page of Settings.
+    static let wideTabs: [AppArea] = [.dashboard, .coach, .calendar, .activities,
+                                      .seasonPlan, .statistics, .tissueLoad, .routes, .settings]
 
     // MARK: Phone tab bar
 
