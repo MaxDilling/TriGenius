@@ -84,6 +84,8 @@ Sessions for the free days of the next 7 days, in three steps: `WeekLayout` sets
 
 ## ProactiveCoach (`Coach/ProactiveCoach.swift`)
 
-Evaluates current state (PMC/form) and emits proactive signals; split from the chat loop so one evaluation feeds two sinks (a system-prompt section now, push notifications later).
+Evaluates current state (PMC/form) and emits proactive signals; split from the chat loop so one evaluation feeds several sinks (the system prompt, the daily digest notification, Up Next on the dashboard).
 
 **Short night** (`sleepSignal`): last night under 6 h and at least 1.5 h below the athlete's own 28-day mean (7 nights at least), with a hard session planned today. A suggestion under Up Next and in the daily digest whose tap opens the chat with the question ready; it never changes the session.
+
+**Hard session on loaded tissue** (`TissueHint`, `Analytics/Tissue/`, pinned by `TissueHintTests`): a hard session (`WeekPlanner.hardSessions`) of today or tomorrow rests on a group (`mainShare`) the forecast has at Loaded or above that morning. Moderate is any morning after training and says nothing. One hint at a time: the first such session, its most loaded group, without a clear day (the forecast counts the session itself as done); nothing below `minimumSessionsForAdvice`, for a race or for a suggestion of the watch. The wording stays an estimate and a suggestion, never pain or injury, because the constants are provisional. It goes to the prompt's flags, to Up Next and to the daily digest. Said once: the digest never repeats the same session on the same group (`ProactiveSignal.onceKey`), the session a short night already speaks about gets no second hint, and Up Next leaves it to the Tissue Load card while that flags the same session as a load spike.

@@ -2,13 +2,9 @@ import Foundation
 
 // MARK: - Proactive Coach
 //
-// Evaluates the athlete's current state (today: PMC / form; later: poor sleep,
-// at-risk goals) and produces proactive signals. Deliberately split from the
-// chat loop so the SAME evaluation can drive two sinks:
-//   (a) a section injected into the coach's system prompt (implemented now), and
-//   (b) — later — local push notifications via a background coordinator.
-//
-// GOAL.md: "Implement Proactive PMC Coach Triggers".
+// Evaluates the athlete's current state (form, the week's targets, a short night, loaded
+// tissue) into proactive signals, apart from the chat loop so one evaluation feeds the
+// coach's system prompt, the daily digest notification and the dashboard.
 
 /// A single proactive concern the coach should be aware of / may act on.
 struct ProactiveSignal: Sendable {
@@ -19,11 +15,20 @@ struct ProactiveSignal: Sendable {
     /// Deterministic, context-appropriate chat prompt to pre-fill (unsent) when the
     /// athlete taps the notification carrying this signal. nil → no follow-up.
     let followUpPrompt: String?
+    /// Names the state the signal is about: notified once, not again while it lasts.
+    let onceKey: String?
 
-    init(severity: Severity, message: String, followUpPrompt: String? = nil) {
+    init(severity: Severity, message: String, followUpPrompt: String? = nil, onceKey: String? = nil) {
         self.severity = severity
         self.message = message
         self.followUpPrompt = followUpPrompt
+        self.onceKey = onceKey
+    }
+}
+
+extension ProactiveSignal {
+    init(_ hint: TissueHint) {
+        self.init(severity: .info, message: hint.message, followUpPrompt: hint.followUpPrompt, onceKey: hint.key)
     }
 }
 
@@ -92,6 +97,21 @@ enum ProactiveCoach {
                     hardSession: WeekPlanner.hardSessionToday(store: store, now: now)?.name)
     }
 
+    // MARK: - Hard session on loaded tissue
+
+    /// The hint about today's or tomorrow's hard session, for a plan the athlete can
+    /// change: no race, no suggestion of the watch. The session of today that a short
+    /// night already speaks about is left alone.
+    @MainActor
+    static func tissueHint(_ input: TissueCardModel.Input, shortNight: Bool,
+                           store: TrainingDataStore = .shared, now: Date = .now) -> TissueHint? {
+        let calendar = Calendar.current
+        let today = WeekPlanner.hardSessions(from: now, to: now, store: store)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: now).map { WeekPlanner.hardSessions(from: $0, to: $0, store: store) } ?? []
+        let sessions = (shortNight ? Array(today.dropFirst()) : today) + tomorrow
+        return TissueHint.make(input, hard: Set(sessions.filter { !$0.isReadOnly }.map(\.id)))
+    }
+
     // MARK: - Weekly target at risk
 
     // A discipline is "at risk" when, even counting everything still planned, the
@@ -132,7 +152,7 @@ enum ProactiveCoach {
     /// Returns "" when there is no PMC data yet (keeps the prompt clean). Takes
     /// the full `PMCResult` so the week-over-week trend rides along and the
     /// warm-up caveat renders only while the history is actually short.
-    static func promptSection(from result: PMCResult) -> String {
+    static func promptSection(from result: PMCResult, tissue: TissueHint? = nil) -> String {
         guard let s = result.snapshot else { return "" }
         var state = "Fitness CTL \(rounded(s.ctl))"
         if let weekAgo = result.value(daysAgo: 7, \.ctl), abs(s.ctl - weekAgo) >= 0.5 {
@@ -147,12 +167,14 @@ enum ProactiveCoach {
         if result.points.count < Int(PMCEngine.ctlTimeConstant) {
             lines.append("Only \(result.points.count) days of training history — CTL hasn't finished its warm-up; treat it as approximate.")
         }
-        let sigs = signals(from: s)
-        if !sigs.isEmpty {
+        var flags = signals(from: s).map { "- \($0.severity == .warning ? "⚠️ " : "")\($0.message)" }
+        if let tissue {
+            // The prompt outlives the day it was built on, so the session is named by its date.
+            flags.append("- \(tissue.message) (Session date: \(DateFormatter.ymd.string(from: tissue.session.date)). The app's load estimate, no sign of pain or injury: offer it as an option and change nothing before the athlete agrees.)")
+        }
+        if !flags.isEmpty {
             lines.append("\nProactive flags to weave in naturally when relevant (don't lecture):")
-            for sig in sigs {
-                lines.append("- \(sig.severity == .warning ? "⚠️ " : "")\(sig.message)")
-            }
+            lines += flags
         }
         return lines.joined(separator: "\n")
     }

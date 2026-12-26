@@ -110,6 +110,8 @@ is the primary value in every surface; the load levels behind it are the evidenc
   `mainShare` of the largest group, also from `loadsShare`); no known exercise or no dose,
   no sentence. It stands under the muscle map, on the chat card of a strength plan and as
   `tissue_impact` in `get_workouts`; the prompts forbid the model to write its own.
+- **`TissueHint`** — a hard session of today or tomorrow on a loaded group, for
+  `ProactiveCoach` (`docs/coach.md`).
 - **`CoachTissueContext`** — what the coach is handed when the athlete asks about a
   group, through its `get_tissue_load` tool (without a group: every group not clear or
   in conflict): snake_case keys, calendar days, coarse confidence. The coach explains and

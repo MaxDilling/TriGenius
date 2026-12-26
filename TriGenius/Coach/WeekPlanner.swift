@@ -135,7 +135,12 @@ final class WeekPlanner {
 
     /// Today's open session that is a hard one.
     static func hardSessionToday(store: TrainingDataStore = .shared, now: Date = .now) -> WorkoutRecord? {
-        store.openScheduledWorkouts(from: now, to: now).first {
+        hardSessions(from: now, to: now, store: store).first
+    }
+
+    /// The open sessions of these days that are hard ones.
+    static func hardSessions(from: Date, to: Date, store: TrainingDataStore) -> [WorkoutRecord] {
+        store.openScheduledWorkouts(from: from, to: to).filter {
             isHard(steps: WorkoutPayloadBuilder.parseSteps($0.stepsJSON) ?? [], family: $0.family, tss: $0.resolvedTargetTSS, store: store)
         }
     }

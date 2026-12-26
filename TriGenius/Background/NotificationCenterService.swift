@@ -35,6 +35,8 @@ final class NotificationCenterService {
     /// Day-granularity watermark of the last posted notification, so repeated
     /// background runs on the same day don't re-notify the same concern.
     private let lastPostedDayKey = "trigenius.notify.lastPostedDay"
+    /// The state (`ProactiveSignal.onceKey`) last notified.
+    private let lastStateKey = "trigenius.notify.lastState"
 
     /// Install the foreground-presentation delegate. Without it, iOS silently
     /// suppresses banners/sound while the app is in the foreground, so test
@@ -72,6 +74,8 @@ final class NotificationCenterService {
         guard await isAuthorized else { return false }
         // Respect the athlete's quiet hours — don't surface the digest at bad times.
         if ReminderStore.shared.isWithinQuietHours(now) { return false }
+        let lastState = UserDefaults.standard.string(forKey: lastStateKey)
+        let signals = signals.filter { $0.onceKey == nil || $0.onceKey != lastState }
         // Prefer warnings; fall back to the first info signal.
         guard let signal = signals.first(where: { $0.severity == .warning }) ?? signals.first else { return false }
 
@@ -97,6 +101,7 @@ final class NotificationCenterService {
         do {
             try await center.add(request)
             setLastPostedDay(today)
+            if let state = signal.onceKey { UserDefaults.standard.set(state, forKey: lastStateKey) }
             return true
         } catch {
             return false

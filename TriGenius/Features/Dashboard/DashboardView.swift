@@ -533,6 +533,11 @@ struct DashboardView: View {
                         router.openChat(prefill: sleep.followUpPrompt ?? "")
                     }
                 }
+                if let hint = tissueHint {
+                    noteRow(AppArea.tissueLoad.icon, title: "Tissue Load", detail: hint.message) {
+                        router.openChat(prefill: hint.followUpPrompt)
+                    }
+                }
                 freeDaysRow
             }
             .contentCard(padding: 0)
@@ -540,6 +545,13 @@ struct DashboardView: View {
             .editDashboardMenu()
             .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.upNext) }
         }
+    }
+
+    /// Left to the Tissue Load card while that already flags the session.
+    private var tissueHint: TissueHint? {
+        guard let hint = viewModel.tissueHint else { return nil }
+        let flagged = viewModel.tissueInput?.conflicts.contains { $0.session.recordId == hint.session.recordId } ?? false
+        return flagged && visibleSections.contains(.tissueLoad) ? nil : hint
     }
 
     /// The free days of the coming week: the offer to plan them, and what became of the

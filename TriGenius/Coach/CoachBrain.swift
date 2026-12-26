@@ -684,7 +684,8 @@ final class CoachBrain {
         let perf = Perf.begin("buildSystemPrompt"); defer { Perf.end(perf) }
 
         let pmcResult = PMCEngine.current()
-        let pmc = ProactiveCoach.promptSection(from: pmcResult)
+        let tissue = ProactiveCoach.tissueHint(TissueCardModel.Input.live(atpPlan: nil).input, shortNight: false)
+        let pmc = ProactiveCoach.promptSection(from: pmcResult, tissue: tissue)
         // Source-agnostic derived load/injury metrics, injected alongside the PMC —
         // framed as intentional when the ATP plans a low-volume week.
         let loadSection = ProactiveCoach.loadPromptSection(

@@ -50,6 +50,7 @@ final class DashboardViewModel {
     private(set) var streak: PlanStreak?
     /// Set when last night was too short for today's hard session.
     var sleepSignal: ProactiveSignal?
+    var tissueHint: TissueHint?
     var insight: String?
     var isLoading = false
     var errorMessage: String?
@@ -112,6 +113,7 @@ final class DashboardViewModel {
         freeDays = WeekPlanner.layout(weeklyStructure: context.weeklyStructure, atpPlan: atpPlan,
                                       tissue: tissue.input, form: stats.pmc?.snapshot?.tsb)
         sleepSignal = ProactiveCoach.sleepSignal()
+        tissueHint = ProactiveCoach.tissueHint(tissue.input, shortNight: sleepSignal != nil)
         loadTrends(context: context)
         loadStreak(context: context)
 
