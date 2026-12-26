@@ -149,6 +149,11 @@ final class OpenAICompatibleBackend: LLMBackend {
 
                         let delta = Self.parseStreamDelta(from: data)
                         if let reported = delta.cost { cost = reported }
+                        if let error = delta.error {
+                            // The call failed, but what it cost up to here still counts.
+                            if cost != nil { continuation.yield(.completed(LLMCompletion(text: nil, toolCalls: [], cost: cost))) }
+                            throw OpenAICompatibleError.apiError(backend: displayName, statusCode: error.code, body: error.message)
+                        }
                         for citation in delta.citations where !citations.contains(where: { $0.url == citation.url }) {
                             citations.append(citation)
                         }
@@ -305,8 +310,12 @@ final class OpenAICompatibleBackend: LLMBackend {
     // MARK: - Decoding helpers
 
     private func parseResponse(data: Data) throws -> LLMCompletion {
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        if let error = Self.providerError(in: json) {
+            throw OpenAICompatibleError.apiError(backend: displayName, statusCode: error.code, body: error.message)
+        }
         guard
-            let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let json,
             let choices = json["choices"] as? [[String: Any]],
             let first = choices.first,
             let message = first["message"] as? [String: Any]
@@ -339,6 +348,14 @@ final class OpenAICompatibleBackend: LLMBackend {
         )
     }
 
+    /// A provider failure OpenRouter reports after it has answered with status 200: on the
+    /// chunk or body itself, or on the choice whose text it cut off.
+    private static func providerError(in json: [String: Any]?) -> (code: Int, message: String)? {
+        let choice = (json?["choices"] as? [[String: Any]])?.first
+        guard let error = (json?["error"] ?? choice?["error"]) as? [String: Any] else { return nil }
+        return (error["code"] as? Int ?? 200, error["message"] as? String ?? "The reply was cut off.")
+    }
+
     /// The cost OpenRouter reports in `usage`, in US dollars; LM Studio's `usage` has none.
     /// On the athlete's own provider key `cost` is OpenRouter's fee alone, and the provider
     /// bills the inference separately.
@@ -368,12 +385,13 @@ final class OpenAICompatibleBackend: LLMBackend {
     private static func parseStreamDelta(from data: Data) -> StreamDelta {
         let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         let cost = cost(ofUsage: json?["usage"])
+        let error = providerError(in: json)
         guard
             let choices = json?["choices"] as? [[String: Any]],
             let first = choices.first,
             let delta = first["delta"] as? [String: Any]
         else {
-            return StreamDelta(text: nil, reasoning: nil, toolFragments: [], citations: [], cost: cost)
+            return StreamDelta(text: nil, reasoning: nil, toolFragments: [], citations: [], cost: cost, error: error)
         }
 
         let text = delta["content"] as? String
@@ -398,7 +416,8 @@ final class OpenAICompatibleBackend: LLMBackend {
             reasoning: delta["reasoning"] as? String,
             toolFragments: fragments,
             citations: parseCitations(delta["annotations"]),
-            cost: cost
+            cost: cost,
+            error: error
         )
     }
 
@@ -428,6 +447,7 @@ private struct StreamDelta {
     let toolFragments: [ToolFragment]
     let citations: [WebCitation]
     let cost: Double?
+    let error: (code: Int, message: String)?
 }
 
 private struct ToolFragment {

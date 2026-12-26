@@ -38,6 +38,8 @@ struct WorkoutStreamModel: Equatable, Identifiable {
     let zoneSeconds: [Double]?
     /// A run's kilometres, on its pace trace only.
     let kilometres: [WorkoutAnalysis.Stretch]
+    /// The distance recorded beside a speed trace, nil where none was stored.
+    let recordedDistance: RecordedDistance?
     /// What `StreamPlot` needs to lay this metric out.
     let plotMetric: StreamPlot.Metric
     /// The stream as the trace draws it (`StreamPlot.runs`), derived once: at
@@ -46,7 +48,7 @@ struct WorkoutStreamModel: Equatable, Identifiable {
 
     init(kind: Kind, binSeconds: Int, values: [Double?], reference: Reference? = nil,
          basis: String? = nil, zones: [Double]? = nil, zoneSeconds: [Double]? = nil,
-         kilometres: [WorkoutAnalysis.Stretch] = []) {
+         kilometres: [WorkoutAnalysis.Stretch] = [], recordedDistance: RecordedDistance? = nil) {
         self.kind = kind
         self.basis = basis
         self.binSeconds = binSeconds
@@ -55,6 +57,7 @@ struct WorkoutStreamModel: Equatable, Identifiable {
         self.zones = zones
         self.zoneSeconds = zoneSeconds
         self.kilometres = kilometres
+        self.recordedDistance = recordedDistance
         self.plotMetric = .init(axis: kind.axis, framing: kind.framing, zones: zones,
                                 bridgesGaps: kind == .elevation, minSpan: kind.minSpan)
         self.runs = StreamPlot.runs(values: values, binSeconds: binSeconds, metric: plotMetric)
@@ -82,6 +85,15 @@ struct WorkoutStreamModel: Equatable, Identifiable {
     /// The recorded samples in a window, as the trace draws them.
     func samples(in window: ClosedRange<Double>) -> [Double] {
         StreamPlot.samples(runs: runs, in: window)
+    }
+
+    /// Metres covered in a window: as recorded, so it agrees with the workout's own distance,
+    /// and where no distance is stored the speed trace times its time.
+    func distance(in window: ClosedRange<Double>) -> Double {
+        let bin = Double(binSeconds)
+        if let start = recordedDistance?.meters(at: window.lowerBound / bin),
+           let end = recordedDistance?.meters(at: window.upperBound / bin) { return end - start }
+        return StreamPlot.distance(speeds: values, binSeconds: binSeconds, in: window)
     }
 
     /// Elapsed time in one format for the whole workout — `h:mm` once it runs an
@@ -135,7 +147,8 @@ struct WorkoutStreamModel: Equatable, Identifiable {
                                    zoneSeconds: kind.zoneMetric.flatMap {
                                        ZoneDistribution.zoneSeconds(details: details, metric: $0)
                                    },
-                                   kilometres: kind == .runPace ? kilometres : [])
+                                   kilometres: kind == .runPace ? kilometres : [],
+                                   recordedDistance: kind.isSpeed ? decoded[.distance].map(RecordedDistance.init) : nil)
             }
         }
         if family == .bike, let wPrime, let power = decoded[.power],

@@ -244,6 +244,16 @@ struct StreamPlotSamplesTests {
     @Test func distanceIntegratesEveryRecordedSpeed() {
         #expect(StreamPlot.distance(speeds: [2, nil, 3, 0.2], binSeconds: 10, in: 0...40) == 72)
     }
+
+    /// The speeds sum to 12 m, but 10 m were recorded. 1…3 s covers 3 m to 8.5 m, the
+    /// second read halfway between 7 and 10.
+    @Test @MainActor func aRecordedDistanceOutranksTheSpeeds() {
+        let pace = WorkoutStreamModel(kind: .runPace, binSeconds: 1, values: [3, 3, 3, 3, nil],
+                                      recordedDistance: RecordedDistance([0, 3, 7, nil, 10]))
+        #expect(pace.distance(in: 0...5) == 10)
+        #expect(pace.distance(in: 1...3) == 5.5)
+        #expect(WorkoutStreamModel(kind: .runPace, binSeconds: 1, values: [3, 3, 3, 3]).distance(in: 0...4) == 12)
+    }
 }
 
 @Suite("StreamPlot domain geometry")

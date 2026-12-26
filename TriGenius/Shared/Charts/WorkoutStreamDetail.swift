@@ -194,8 +194,7 @@ struct WorkoutStreamDetail: View {
         return summaryMemo(SummaryKey(window: window, scrubbed: vertex != nil, metrics: [model] + overlays)) {
             var stats: [(label: String, value: String)] = []
             if let speed = ([model] + overlays).first(where: \.kind.isSpeed) {
-                let metres = StreamPlot.distance(speeds: speed.values, binSeconds: speed.binSeconds,
-                                                 in: vertex.map { 0...$0.end } ?? window)
+                let metres = speed.distance(in: vertex.map { 0...$0.end } ?? window)
                 stats.append(("Distance", speed.kind == .swimPace || metres < 1000
                                           ? "\(Int(metres.rounded())) m"
                                           : String(format: "%.2f km", metres / 1000)))

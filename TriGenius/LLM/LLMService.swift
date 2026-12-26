@@ -94,6 +94,7 @@ enum LLMStreamEvent {
     case reasoning(String)
     /// Terminal event: the full completion, including any tool calls. The
     /// CoachBrain loop needs this to decide whether to run another iteration.
+    /// A call that fails after its cost was reported sends that cost here, then throws.
     case completed(LLMCompletion)
 }
 

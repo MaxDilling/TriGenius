@@ -47,11 +47,11 @@ nonisolated struct WorkoutAnalysis {
     private let held: Streams
     /// `clock[i]` is the recorded time before bin `i`.
     private let clock: [Double]
-    private let distance: [(bin: Double, meters: Double)]
+    private let distance: RecordedDistance
 
     init(_ streams: Streams, family: SportFamily) {
         held = streams.mapValues(Self.holding)
-        distance = (streams[.distance] ?? []).enumerated().compactMap { i, meters in meters.map { (Double(i), $0) } }
+        distance = RecordedDistance(streams[.distance] ?? [])
         let count = held.values.map(\.count).max() ?? 0
         var clock = [0.0]
         clock.reserveCapacity(count + 1)
@@ -65,8 +65,8 @@ nonisolated struct WorkoutAnalysis {
         halves = stretches(endingAt: [bin(at: total / 2), Double(count)])
         switch family {
         case .run:
-            if let last = distance.last {
-                let step = Self.step(last.meters, of: [1000, 2000, 5000])
+            if let total = distance.total {
+                let step = Self.step(total, of: [1000, 2000, 5000])
                 splits = splits(everyMeters: step)
             }
         case .bike:
@@ -90,8 +90,8 @@ nonisolated struct WorkoutAnalysis {
     /// The session cut every `step` metres of its recorded distance; what is left at the
     /// end is a part of its own from 100 m on. Empty without a recorded distance.
     func splits(everyMeters step: Double) -> [Stretch] {
-        guard let last = distance.last else { return [] }
-        return stretches(endingAt: Self.marks(step, upTo: last.meters, leastRest: 100).map(bin(meters:)))
+        guard let total = distance.total else { return [] }
+        return stretches(endingAt: Self.marks(step, upTo: total, leastRest: 100).compactMap(distance.bin(meters:)))
     }
 
     /// Consecutive parts from the start, each ending at one of the ascending bins.
@@ -114,7 +114,7 @@ nonisolated struct WorkoutAnalysis {
         func moving(_ metric: WorkoutStreams.Metric) -> Double? { mean(values(metric).filter { $0 > 0 }) }
 
         var part = Stretch(end: time(to), seconds: time(to) - time(from))
-        if let start = meters(from), let end = meters(to) {
+        if let start = distance.meters(at: from), let end = distance.meters(at: to) {
             part.endMeters = end
             part.meters = end - start
         }
@@ -163,23 +163,6 @@ nonisolated struct WorkoutAnalysis {
         Double(clock.firstIndex { $0 >= time } ?? clock.count - 1)
     }
 
-    /// The distance covered at a bin position, even between two readings.
-    private func meters(_ bin: Double) -> Double? {
-        guard let first = distance.first, let last = distance.last else { return nil }
-        if bin <= first.bin { return first.meters }
-        guard let next = distance.firstIndex(where: { $0.bin >= bin }) else { return last.meters }
-        let a = distance[next - 1], b = distance[next]
-        return a.meters + (bin - a.bin) / (b.bin - a.bin) * (b.meters - a.meters)
-    }
-
-    /// The bin position at which the run had come `meters` far.
-    private func bin(meters: Double) -> Double {
-        guard let next = distance.firstIndex(where: { $0.meters >= meters }) else { return Double(clock.count - 1) }
-        guard next > 0 else { return distance[0].bin }
-        let a = distance[next - 1], b = distance[next]
-        return a.bin + (meters - a.meters) / (b.meters - a.meters) * (b.bin - a.bin)
-    }
-
     /// The finest step that cuts `total` into at most 22 parts, else the coarsest.
     private static func step(_ total: Double, of steps: [Double]) -> Double {
         steps.first { total / $0 <= 22 } ?? steps[steps.count - 1]
@@ -189,5 +172,36 @@ nonisolated struct WorkoutAnalysis {
     private static func marks(_ step: Double, upTo total: Double, leastRest: Double) -> [Double] {
         let full = (0..<Int(total / step)).map { Double($0 + 1) * step }
         return total - (full.last ?? 0) >= leastRest ? full + [total] : full
+    }
+}
+
+/// A run's recorded distance stream, readable between two readings.
+nonisolated struct RecordedDistance: Equatable {
+    private struct Reading: Equatable { let bin, meters: Double }
+    private let readings: [Reading]
+
+    /// `stream` is metres from the start per bin, nil where nothing was recorded.
+    init(_ stream: [Double?]) {
+        readings = stream.enumerated().compactMap { i, meters in meters.map { Reading(bin: Double(i), meters: $0) } }
+    }
+
+    /// Nil without any reading.
+    var total: Double? { readings.last?.meters }
+
+    /// The distance covered at a bin position.
+    func meters(at bin: Double) -> Double? {
+        guard let first = readings.first, let last = readings.last else { return nil }
+        if bin <= first.bin { return first.meters }
+        guard let next = readings.firstIndex(where: { $0.bin >= bin }) else { return last.meters }
+        let a = readings[next - 1], b = readings[next]
+        return a.meters + (bin - a.bin) / (b.bin - a.bin) * (b.meters - a.meters)
+    }
+
+    /// The bin position at which the run had come `meters` far, nil beyond its end.
+    func bin(meters: Double) -> Double? {
+        guard let next = readings.firstIndex(where: { $0.meters >= meters }) else { return nil }
+        guard next > 0 else { return readings[0].bin }
+        let a = readings[next - 1], b = readings[next]
+        return a.bin + (meters - a.meters) / (b.meters - a.meters) * (b.bin - a.bin)
     }
 }
