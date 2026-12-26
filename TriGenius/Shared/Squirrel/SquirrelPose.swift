@@ -2,145 +2,137 @@ import Foundation
 
 // MARK: - The squirrel's poses
 //
-// Lines of knots a `Squirrel` is drawn along: x, y and half the thickness there, facing right,
-// the ground at y 200. Two poses with as many knots in each line can be blended.
+// What a `Squirrel` is drawn from, turned to the right, the ground at y 0. Lines are knots:
+// x, y and half the thickness there. Two poses with as many knots in each line can be blended.
 
 nonisolated struct SquirrelPose {
     typealias Knot = (x: Double, y: Double, r: Double)
 
-    /// A leg down to its heel, and the foot from heel to toes.
+    /// From the hip to the ankle, and the middle of the foot.
     struct Leg {
-        var leg: [Knot]
-        var foot: [Knot]
-    }
-
-    /// An arm from shoulder to wrist, and where the fingers point, in degrees.
-    struct Arm {
         var line: [Knot]
-        var fingers: Double
+        var foot: (x: Double, y: Double, angle: Double)
     }
 
-    /// From the rump to the tip.
+    /// From the root to the tip.
     var tail: [Knot]
     /// From the neck to the seat.
-    var torso: [Knot]
-    var neck: CGPoint
-    /// The nose up or down, in degrees.
-    var tilt: Double
-    var nearLeg: Leg, farLeg: Leg
-    var nearArm: Arm, farArm: Arm
+    var body: [Knot]
+    var head: CGPoint
+    /// Clockwise, in degrees.
+    var tilt = 0.0
+    /// How far the face is turned to the side.
+    var turn = 1.0
+    /// On the side of the tail, and on the side it is turned to.
+    var backLeg: Leg, frontLeg: Leg
+    /// From the shoulder to the paw.
+    var backArm: [Knot], frontArm: [Knot]
     var acorn: (x: Double, y: Double, angle: Double)?
-    var ears = -14.0
     /// 0 is a wide open eye, 1 a closed one.
     var lid = 0.0
-    /// How far the corner of the mouth is up.
-    var smile = 1.0
+    /// From a smile to a laugh with the eyes shut.
+    var joy = 0.0
+    /// The tail lies around the body instead of standing behind it.
+    var isCurledUp = false
 
     /// This pose on its way to another.
     func blended(to other: SquirrelPose, by t: Double) -> SquirrelPose {
         func mix(_ a: Double, _ b: Double) -> Double { a + (b - a) * t }
-        func mix(_ a: [Knot], _ b: [Knot]) -> [Knot] { zip(a, b).map { (mix($0.x, $1.x), mix($0.y, $1.y), mix($0.r, $1.r)) } }
-        func mix(_ a: Leg, _ b: Leg) -> Leg { Leg(leg: mix(a.leg, b.leg), foot: mix(a.foot, b.foot)) }
-        func mix(_ a: Arm, _ b: Arm) -> Arm { Arm(line: mix(a.line, b.line), fingers: mix(a.fingers, b.fingers)) }
+        func mix(_ a: Knot, _ b: Knot) -> Knot { (mix(a.x, b.x), mix(a.y, b.y), mix(a.r, b.r)) }
+        func mix(_ a: [Knot], _ b: [Knot]) -> [Knot] { zip(a, b).map { mix($0, $1) } }
+        func mix(_ a: Leg, _ b: Leg) -> Leg {
+            Leg(line: mix(a.line, b.line), foot: (mix(a.foot.x, b.foot.x), mix(a.foot.y, b.foot.y), mix(a.foot.angle, b.foot.angle)))
+        }
         var held = acorn
         if let a = acorn, let b = other.acorn { held = (mix(a.x, b.x), mix(a.y, b.y), mix(a.angle, b.angle)) }
-        return SquirrelPose(tail: mix(tail, other.tail), torso: mix(torso, other.torso),
-                            neck: CGPoint(x: mix(neck.x, other.neck.x), y: mix(neck.y, other.neck.y)), tilt: mix(tilt, other.tilt),
-                            nearLeg: mix(nearLeg, other.nearLeg), farLeg: mix(farLeg, other.farLeg),
-                            nearArm: mix(nearArm, other.nearArm), farArm: mix(farArm, other.farArm),
-                            acorn: held, ears: mix(ears, other.ears), lid: mix(lid, other.lid),
-                            smile: mix(smile, other.smile))
+        return SquirrelPose(tail: mix(tail, other.tail), body: mix(body, other.body),
+                            head: CGPoint(x: mix(head.x, other.head.x), y: mix(head.y, other.head.y)),
+                            tilt: mix(tilt, other.tilt), turn: mix(turn, other.turn),
+                            backLeg: mix(backLeg, other.backLeg), frontLeg: mix(frontLeg, other.frontLeg),
+                            backArm: mix(backArm, other.backArm), frontArm: mix(frontArm, other.frontArm),
+                            acorn: held, lid: mix(lid, other.lid), joy: mix(joy, other.joy), isCurledUp: isCurledUp)
     }
 }
 
 nonisolated extension SquirrelPose {
-    /// On its marks: both hands on the line.
+    /// Sitting up with its acorn in both paws.
     static let ready = SquirrelPose(
-        tail: [(66, 140, 8), (45, 129, 15), (30, 108, 22), (28, 84, 25), (34, 58, 26), (46, 36, 22), (36, 14, 13), (10, 18, 0.6)],
-        torso: [(158, 104, 14), (138, 112, 23), (106, 124, 28), (82, 142, 25)], neck: CGPoint(x: 160, y: 98), tilt: 0,
-        nearLeg: Leg(leg: [(84, 142, 26), (112, 156, 19), (118, 174, 10), (98, 188, 6.5)], foot: [(96, 193, 6.5), (116, 193, 7), (138, 195.5, 4.5)]),
-        farLeg: Leg(leg: [(76, 146, 20), (62, 166, 11), (40, 180, 6)], foot: [(30, 180, 6), (42, 190, 6.5), (56, 195.5, 4.5)]),
-        nearArm: Arm(line: [(142, 116, 11), (138, 142, 9), (152, 164, 6.5), (164, 184, 5)], fingers: 52),
-        farArm: Arm(line: [(152, 118, 9), (157, 142, 7.5), (168, 162, 6), (182, 184, 5)], fingers: 50),
-        smile: 0.6)
+        tail: [(-10, -7, 6), (-27, -9, 11), (-40, -24, 15.5), (-42, -44, 17), (-36, -62, 15.5), (-41, -75, 11), (-51, -76, 7), (-56, -69, 4)],
+        body: [(7, -42, 10), (6, -32, 15), (3, -20, 18.5), (2, -17, 17.5)], head: CGPoint(x: 8, y: -54), tilt: 3,
+        backLeg: Leg(line: [(-8, -14.5, 12.5), (-6, -8, 7)], foot: (-5, -3.8, 0)),
+        frontLeg: Leg(line: [(12, -13, 9), (15, -8, 6)], foot: (18, -3.8, 0)),
+        backArm: [(-5, -32, 4.6), (-7, -23, 4.4), (2.5, -20, 4)], frontArm: [(18, -32, 4.6), (22, -23, 4.4), (15.5, -20, 4)],
+        acorn: (9, -24, 0))
 
-    /// Sitting tall, the week's acorn in its hands.
+    /// The week's acorn held up.
     static let proud = SquirrelPose(
-        tail: [(106, 176, 9), (76, 180, 15), (50, 162, 24), (46, 130, 27), (54, 92, 26), (50, 58, 22), (26, 43, 13), (4, 58, 0.6)],
-        torso: [(142, 74, 14), (137, 98, 23), (127, 132, 30), (120, 168, 30)], neck: CGPoint(x: 141, y: 70), tilt: -9,
-        nearLeg: Leg(leg: [(112, 162, 28), (136, 156, 24), (142, 172, 14), (118, 188, 8)], foot: [(112, 193, 7), (140, 192, 7.5), (168, 195, 5)]),
-        farLeg: Leg(leg: [(130, 170, 20), (146, 176, 10)], foot: [(140, 192, 7), (160, 192, 7), (184, 195.5, 4.5)]),
-        nearArm: Arm(line: [(133, 98, 11), (127, 120, 9.5), (144, 133, 7), (166, 125, 5)], fingers: -28),
-        farArm: Arm(line: [(150, 100, 8), (164, 118, 6.5), (174, 116, 5)], fingers: -50),
-        acorn: (182, 104, 14), smile: 1)
+        tail: ready.tail, body: ready.body, head: CGPoint(x: 5, y: -54), tilt: -6,
+        backLeg: ready.backLeg, frontLeg: ready.frontLeg,
+        backArm: [(-5, -33, 4.6), (-8, -23, 4.4), (3, -20, 4)], frontArm: [(17, -32, 4.6), (32, -32, 4.4), (39, -45, 4)],
+        acorn: (41, -57, 10), joy: 1)
 
-    /// Flat on its belly, as squirrels lie when they are done.
+    /// Rolled up asleep, its tail around it.
     static let resting = SquirrelPose(
-        tail: [(56, 170, 10), (32, 163, 16), (15, 148, 20), (26, 132, 22), (56, 130, 21), (86, 140, 15), (112, 152, 0.6)],
-        torso: [(158, 178, 14), (134, 176, 21), (98, 174, 26), (62, 180, 20)], neck: CGPoint(x: 160, y: 184), tilt: 4,
-        nearLeg: Leg(leg: [(72, 182, 18), (52, 186, 13), (34, 190, 8)], foot: [(34, 193, 6.5), (16, 194, 7), (-6, 196, 4.5)]),
-        farLeg: Leg(leg: [(70, 184, 10), (60, 188, 8)], foot: [(60, 192, 5), (50, 193, 5)]),
-        nearArm: Arm(line: [(140, 186, 11), (160, 193, 7), (182, 195.5, 4.5)], fingers: 4),
-        farArm: Arm(line: [(150, 190, 6), (170, 194, 5)], fingers: 0),
-        ears: -38, lid: 1, smile: 0.6)
+        tail: [(-46, -9, 5), (-38, -12, 10), (-26, -14, 13), (-13, -14, 13), (-1, -12.5, 11.5), (7, -12.5, 8.5), (12, -16, 6), (15, -19, 4)],
+        body: [(18, -20, 15), (2, -25, 19), (-16, -25, 20), (-28, -19, 17)], head: CGPoint(x: 33, y: -21), tilt: 8,
+        backLeg: Leg(line: [(-22, -21, 15), (-10, -8, 6)], foot: (-14, -7, 0)),
+        frontLeg: Leg(line: [(-6, -12, 8), (-4, -8, 6)], foot: (-8, -7, 0)),
+        backArm: [(16, -14, 4.6), (22, -7, 4.4), (30, -4, 4)], frontArm: [(26, -14, 4.6), (32, -7, 4.4), (40, -4, 4)],
+        lid: 1, isCurledUp: true)
 
-    /// Leaning back against its tail, a hand on the knee.
+    /// Its paws in its lap, the acorn beside it.
     static let waiting = SquirrelPose(
-        tail: [(84, 180, 9), (57, 179, 17), (39, 156, 24), (44, 120, 26), (58, 84, 23), (48, 54, 17), (26, 42, 12), (4, 58, 0.6)],
-        torso: [(118, 84, 14), (110, 106, 23), (100, 140, 29), (98, 170, 29)], neck: CGPoint(x: 119, y: 82), tilt: 8,
-        nearLeg: Leg(leg: [(98, 172, 27), (128, 150, 18), (146, 158, 11), (150, 184, 6.5)], foot: [(148, 193, 6.5), (166, 192, 7), (190, 195.5, 4.5)]),
-        farLeg: Leg(leg: [(110, 178, 18), (150, 186, 9), (176, 190, 7)], foot: [(180, 192, 7), (194, 180, 6.5), (200, 164, 4.5)]),
-        nearArm: Arm(line: [(110, 108, 11), (106, 132, 9), (124, 140, 7), (143, 138, 5)], fingers: 40),
-        farArm: Arm(line: [(122, 108, 8), (142, 126, 6), (152, 138, 5)], fingers: 60),
-        smile: 0.5)
+        tail: ready.tail, body: ready.body, head: CGPoint(x: 7, y: -53), tilt: -5,
+        backLeg: ready.backLeg, frontLeg: ready.frontLeg,
+        backArm: [(-5, -32, 4.6), (-6, -22, 4.4), (5, -17.5, 4)], frontArm: [(18, -32, 4.6), (21, -22, 4.4), (12, -17.5, 4)],
+        acorn: (40, -7.5, 62))
 
-    /// Bringing an acorn, on two feet.
+    /// Hopping along with an acorn in its paws.
     static let carrying = SquirrelPose(
-        tail: [(94, 156, 9), (68, 158, 15), (42, 146, 23), (30, 116, 26), (38, 84, 25), (34, 52, 21), (14, 38, 12), (-8, 54, 0.6)],
-        torso: [(156, 72, 14), (147, 96, 22), (130, 124, 27), (112, 150, 26)], neck: CGPoint(x: 156, y: 69), tilt: 2,
-        nearLeg: Leg(leg: [(112, 148, 25), (134, 159, 16), (134, 176, 10), (124, 188, 6.5)], foot: [(122, 192, 6.5), (142, 192, 7), (166, 195.5, 4.5)]),
-        farLeg: Leg(leg: [(108, 152, 20), (102, 174, 10), (87, 186, 7)], foot: [(80, 183, 6), (90, 191.5, 6.5), (104, 195.5, 4.5)]),
-        nearArm: Arm(line: [(144, 98, 11), (142, 122, 9), (160, 132, 7), (182, 124, 5)], fingers: -24),
-        farArm: Arm(line: [(160, 100, 8), (176, 118, 6.5), (188, 116, 5)], fingers: -50),
-        acorn: (198, 104, 12), smile: 0.4)
+        tail: [(-12, -10, 6), (-28, -11, 11), (-42, -24, 15.5), (-46, -43, 17), (-42, -61, 15.5), (-47, -74, 10.5), (-55, -74, 6.5), (-58, -68, 3.5)],
+        body: [(11, -43, 10), (8, -33, 15), (2, -22, 18), (0, -19, 17)], head: CGPoint(x: 14, y: -55), tilt: 4, turn: 1.4,
+        backLeg: Leg(line: [(-10, -15, 12), (-8, -8, 7)], foot: (-6, -3.8, 0)),
+        frontLeg: Leg(line: [(10, -14, 9), (13, -8, 6)], foot: (17, -3.8, 0)),
+        backArm: [(-1, -33, 4.6), (4, -22, 4.4), (17, -20, 4)], frontArm: [(22, -33, 4.6), (32, -28, 4.4), (31, -20, 4)],
+        acorn: (24, -25, 6))
 
     /// Setting it down in front of itself.
     static let placing = SquirrelPose(
-        tail: [(80, 164, 8), (56, 152, 15), (36, 122, 23), (38, 84, 26), (50, 52, 23), (46, 26, 16), (26, 14, 11), (4, 30, 0.6)],
-        torso: [(158, 124, 14), (140, 128, 23), (112, 136, 28), (90, 156, 26)], neck: CGPoint(x: 160, y: 121), tilt: 16,
-        nearLeg: Leg(leg: [(92, 156, 26), (118, 162, 19), (120, 178, 11), (106, 189, 6.5)], foot: [(104, 193, 6.5), (124, 193, 7), (148, 195.5, 4.5)]),
-        farLeg: Leg(leg: [(84, 160, 20), (72, 176, 10), (58, 184, 7)], foot: [(52, 184, 6), (62, 192, 6.5), (76, 195.5, 4.5)]),
-        nearArm: Arm(line: [(140, 134, 11), (142, 156, 9), (164, 166, 6.5), (190, 168, 5)], fingers: -6),
-        farArm: Arm(line: [(152, 136, 8), (176, 152, 6), (196, 156, 5)], fingers: -20),
-        acorn: (208, 178, 4), smile: 0.8)
+        tail: [(-16, -12, 6), (-32, -15, 11), (-44, -30, 15.5), (-45, -50, 17), (-37, -67, 14.5), (-41, -79, 10), (-50, -80, 6.5), (-55, -74, 3.5)],
+        body: [(17, -33, 10), (10, -27, 15), (0, -20, 18), (-3, -18, 17)], head: CGPoint(x: 23, y: -42), tilt: 12, turn: 1.4,
+        backLeg: Leg(line: [(-12, -15, 12), (-10, -8, 7)], foot: (-8, -3.8, 0)),
+        frontLeg: Leg(line: [(8, -13, 9), (11, -8, 6)], foot: (15, -3.8, 0)),
+        backArm: [(9, -25, 4.6), (18, -14, 4.4), (33, -8, 4)], frontArm: [(28, -26, 4.6), (44, -20, 4.4), (46.5, -8, 4)],
+        acorn: (40, -11, 0))
 
-    /// A leap with the arms up.
+    /// On the run, its paws at its sides.
+    static let running = SquirrelPose(
+        tail: [(-14, -14, 6), (-30, -14, 11), (-44, -24, 15), (-49, -41, 16), (-44, -58, 15), (-48, -71, 10.5), (-55, -72, 6.5), (-58, -66, 3.5)],
+        body: [(12, -43, 10), (8, -34, 15), (2, -24, 17.5), (0, -21, 16.5)], head: CGPoint(x: 15, y: -55), tilt: 5, turn: 1.4,
+        backLeg: Leg(line: [(-9, -16, 11), (-11, -9, 6.5)], foot: (-9, -4.5, 14)),
+        frontLeg: Leg(line: [(9, -15, 9), (15, -9, 6)], foot: (20, -5, -12)),
+        backArm: [(-2, -33, 4.6), (-7, -23, 4.4), (4, -21, 4)], frontArm: [(22, -32, 4.6), (31, -27, 4.4), (33, -36, 4)])
+
+    /// A leap with both arms up.
     static let finish = SquirrelPose(
-        tail: [(98, 134, 10), (74, 132, 14), (48, 122, 20), (30, 98, 23), (26, 68, 21), (14, 44, 16), (-6, 36, 10), (-26, 52, 0.6)],
-        torso: [(146, 66, 14), (144, 90, 23), (130, 118, 26), (112, 142, 24)], neck: CGPoint(x: 146, y: 62), tilt: -14,
-        nearLeg: Leg(leg: [(112, 140, 24), (144, 146, 17), (166, 160, 9), (164, 180, 6)], foot: [(162, 190, 6), (178, 186, 6.5), (200, 178, 4.5)]),
-        farLeg: Leg(leg: [(108, 146, 19), (88, 168, 11), (64, 176, 7)], foot: [(56, 176, 6), (43, 185, 6.5), (32, 198, 4.5)]),
-        nearArm: Arm(line: [(140, 88, 11), (118, 78, 9), (96, 60, 7), (86, 37, 5)], fingers: -92),
-        farArm: Arm(line: [(156, 86, 8), (180, 74, 7), (196, 54, 5.5), (204, 34, 4.5)], fingers: -70),
-        smile: 1.4)
+        tail: [(-8, -24, 6), (-24, -23, 10.5), (-39, -30, 14), (-46, -44, 14.5), (-45, -58, 12.5), (-50, -68, 8.5), (-57, -68, 5.5), (-60, -62, 3)],
+        body: [(7, -46, 10), (6, -36, 15), (3, -26, 17), (2, -23, 16)], head: CGPoint(x: 8, y: -58), tilt: -5,
+        backLeg: Leg(line: [(-7, -17, 10), (-12, -8, 6)], foot: (-14, -3, 24)),
+        frontLeg: Leg(line: [(12, -17, 9), (20, -10, 6)], foot: (25, -7, -24)),
+        backArm: [(-5, -36, 4.6), (-19, -41, 4.4), (-22, -56, 4)], frontArm: [(18, -36, 4.6), (34, -40, 4.4), (38, -56, 4)],
+        joy: 1)
 
     /// Holding an acorn out to someone.
     static let giving = SquirrelPose(
-        tail: [(98, 168, 9), (69, 172, 15), (42, 156, 23), (32, 126, 26), (42, 88, 25), (40, 56, 20), (20, 40, 12), (-2, 56, 0.6)],
-        torso: [(146, 72, 14), (139, 96, 23), (126, 128, 29), (114, 160, 27)], neck: CGPoint(x: 146, y: 68), tilt: -4,
-        nearLeg: Leg(leg: [(110, 156, 26), (134, 158, 20), (134, 176, 11), (112, 189, 7)], foot: [(108, 193, 7), (134, 192, 7.5), (160, 195, 5)]),
-        farLeg: Leg(leg: [(124, 166, 18), (138, 178, 9)], foot: [(134, 192, 6.5), (152, 192, 7), (174, 195.5, 4.5)]),
-        nearArm: Arm(line: [(136, 96, 11), (140, 120, 9), (164, 122, 7), (190, 110, 5)], fingers: -10),
-        farArm: Arm(line: [(150, 100, 7), (158, 122, 6), (144, 138, 5)], fingers: 160),
-        acorn: (208, 96, 8), smile: 1)
+        tail: carrying.tail, body: [(9, -42, 10), (7, -32, 15), (3, -20, 18.5), (2, -17, 17.5)], head: CGPoint(x: 11, y: -54), tilt: 3, turn: 1.6,
+        backLeg: ready.backLeg, frontLeg: ready.frontLeg,
+        backArm: [(-2, -32, 4.6), (8, -21, 4.4), (30, -23, 4)], frontArm: [(20, -33, 4.6), (32, -33, 4.4), (43, -25, 4)],
+        acorn: (36.5, -29, 6))
 
     /// Reaching out for it.
     static let receiving = SquirrelPose(
-        tail: [(80, 144, 9), (56, 144, 15), (32, 130, 22), (22, 102, 25), (34, 72, 23), (52, 46, 18), (50, 22, 11), (28, 14, 0.6)],
-        torso: [(156, 92, 14), (142, 108, 23), (118, 130, 27), (98, 152, 25)], neck: CGPoint(x: 157, y: 88), tilt: -6,
-        nearLeg: Leg(leg: [(100, 150, 25), (126, 160, 18), (125, 178, 11), (108, 189, 6.5)], foot: [(106, 193, 6.5), (126, 193, 7), (150, 195.5, 4.5)]),
-        farLeg: Leg(leg: [(92, 156, 20), (78, 174, 10), (63, 185, 7)], foot: [(56, 183, 6), (66, 191.5, 6.5), (80, 195.5, 4.5)]),
-        nearArm: Arm(line: [(142, 112, 11), (146, 134, 9), (168, 136, 6.5), (190, 122, 5)], fingers: -20),
-        farArm: Arm(line: [(154, 112, 8), (174, 116, 6.5), (194, 100, 5)], fingers: -30),
-        smile: 0.6)
+        tail: carrying.tail, body: giving.body, head: CGPoint(x: 11, y: -54), tilt: -4, turn: 1.6,
+        backLeg: ready.backLeg, frontLeg: ready.frontLeg,
+        backArm: [(-2, -32, 4.6), (10, -20, 4.4), (30, -19, 4)], frontArm: [(20, -33, 4.6), (33, -35, 4.4), (43, -31, 4)],
+        joy: 0.35)
 }

@@ -340,7 +340,7 @@ private struct PartyFinale: View {
             VStack(spacing: Theme.Spacing.xl) {
                 Spacer(minLength: 60)
                 if AppSettings.storedGamification() {
-                    HandoverScene(left: PartyComparison.colors.left, right: PartyComparison.colors.right).frame(height: 180)
+                    HandoverScene(left: PartyComparison.colors.left, right: PartyComparison.colors.right).frame(height: 180).padding(.horizontal, -Theme.Spacing.xl)
                 }
                 StoryMessage(text: text, alignment: .center)
                 Spacer(minLength: 0)

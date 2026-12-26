@@ -2,35 +2,30 @@ import SwiftUI
 
 // MARK: - The squirrel
 //
-// A red squirrel in a racing singlet: flat shapes, one light from the front and above, an
-// open, friendly face. Drawn in code from a `SquirrelPose`; what differs between two of them is
-// the whole body. Only with gamification.
+// A red squirrel with a runner's headband: a big round head on a small body, soft flat shapes
+// in two tones, no outlines. Drawn in code from a `SquirrelPose`. Only with gamification.
 
 nonisolated struct Squirrel {
     let pose: SquirrelPose
     var coat = Coat.red
-    var singlet = Singlet.blue
+    var band = Color.appAdaptive(light: 0x2F6FED, dark: 0x4C8BFF)
 
     struct Coat {
-        let fur, shade, far: Color
-        static let red = Coat(fur: .appAdaptive(light: 0xC4562A, dark: 0xD4622F), shade: .appAdaptive(light: 0x93401F, dark: 0xA04622),
-                              far: .appAdaptive(light: 0x7D3219, dark: 0x86391C))
+        let fur, shade: Color
+        static let red = Coat(fur: .appAdaptive(light: 0xD0703A, dark: 0xDE7F48), shade: .appAdaptive(light: 0xA9532A, dark: 0xB86236))
         /// The dark brown some red squirrels have.
-        static let brown = Coat(fur: .appAdaptive(light: 0x7A4632, dark: 0x8A5340), shade: .appAdaptive(light: 0x56301F, dark: 0x633A2A),
-                                far: .appAdaptive(light: 0x472618, dark: 0x4F2C1E))
+        static let brown = Coat(fur: .appAdaptive(light: 0x8E5B43, dark: 0x9C6950), shade: .appAdaptive(light: 0x683E2C, dark: 0x754936))
     }
 
-    struct Singlet {
-        let cloth, shade, hem: Color
-        static let blue = Singlet(cloth: .appAdaptive(light: 0x2458D8, dark: 0x3C74F0), shade: .appAdaptive(light: 0x1A409F, dark: 0x2A55BC),
-                                  hem: .appAdaptive(light: 0xF2B632, dark: 0xF7C24A))
-    }
+    private static let cream = Color.appAdaptive(light: 0xFFE6C9, dark: 0xFFE3C2)
+    private static let earInside = Color.appAdaptive(light: 0xF2B496, dark: 0xF0AE8E)
+    private static let ink = Color.appAdaptive(light: 0x2B1D17, dark: 0x21150F)
+    private static let blush = Color(red: 1, green: 0.42, blue: 0.36)
+    static let nut = Color.appAdaptive(light: 0xE8AE55, dark: 0xF0BA66)
+    private static let nutCap = Color.appAdaptive(light: 0x7A4A24, dark: 0x8F5A30)
 
-    private static let cream = Color.appAdaptive(light: 0xF7E6CD, dark: 0xF5E2C6)
-    private static let ink = Color.appAdaptive(light: 0x24161A, dark: 0x1D1114)
-
-    /// What it is drawn in, the ground at y 200, room for the ears above.
-    static let box = CGRect(x: -18, y: -30, width: 250, height: 236)
+    /// What it is drawn in, the ground at y 0.
+    static let box = CGRect(x: -66, y: -92, width: 122, height: 97)
 
     /// Fills `rect`, which has the proportions of `box`.
     func draw(in context: GraphicsContext, rect: CGRect, facesLeft: Bool = false) {
@@ -43,155 +38,159 @@ nonisolated struct Squirrel {
     }
 
     private func draw(in c: GraphicsContext) {
-        leg(c, pose.farLeg, isNear: false)
-        arm(c, pose.farArm, isNear: false)
-        tail(c)
+        if !pose.isCurledUp { tail(c) }
         torso(c)
+        // Between the paws, of the front arm only the paw before it.
+        c.fill(Line(pose.frontArm).outline, with: .color(coat.shade))
         if let acorn = pose.acorn { Self.acorn(in: c, at: CGPoint(x: acorn.x, y: acorn.y), angle: .degrees(acorn.angle)) }
+        c.fill(Line(pose.backArm).outline, with: .color(coat.shade))
+        for paw in [pose.backArm, pose.frontArm].compactMap(\.last) {
+            c.fill(Path(ellipseIn: CGRect(x: paw.x - 4.7, y: paw.y - 4.7, width: 9.4, height: 9.4)), with: .color(coat.shade))
+        }
+        if pose.isCurledUp { tail(c) }
         head(c)
-        leg(c, pose.nearLeg, isNear: true)
-        arm(c, pose.nearArm, isNear: true)
-    }
-
-    /// The shape, darker where it turns away from the light.
-    private static func fill(_ c: GraphicsContext, _ shape: Path, _ color: Color, _ shade: Color, depth: Double) {
-        c.fill(shape, with: .color(color))
-        var inside = c
-        inside.clip(to: shape)
-        let around = Path(shape.boundingRect.insetBy(dx: -2 * depth, dy: -2 * depth))
-        inside.fill(around.subtracting(shape.offsetBy(dx: depth, dy: -0.55 * depth)).resolved, with: .color(shade))
     }
 
     // MARK: Body
 
+    /// A plume with a lighter streak along it and a cream patch in its curl.
     private func tail(_ c: GraphicsContext) {
-        let line = Line(pose.tail)
-        let plume = line.outline
-        // Strands of fur leaving its back, swept towards the tip.
-        var whole = plume
-        for (at, length) in [(0.26, 6.0), (0.42, 9), (0.58, 8)] {
-            whole.addPath(Line([line.edge(at, out: -9, r: 6), line.edge(at + 0.09, out: -5, r: 6), line.edge(at + 0.17, out: length, r: 0)]).outline)
+        c.fill(Line(pose.tail).outline, with: .color(coat.shade))
+        func inner(_ knots: ArraySlice<SquirrelPose.Knot>, _ width: [Double]) -> Path {
+            Line(zip(knots, width).map { ($0.x, $0.y, $0.r * $1) }).outline
         }
-        c.fill(whole, with: .color(coat.shade))
-        var inside = c
-        inside.clip(to: plume)
-        inside.fill(plume.offsetBy(dx: 15, dy: -8), with: .color(coat.fur))
+        c.fill(inner(pose.tail[1...6], [0.32, 0.5, 0.58, 0.62, 0.62, 0.3]), with: .color(coat.fur))
+        c.fill(inner(pose.tail[4...7], [0.3, 0.62, 0.62, 0.45]), with: .color(Self.cream))
     }
 
     private func torso(_ c: GraphicsContext) {
-        let line = Line(pose.torso), body = line.outline, count = line.points.count
-        Self.fill(c, body, coat.fur, coat.shade, depth: 9)
+        leg(c, pose.frontLeg)
+        let body = Line(pose.body).outline
+        c.fill(body, with: .color(coat.fur))
         var inside = c
         inside.clip(to: body)
-        let belly = stride(from: 0, to: count, by: 3).map { i in line.edge(Double(i) / Double(count - 1), out: 0, r: line.points[i].r * 0.46) }
-        inside.fill(Line(belly).outline, with: .color(Self.cream))
-        let top = count / 10, bottom = count * 64 / 100
-        let shirt = line.band(top...bottom)
-        inside.fill(shirt, with: .color(singlet.shade))
-        var cloth = inside
-        cloth.clip(to: shirt)
-        cloth.fill(body.offsetBy(dx: 9, dy: -5), with: .color(singlet.cloth))
-        inside.fill(line.band((bottom - 2)...(bottom + 1)), with: .color(singlet.hem))
-    }
-
-    private func leg(_ c: GraphicsContext, _ leg: SquirrelPose.Leg, isNear: Bool) {
-        let limb = Line(leg.leg).outline, foot = Line(leg.foot).outline
-        guard isNear else { return c.fill(limb.union(foot).resolved, with: .color(coat.far)) }
-        c.fill(foot, with: .color(coat.fur))
-        if let toe = leg.foot.last, let ball = leg.foot.dropLast().last {
-            let angle = atan2(toe.y - ball.y, toe.x - ball.x)
-            for side in [-2.0, 2.2] {
-                let gap = Path { path in
-                    path.move(to: CGPoint(x: toe.r, y: side))
-                    path.addLine(to: CGPoint(x: -6, y: side))
-                }
-                c.stroke(gap.applying(.init(translationX: toe.x, y: toe.y).rotated(by: angle)), with: .color(coat.shade),
-                         style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
-            }
+        if !pose.isCurledUp {
+            inside.fill(Line(pose.body.map { ($0.x + 0.36 * $0.r, $0.y + 2, $0.r * 0.7) }).outline, with: .color(Self.cream))
         }
-        Self.fill(c, limb, coat.fur, coat.shade, depth: 8)
+        // The head's shadow keeps the cream of the chin and of the belly apart.
+        inside.fill(Self.skull.applying(headPlace.translatedBy(x: 0, y: 3)), with: .color(coat.shade.opacity(0.35)))
+        // The thigh, set off against the body.
+        inside.fill(Line(pose.backLeg.line).outline.offsetBy(dx: 1.2, dy: -0.8), with: .color(coat.shade))
+        leg(c, pose.backLeg)
     }
 
-    /// From the wrist, along x: where each finger starts, bends and ends.
-    private static let openHand: [[SquirrelPose.Knot]] = [[(0, -3.5, 3.4), (8, -7, 2.5), (14, -7.3, 1.7)], [(0, -0.5, 3.4), (10, -2, 2.5), (17, -0.5, 1.7)],
-                                                          [(0, 2.5, 3.4), (9, 3.5, 2.5), (15, 5, 1.7)], [(0, 3.5, 3.4), (5, 7.5, 2.5), (8, 11, 1.7)]]
-    private static let grip: [[SquirrelPose.Knot]] = [[(0, -3.5, 3.4), (8, -7, 2.5), (14, -5, 1.7)], [(0, -0.5, 3.4), (10, -2, 2.5), (17, 1, 1.7)],
-                                                      [(0, 2.5, 3.4), (9, 3.5, 2.5), (15, 5, 1.7)], [(0, 3.5, 3.4), (5, 7.5, 2.5), (8, 11, 1.7)]]
-
-    private func arm(_ c: GraphicsContext, _ arm: SquirrelPose.Arm, isNear: Bool) {
-        guard let wrist = arm.line.last else { return }
-        let place = CGAffineTransform(translationX: wrist.x, y: wrist.y).rotated(by: arm.fingers * .pi / 180)
-        let shape = (pose.acorn == nil ? Self.openHand : Self.grip).reduce(Line(arm.line).outline) { $0.union(Line($1).outline.applying(place)) }.resolved
-        if isNear { Self.fill(c, shape, coat.fur, coat.shade, depth: 3.4) } else { c.fill(shape, with: .color(coat.far)) }
+    private func leg(_ c: GraphicsContext, _ leg: SquirrelPose.Leg) {
+        c.fill(Line(leg.line).outline, with: .color(coat.fur))
+        let foot = Path(roundedRect: CGRect(x: -11, y: -3.8, width: 22, height: 7.6), cornerRadius: 3.8)
+        c.fill(foot.applying(.init(translationX: leg.foot.x, y: leg.foot.y).rotated(by: leg.foot.angle * .pi / 180)), with: .color(coat.shade))
     }
 
     // MARK: Head
 
-    /// Around the neck, the nose to the right.
-    private static let skull = Path.outline("-9,9 -20,-6 -21,-24 -12,-38 4,-43 19,-39 29,-30 37,-22 40,-14 37,-4 28,5 15,11 2,14")
-    private static let muzzle = Path.outline("50,-17 37,-16 28,-12 20,-6 13,4 10,20 50,20")
-    private static let nose = Path.outline("33.5,-22 38,-23.5 42.5,-20 40.5,-15.5 36.5,-16.5")
-    private static let closedEye = Path.outline("7.5,-21.5 14.5,-17 21.5,-20.5", isClosed: false)
-    private static let ear = Path.outline("*-13,9 -12.5,-3 -9,-14 -3,-22.5 4,-17.5 9,-7 *12,9")
-    private static let earInside = Path.outline("*-0.5,-16.5 -4,-9 -3.5,-1 1,2 5,-2 4,-10")
-    /// The long winter hair at the tip of a red squirrel's ear, bent back, with a strand loose behind.
-    private static let tuft = Path.outline("*-10,-11 -11.5,-18 *-15.5,-25 *-11.5,-24 -13.5,-31 *-20.5,-39.5 -8,-34 0,-27 *3,-18.5 -3.5,-17.5")
+    private static let skull = Path(roundedRect: CGRect(x: -22.5, y: -18, width: 45, height: 36.5), cornerRadius: 17.8, style: .continuous)
+
+    private var headPlace: CGAffineTransform {
+        CGAffineTransform(translationX: pose.head.x, y: pose.head.y).rotated(by: pose.tilt * .pi / 180)
+    }
 
     private func head(_ context: GraphicsContext) {
         var c = context
-        c.translateBy(x: pose.neck.x, y: pose.neck.y)
-        c.rotate(by: .degrees(pose.tilt))
-        func placed(_ x: Double, _ y: Double, _ turn: Double) -> CGAffineTransform {
-            CGAffineTransform(translationX: x, y: y).rotated(by: turn * .pi / 180)
+        c.concatenate(headPlace)
+        for ear in Self.ears {
+            c.fill(ear.ear, with: .color(coat.fur))
+            c.fill(ear.tuft, with: .color(coat.shade))
+            c.fill(ear.inside, with: .color(Self.earInside))
         }
-        let far = placed(8, -37, pose.ears + 12), near = placed(-5, -32, pose.ears)
-        c.fill(Self.tuft.applying(far), with: .color(coat.shade))
-        c.fill(Self.ear.applying(far), with: .color(coat.fur.mix(with: coat.shade, by: 0.55)))
-        c.fill(Self.tuft.applying(near), with: .color(coat.shade))
-        // One shape with the skull, so that no edge parts them.
-        Self.fill(c, Self.skull.union(Self.ear.applying(near)).resolved, coat.fur, coat.shade, depth: 7)
-        // The ear is too narrow for as much shade.
-        c.fill(Self.ear.intersection(Self.ear.offsetBy(dx: 4, dy: 0)).intersection(Path(CGRect(x: -20, y: -30, width: 40, height: 28))).applying(near), with: .color(coat.fur))
-        c.fill(Self.earInside.applying(near), with: .color(coat.shade))
+        c.fill(Self.skull, with: .color(coat.fur))
+
+        // The face sits where the head is turned to.
+        let x = 3.2 * pose.turn
         var inside = c
         inside.clip(to: Self.skull)
-        inside.fill(Self.muzzle, with: .color(Self.cream))
-        c.fill(Self.nose, with: .color(Self.ink))
-        eye(c)
-        let mouth = Path.outline("36.5,-10 33,-5.5 27.5,\(-4.5 - 0.5 * pose.smile) 23,\(-7 - 3 * pose.smile)", isClosed: false)
-        c.stroke(mouth, with: .color(Self.ink), style: StrokeStyle(lineWidth: 1.9, lineCap: .round))
+        inside.fill(Path(ellipseIn: CGRect(x: x - 13, y: 2.5, width: 26, height: 22)), with: .color(Self.cream))
+        let headband = Path { path in
+            path.move(to: CGPoint(x: -24, y: -6))
+            path.addQuadCurve(to: CGPoint(x: 24, y: -6), control: CGPoint(x: x, y: -14.5))
+        }
+        inside.stroke(headband, with: .color(band), lineWidth: 6)
+        inside.fill(Path(ellipseIn: CGRect(x: x - 2.4, y: -12.8, width: 4.8, height: 4.8)), with: .color(Self.cream))
+        for side in [-15.0, 15] {
+            inside.fill(Path(ellipseIn: CGRect(x: x + side - 3.6, y: 5, width: 7.2, height: 4.8)), with: .color(Self.blush.opacity(0.45)))
+        }
+        for side in [-10.0, 10] { eye(c, x: x + side) }
+        mouth(c, x: x)
     }
 
-    /// Round and open, without a lid or a brow: a line above it makes the whole animal look angry.
-    private func eye(_ c: GraphicsContext) {
-        guard pose.lid < 0.9 else {
-            return c.stroke(Self.closedEye, with: .color(Self.ink), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+    /// Rounded, with the dark tuft of a red squirrel at its tip.
+    private static let ears = [-1.0, 1].map { side in
+        (ear: Line([(12.5 * side, -11, 8), (13.5 * side, -18, 6.4), (15 * side, -24.5, 3)]).outline,
+         tuft: Line([(14.6 * side, -22.5, 3.3), (16 * side, -28, 3), (18.2 * side, -32.5, 1.5)]).outline,
+         inside: Line([(12.6 * side, -12, 4.8), (13.4 * side, -17, 3.4), (14 * side, -20, 1.6)]).outline)
+    }
+
+    private func eye(_ c: GraphicsContext, x: Double) {
+        let closed = max(pose.lid, min(max(pose.joy - 0.45, 0) / 0.12, 1))
+        guard closed < 0.85 else {
+            // A bow when it sleeps, an arch when it laughs.
+            let bend = pose.joy > 0.45 ? -5.5 * max(pose.joy - 0.5, 0) / 0.5 : 4
+            let lid = Path { path in
+                path.move(to: CGPoint(x: x - 4, y: 1.5 - bend * 0.2))
+                path.addQuadCurve(to: CGPoint(x: x + 4, y: 1.5 - bend * 0.2), control: CGPoint(x: x, y: 1.5 + bend))
+            }
+            return c.stroke(lid, with: .color(Self.ink), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
         }
-        func oval(_ width: Double, _ height: Double, x: Double = 15, y: Double = -22) -> Path {
-            Path(ellipseIn: CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height))
+        let open = 1 - closed
+        func dot(_ dx: Double, _ dy: Double, _ width: Double, _ height: Double, _ color: Color) {
+            c.fill(Path(ellipseIn: CGRect(x: x + dx - width / 2, y: 0.8 + (dy - height / 2) * open, width: width, height: height * open)), with: .color(color))
         }
-        let open = 1 - pose.lid
-        c.fill(oval(15.6, 17.2 * open, x: 14.8), with: .color(Self.cream))
-        c.fill(oval(13, 14.5 * open), with: .color(Self.ink))
-        c.fill(oval(4.6, 4.6 * open, x: 17.4, y: -22 - 3.2 * open), with: .color(.white))
+        dot(0, 0, 8.2, 10.4, Self.ink)
+        dot(1.2, -2.2, 3.4, 3.4, .white)
+        dot(-1.4, 2.4, 1.6, 1.6, .white.opacity(0.8))
+    }
+
+    private func mouth(_ c: GraphicsContext, x: Double) {
+        let joy = pose.joy, half = 4.4 + 1.2 * joy, corner = 9.4 - 0.4 * joy
+        // The upper lip is the smile's "w", whatever the mouth does below it.
+        let mouth = Path { path in
+            path.move(to: CGPoint(x: x - half, y: corner))
+            path.addQuadCurve(to: CGPoint(x: x, y: 9.2), control: CGPoint(x: x - half * 0.55, y: 12.4 - 1.6 * joy))
+            path.addQuadCurve(to: CGPoint(x: x + half, y: corner), control: CGPoint(x: x + half * 0.55, y: 12.4 - 1.6 * joy))
+            if joy > 0 {
+                path.addCurve(to: CGPoint(x: x - half, y: corner), control1: CGPoint(x: x + half * 0.75, y: 11 + 7.5 * joy),
+                              control2: CGPoint(x: x - half * 0.75, y: 11 + 7.5 * joy))
+            }
+        }
+        if joy > 0 {
+            c.fill(mouth, with: .color(Self.ink))
+            var inside = c
+            inside.clip(to: mouth)
+            inside.fill(Path(ellipseIn: CGRect(x: x - 3.6, y: 13.4, width: 7.2, height: 5)), with: .color(Self.blush))
+        }
+        c.fill(Path(roundedRect: CGRect(x: x - 1.9, y: 9.4, width: 3.8, height: 3.4), cornerRadius: 1.1), with: .color(.white))
+        c.stroke(mouth, with: .color(Self.ink), style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+        c.fill(Path(roundedRect: CGRect(x: x - 2.8, y: 4.2, width: 5.6, height: 4), cornerRadius: 2), with: .color(Self.ink))
     }
 
     // MARK: Acorn
 
-    private static let nut = Path.outline("-11.5,-2 -12,8 -6,18.5 *0,24 6,18.5 12,8 11.5,-2")
-    private static let cup = Path.outline("*-15.5,1 -14,-9 0,-15 14,-9 *15.5,1 0,4")
-    private static let stalk = Line([(0, -12.5, 2.5), (1, -17, 2), (4.5, -22, 2)]).outline
+    private static let nutShape = Path { path in
+        path.move(to: CGPoint(x: -6.3, y: -2))
+        path.addCurve(to: CGPoint(x: 0, y: 10.5), control1: CGPoint(x: -6.6, y: 5), control2: CGPoint(x: -2.5, y: 8.3))
+        path.addCurve(to: CGPoint(x: 6.3, y: -2), control1: CGPoint(x: 2.5, y: 8.3), control2: CGPoint(x: 6.6, y: 5))
+        path.closeSubpath()
+    }
 
-    /// About 31 wide and 48 high at `scale` 1, upright around its cup.
+    /// About 15 wide and 21 high at `scale` 1, upright around its cap.
     static func acorn(in context: GraphicsContext, at point: CGPoint, angle: Angle = .zero, scale: Double = 1) {
         var c = context
         c.translateBy(x: point.x, y: point.y)
         c.rotate(by: angle)
         c.scaleBy(x: scale, y: scale)
-        fill(c, nut, .appAdaptive(light: 0xE0A24A, dark: 0xE8AE58), .appAdaptive(light: 0xB87A2E, dark: 0xC08537), depth: 5.5)
-        let brown = Color.appAdaptive(light: 0x6B4023, dark: 0x7D4D2B)
-        c.fill(cup, with: .color(brown))
-        c.fill(stalk, with: .color(brown))
+        c.fill(nutShape, with: .color(nut))
+        let round = StrokeStyle(lineWidth: 2.2, lineCap: .round)
+        c.stroke(Path { $0.addLines([CGPoint(x: 0, y: -7), CGPoint(x: 1, y: -10)]) }, with: .color(nutCap), style: round)
+        c.fill(Path(roundedRect: CGRect(x: -7.6, y: -8, width: 15.2, height: 7.6), cornerRadii: .init(topLeading: 6, bottomLeading: 3, bottomTrailing: 3, topTrailing: 6)), with: .color(nutCap))
+        c.stroke(Path { $0.addLines([CGPoint(x: 2.8, y: 1.6), CGPoint(x: 2.2, y: 4.2)]) }, with: .color(.white.opacity(0.6)), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
     }
 }
 
@@ -222,25 +221,15 @@ private nonisolated struct Line {
         self.points = points + knots.suffix(1)
     }
 
-    /// Square to the line at a point, towards the front of an upright body.
-    private func normal(_ i: Int) -> CGVector {
-        let a = points[max(i - 1, 0)], b = points[min(i + 1, points.count - 1)], d = max(hypot(b.x - a.x, b.y - a.y), 0.001)
-        return CGVector(dx: (b.y - a.y) / d, dy: -(b.x - a.x) / d)
-    }
-
-    /// A knot beside the line at a share of its length, `out` from its front edge.
-    func edge(_ at: Double, out: Double, r: Double) -> Knot {
-        let i = min(max(Int(at * Double(points.count - 1)), 0), points.count - 1), n = normal(i), p = points[i]
-        return (p.x + n.dx * (p.r + out), p.y + n.dy * (p.r + out), r)
-    }
-
-    /// Both edges of a stretch of the line, `wider` than it is.
-    func band(_ range: ClosedRange<Int>, wider: Double = 6) -> Path {
+    /// Both edges, where circles along the line would touch them: with the thickness changing,
+    /// that is not square to it.
+    private var band: Path {
         var front: [CGPoint] = [], back: [CGPoint] = []
-        for i in range {
-            let p = points[i], n = normal(i), w = p.r + wider
-            front.append(CGPoint(x: p.x + n.dx * w, y: p.y + n.dy * w))
-            back.append(CGPoint(x: p.x - n.dx * w, y: p.y - n.dy * w))
+        for (i, p) in points.enumerated() {
+            let a = points[max(i - 1, 0)], b = points[min(i + 1, points.count - 1)], d = max(hypot(b.x - a.x, b.y - a.y), 0.001)
+            let along = (x: (b.x - a.x) / d, y: (b.y - a.y) / d), lean = min(max((a.r - b.r) / d, -0.95), 0.95), out = (1 - lean * lean).squareRoot()
+            front.append(CGPoint(x: p.x + (along.y * out + along.x * lean) * p.r, y: p.y + (along.y * lean - along.x * out) * p.r))
+            back.append(CGPoint(x: p.x + (along.x * lean - along.y * out) * p.r, y: p.y + (along.x * out + along.y * lean) * p.r))
         }
         return Path { path in
             path.addLines(front + back.reversed())
@@ -250,7 +239,7 @@ private nonisolated struct Line {
 
     /// Round at both ends, and at the knots, where a tight bend would fold the edges over each other.
     var outline: Path {
-        knots.filter { $0.r > 0.7 }.reduce(band(0...(points.count - 1), wider: 0)) { path, k in
+        knots.filter { $0.r > 0.7 }.reduce(band) { path, k in
             path.union(Path(ellipseIn: CGRect(x: k.x - k.r, y: k.y - k.r, width: 2 * k.r, height: 2 * k.r)))
         }.resolved
     }
@@ -260,30 +249,4 @@ private nonisolated extension Path {
     /// The outline of what unions and cuts left. Unresolved, every use of the path runs
     /// all of them again, several times per frame drawn.
     var resolved: Path { Path(cgPath) }
-
-    /// A curve through "x,y x,y *x,y"; a star makes a corner.
-    static func outline(_ drawing: String, isClosed: Bool = true) -> Path {
-        let points = drawing.split(separator: " ").map { word in
-            let numbers = word.drop { $0 == "*" }.split(separator: ",").compactMap { Double($0) }
-            return (at: CGPoint(x: numbers[0], y: numbers[1]), isCorner: word.hasPrefix("*"))
-        }
-        let count = points.count
-        /// A third of the way along the curve's direction at a point, short enough not to overshoot.
-        func handle(_ i: Int, within length: Double) -> CGVector {
-            if points[i].isCorner || (!isClosed && (i == 0 || i == count - 1)) { return .zero }
-            let a = points[(i + count - 1) % count].at, b = points[(i + 1) % count].at
-            let v = CGVector(dx: (b.x - a.x) / 6, dy: (b.y - a.y) / 6), size = max(hypot(v.dx, v.dy), 0.001)
-            let fit = min(1, length * 0.42 / size)
-            return CGVector(dx: v.dx * fit, dy: v.dy * fit)
-        }
-        return Path { path in
-            path.move(to: points[0].at)
-            for i in 0..<(isClosed ? count : count - 1) {
-                let j = (i + 1) % count, a = points[i].at, b = points[j].at, length = hypot(b.x - a.x, b.y - a.y)
-                let u = handle(i, within: length), v = handle(j, within: length)
-                path.addCurve(to: b, control1: CGPoint(x: a.x + u.dx, y: a.y + u.dy), control2: CGPoint(x: b.x - v.dx, y: b.y - v.dy))
-            }
-            if isClosed { path.closeSubpath() }
-        }
-    }
 }

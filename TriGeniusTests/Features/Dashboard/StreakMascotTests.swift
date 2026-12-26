@@ -24,10 +24,10 @@ private let monday = TrainingVolume.weekStart(of: Date(timeIntervalSince1970: 1_
 }
 
 /// A blend pairs the knots: with fewer on one side the rest of the line would be missing.
-@Test(arguments: [(SquirrelPose.carrying, SquirrelPose.placing), (.ready, .finish)])
+@Test(arguments: [(SquirrelPose.carrying, SquirrelPose.placing), (.running, .finish)])
 func blendedPosesHaveTheSameKnots(_ a: SquirrelPose, _ b: SquirrelPose) {
     func knots(_ pose: SquirrelPose) -> [Int] {
-        [pose.tail, pose.torso, pose.nearLeg.leg, pose.nearLeg.foot, pose.farLeg.leg, pose.farLeg.foot, pose.nearArm.line, pose.farArm.line].map(\.count)
+        [pose.tail, pose.body, pose.backLeg.line, pose.frontLeg.line, pose.backArm, pose.frontArm].map(\.count)
     }
     #expect(knots(a) == knots(b))
 }

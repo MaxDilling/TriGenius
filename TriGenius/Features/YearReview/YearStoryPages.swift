@@ -367,7 +367,7 @@ struct StreakPage: View {
             StoryGround(color: Theme.Palette.streak, from: .bottom, to: .top)
         } message: {
             VStack(alignment: .leading, spacing: Theme.Spacing.xl) {
-                AcornScene(weeks: weeks).frame(maxHeight: 340).padding(.horizontal, -Theme.Spacing.l)
+                AcornScene(weeks: weeks).frame(maxHeight: 340).padding(.horizontal, -Theme.Spacing.xl)
                 StoryMessage(text: text)
             }
             .padding(.top, 60)

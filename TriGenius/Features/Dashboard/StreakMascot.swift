@@ -8,7 +8,7 @@ import SwiftUI
 
 struct StreakMascot: View {
     let mood: Mood
-    private static let width: CGFloat = 92
+    private static let width: CGFloat = 104
 
     nonisolated enum Mood: CaseIterable {
         /// The week can still be kept.
@@ -36,8 +36,14 @@ struct StreakMascot: View {
                 view.overlay {
                     Canvas { context, size in
                         // Facing the count on its left.
+                        let scale = size.width / Squirrel.box.width
+                        var around = context
+                        around.scaleBy(x: scale, y: scale)
+                        around.translateBy(x: Squirrel.box.maxX, y: -Squirrel.box.minY)
+                        around.fill(Path(ellipseIn: CGRect(x: -40, y: -3, width: 88, height: 7)), with: .color(.primary.opacity(0.08)))
                         Squirrel(pose: mood.pose.greeting(nod: greeting.nod, blink: greeting.blink))
                             .draw(in: context, rect: CGRect(origin: .zero, size: size), facesLeft: true)
+                        mood.drawExtras(in: around)
                     }
                 }
             } keyframes: { _ in
@@ -83,16 +89,40 @@ private nonisolated extension StreakMascot.Mood {
         case .waiting: .waiting
         }
     }
+
+    /// Sparkles around the acorn held up, and the z of a sleeper; x runs from the squirrel's middle.
+    func drawExtras(in context: GraphicsContext) {
+        switch self {
+        case .proud:
+            for (x, y, r) in [(-51.0, -77.0, 5.0), (-30, -76, 3), (-52, -42, 3.5)] {
+                let star = Path { path in
+                    path.move(to: CGPoint(x: x, y: y - r))
+                    for (dx, dy) in [(1.0, 0.0), (0, 1), (-1, 0), (0, -1)] {
+                        path.addQuadCurve(to: CGPoint(x: x + dx * r, y: y + dy * r), control: CGPoint(x: x, y: y))
+                    }
+                }
+                context.fill(star, with: .color(Squirrel.nut))
+            }
+        case .resting:
+            for (x, y, size) in [(-36.0, -59.0, 5.5), (-46, -74, 8)] {
+                let z = Path { $0.addLines([CGPoint(x: x, y: y), CGPoint(x: x + size, y: y), CGPoint(x: x, y: y + size), CGPoint(x: x + size, y: y + size)]) }
+                context.stroke(z, with: .color(.secondary.opacity(0.7)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+            }
+        case .ready, .waiting: break
+        }
+    }
 }
 
 private nonisolated extension SquirrelPose {
-    /// The nose down, the tail swinging out from its root, the eye shut for a moment.
+    /// A nod, the raised tail swinging out from its root, the eyes shut for a moment.
     func greeting(nod: Double, blink: Double) -> SquirrelPose {
         var pose = self
-        pose.tilt += 7 * nod
+        pose.tilt += 6 * nod
+        pose.head.y += nod
         pose.lid = max(lid, blink)
+        guard !isCurledUp else { return pose }
         pose.tail = tail.enumerated().map { i, knot in
-            (knot.x - 9 * nod * Double(i * i) / Double(tail.count * tail.count), knot.y, knot.r)
+            (knot.x - 5 * nod * Double(i * i) / Double(tail.count * tail.count), knot.y, knot.r)
         }
         return pose
     }
