@@ -500,7 +500,7 @@ private struct DayHeaderCell: View, Equatable {
         var parts: [String] = []
         if let load = activity.trainingLoad.label() { parts.append(load) }
         if activity.distanceKm > 0 {
-            parts.append(String(format: "%.1f km", activity.distanceKm))
+            parts.append(activity.family.distanceLabel(activity.distanceKm, decimals: 1))
         } else if activity.durationMinutes > 0 {
             parts.append(durationHM(activity.durationMinutes))
         }

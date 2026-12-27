@@ -344,11 +344,7 @@ private struct PartyFinale: View {
                 }
                 StoryMessage(text: text, alignment: .center)
                 Spacer(minLength: 0)
-                Button(action: onReplay) { Text("Watch Again").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glass)
-                    .controlSize(.large)
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: 420)
+                WatchAgainButton(action: onReplay)
             }
         }
     }

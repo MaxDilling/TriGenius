@@ -21,13 +21,6 @@ import Foundation
 enum AthleteSettingsSync {
     private static let cloud = NSUbiquitousKeyValueStore.default
 
-    private static let flags = [AppSettings.estimateFTPFromCPKey,
-                                AppSettings.estimateCPFromRidesKey,
-                                AppSettings.estimateVO2maxFromRidesKey,
-                                AppSettings.estimateLTHRFromHRMaxKey,
-                                AppSettings.estimateCyclingLTHRFromRidesKey,
-                                AppSettings.estimateLTPaceFromRunsKey,
-                                AppSettings.estimateRunningVO2maxFromRunsKey]
     private static let numbers = [AppSettings.ltPaceFractionOfMASKey]
     private static let layout = [AppSettings.dashboardSectionsKey, AppSettings.dashboardPinnedKey,
                                  AppSettings.tabBarKey]
@@ -91,7 +84,7 @@ enum AthleteSettingsSync {
         if layoutChanged { settings.reloadLayout() }
 
         var changed = false
-        for key in flags where cloud.object(forKey: key) != nil {
+        for key in ThresholdEstimate.allCases.map(\.rawValue) where cloud.object(forKey: key) != nil {
             let value = cloud.bool(forKey: key)
             guard UserDefaults.standard.bool(forKey: key) != value else { continue }
             UserDefaults.standard.set(value, forKey: key)

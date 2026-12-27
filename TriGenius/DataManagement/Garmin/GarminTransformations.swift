@@ -67,21 +67,21 @@ nonisolated enum GarminTransform {
         return MMSS.tenths(seconds)
     }
 
+    /// The activity-detail rows and the place each metric has in them.
+    private static func detailRows(_ details: [String: Any]) -> (rows: [[String: Any]], indexes: [String: Int])? {
+        guard let descriptors = details["metricDescriptors"] as? [[String: Any]],
+              let rows = details["activityDetailMetrics"] as? [[String: Any]], !rows.isEmpty else { return nil }
+        let indexes = descriptors.reduce(into: [String: Int]()) { indexes, d in
+            if let key = d["key"] as? String, let index = d["metricsIndex"] as? Int { indexes[key] = index }
+        }
+        return (rows, indexes)
+    }
+
     /// Contiguous sample segments for a named time-series metric (e.g. `directPower`,
     /// `directSpeed`) from Garmin activity details, split on recording gaps (>1 s).
     static func metricSegments(_ details: [String: Any], key: String) -> [[Double]] {
-        guard let descriptors = details["metricDescriptors"] as? [[String: Any]],
-              let rows = details["activityDetailMetrics"] as? [[String: Any]],
-              !descriptors.isEmpty, !rows.isEmpty else { return [] }
-
-        var descriptorIndexes: [String: Int] = [:]
-        for d in descriptors {
-            if let k = d["key"] as? String, let idx = d["metricsIndex"] as? Int {
-                descriptorIndexes[k] = idx
-            }
-        }
-        guard let valueIdx = descriptorIndexes[key] else { return [] }
-        let timestampIdx = descriptorIndexes["directTimestamp"]
+        guard let (rows, indexes) = detailRows(details), let valueIdx = indexes[key] else { return [] }
+        let timestampIdx = indexes["directTimestamp"]
 
         var segments: [[Double]] = []
         var current: [Double] = []
@@ -123,14 +123,7 @@ nonisolated enum GarminTransform {
     /// starts partway in (power on a triathlon's bike leg) must keep its place on the
     /// timeline, or every bin lands under the wrong moment of the workout.
     static func metricSamples(_ details: [String: Any], key: String) -> [(offset: Double, value: Double)] {
-        guard let descriptors = details["metricDescriptors"] as? [[String: Any]],
-              let rows = details["activityDetailMetrics"] as? [[String: Any]],
-              !descriptors.isEmpty, !rows.isEmpty else { return [] }
-        var indexes: [String: Int] = [:]
-        for d in descriptors {
-            if let k = d["key"] as? String, let idx = d["metricsIndex"] as? Int { indexes[k] = idx }
-        }
-        guard let valueIdx = indexes[key] else { return [] }
+        guard let (rows, indexes) = detailRows(details), let valueIdx = indexes[key] else { return [] }
         let timestampIdx = indexes["directTimestamp"]
 
         func timestamp(_ metrics: [Any]) -> Double? {
@@ -203,19 +196,11 @@ nonisolated enum GarminTransform {
     /// `GradeAdjustedPace.smoothedGrades` over `directElevation` (last value carried
     /// across the odd missing row) and the speed samples' own durations, else flat.
     ///
-    /// The offset comes from `directTimestamp`; without it the row index stands in,
-    /// which is the old fixed-interval behaviour and the best the payload supports.
+    /// The offset comes from `directTimestamp`; without it the row index stands in, the best
+    /// the payload supports.
     private static func gradedSpeedSamples(_ details: [String: Any])
         -> [(offset: Double, speed: Double, grade: Double)] {
-        guard let descriptors = details["metricDescriptors"] as? [[String: Any]],
-              let rows = details["activityDetailMetrics"] as? [[String: Any]],
-              !descriptors.isEmpty, !rows.isEmpty else { return [] }
-
-        var indexes: [String: Int] = [:]
-        for d in descriptors {
-            if let k = d["key"] as? String, let idx = d["metricsIndex"] as? Int { indexes[k] = idx }
-        }
-        guard let speedIdx = indexes["directSpeed"] else { return [] }
+        guard let (rows, indexes) = detailRows(details), let speedIdx = indexes["directSpeed"] else { return [] }
         let gradeIdx = indexes["directGrade"]
         let elevIdx = indexes["directElevation"]
 

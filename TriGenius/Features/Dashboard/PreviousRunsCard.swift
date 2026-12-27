@@ -39,7 +39,7 @@ struct PreviousRunsCard: View {
 
     private func summary(_ run: WorkoutRecord) -> String {
         var parts: [String] = []
-        if run.distanceKm > 0 { parts.append(String(format: "%.1f km", run.distanceKm)) }
+        if run.distanceKm > 0 { parts.append(run.family.distanceLabel(run.distanceKm, decimals: 1)) }
         if run.durationMinutes > 0 { parts.append(durationHM(run.durationMinutes)) }
         if let load = run.trainingLoad.label() { parts.append(load) }
         return parts.joined(separator: " · ")

@@ -269,7 +269,7 @@ struct ExerciseSetsCard: View {
     }
 
     static func time(_ seconds: Double?) -> String {
-        seconds.map { Duration.seconds($0.rounded()).formatted(.time(pattern: .minuteSecond)) } ?? "–"
+        seconds.map(MMSS.format) ?? "–"
     }
 }
 

@@ -108,7 +108,7 @@ enum MetricSource {
 
 /// One marker the app can work out itself: its opt-in, and what the result rests on.
 struct MetricCalculation {
-    let setting: ReferenceWritableKeyPath<AppSettings, Bool>
+    let estimate: ThresholdEstimate
     let method: String
     let needs: String
     /// The 80 % range around the value, where the estimate reports one.
@@ -120,35 +120,35 @@ struct MetricCalculation {
 
     private static let all: [String: MetricCalculation] = [
         "vo2max_cycling": .init(
-            setting: \.estimateVO2maxFromRides,
+            estimate: .cyclingVO2max,
             method: "From your ordinary rides: the power you hold in sustained efforts is converted to oxygen uptake and scaled up by how far your heart rate stayed below its maximum. The result is smoothed across rides, so one hot day or one bad heart-rate reading barely moves it. No all-out test needed.",
             needs: ridesWithPower),
         "critical_power": .init(
-            setting: \.estimateCPFromRides,
+            estimate: .criticalPower,
             method: "Starts from the power your aerobic system can sustain: the app works out your cycling VO₂max from your rides, takes 82.1 % of that oxygen uptake and converts it to watts (22 % cycling efficiency). It is raised whenever a ride shows you held more. Calculated together with W′, so the two always fit the same rides.",
             needs: ridesWithPower, range: \.criticalPowerRange),
         "w_prime": .init(
-            setting: \.estimateCPFromRides,
+            estimate: .criticalPower,
             method: "The most work above critical power any of your rides shows you spent in one go. Calculated together with critical power, so the two always fit the same rides.",
             needs: ridesWithPower, range: \.wPrimeRange),
         "cycling_ftp": .init(
-            setting: \.estimateFTPFromCP,
+            estimate: .ftp,
             method: "Your critical power × 0.93. FTP is calculated from critical power alone, so the two always fit each other.",
             needs: ridesWithPower),
         "lactate_threshold_hr_cycling": .init(
-            setting: \.estimateCyclingLTHRFromRides,
+            estimate: .cyclingLTHR,
             method: "Your steady 20-minute heart rate in rides near your best 20-minute power. Rides are picked by power, not by heart rate, so a faulty heart-rate reading on an easy ride cannot count as a threshold effort.",
             needs: "max HR, rides with power"),
         "vo2max_running": .init(
-            setting: \.estimateRunningVO2maxFromRuns,
+            estimate: .runningVO2max,
             method: "Your maximal aerobic speed, worked out from heart rate and pace on ordinary runs, converted to oxygen uptake. Threshold pace uses the same speed, so the two always fit each other.",
             needs: "max HR, resting HR, runs"),
         "lactate_threshold_hr": .init(
-            setting: \.estimateLTHRFromHRMax,
+            estimate: .runningLTHR,
             method: "Your steady 20-minute heart rate in your hardest runs, with recent runs counting more.",
             needs: "max HR, steady 20-minute runs"),
         "lactate_threshold_speed": .init(
-            setting: \.estimateLTPaceFromRuns,
+            estimate: .thresholdPace,
             method: "Your maximal aerobic speed, worked out from heart rate and pace on ordinary runs, times the share of it you hold at threshold (the running threshold factor below).",
             needs: "max HR, resting HR, threshold HR, runs"),
     ]
@@ -170,9 +170,9 @@ struct MetricCalculationSection: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 SectionHeading("How it's calculated")
                 VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    Toggle("Calculate automatically", isOn: $settings[dynamicMember: calculation.setting])
+                    Toggle("Calculate automatically", isOn: $settings[dynamicMember: \.[calculation.estimate]])
                     Divider()
-                    source(calculationOn: settings[keyPath: calculation.setting])
+                    source(calculationOn: settings[calculation.estimate])
                     Text(calculation.method).font(.caption).foregroundStyle(.secondary)
                     if latest?.isEstimated == true, let range = calculation.range.flatMap({ snapshot[keyPath: $0] }) {
                         Text("80 % range: \(metric.format(range.lowerBound))–\(metric.format(range.upperBound)) \(metric.unit)")

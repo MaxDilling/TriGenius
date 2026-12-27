@@ -608,8 +608,6 @@ final class HealthKitService {
             || source.name.caseInsensitiveCompare("Connect") == .orderedSame
     }
 
-    // MARK: - Daily Health Metrics
-
     // MARK: - Heart Rate for Workout
 
     /// High-resolution HR stream for a workout, via `HKQuantitySeriesSampleQuery` —
@@ -627,26 +625,8 @@ final class HealthKitService {
     /// timestamped at its interval start.
     private func quantitySeries(_ id: HKQuantityTypeIdentifier, unit: HKUnit,
                                 during scope: SampleScope) async throws -> [(date: Date, value: Double)] {
-        let type = HKQuantityType(id)
         let predicate = HKQuery.predicateForSamples(withStart: scope.start, end: scope.end)
-        return try await withCheckedThrowingContinuation { continuation in
-            let box = SeriesBox<(date: Date, value: Double)>()
-            let query = HKQuantitySeriesSampleQuery(quantityType: type, predicate: predicate) {
-                _, quantity, dateInterval, _, done, error in
-                if let error {
-                    if !box.didResume { box.didResume = true; continuation.resume(throwing: error) }
-                    return
-                }
-                if let quantity, let dateInterval {
-                    box.items.append((dateInterval.start, quantity.doubleValue(for: unit)))
-                }
-                if done, !box.didResume {
-                    box.didResume = true
-                    continuation.resume(returning: box.items)
-                }
-            }
-            store.execute(query)
-        }
+        return try await intervalSeries(id, unit: unit, predicate: predicate).map { ($0.start, $0.value) }
     }
 
     /// Refetches a workout by its UUID string (as stored in `WorkoutSummary.id`).
@@ -794,7 +774,7 @@ final class HealthKitService {
     // MARK: - Formatting helpers
 
     /// Local wall-clock `HH:mm` of the workout start — parsed back into `startMinute`
-    /// by the store (`clockMinute(fromDetails:)`), mirroring Garmin's `time` field —
+    /// by the store (`detailsStartMinute`), mirroring Garmin's `time` field —
     /// and of its end (`end_time`).
     private static let clock: DateFormatter = {
         let f = DateFormatter()

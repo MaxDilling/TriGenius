@@ -347,6 +347,11 @@ nonisolated enum StrengthSets {
         return (step, rounds * keys.count)
     }
 
+    /// The sets in an activity's `details`; empty without any.
+    static func rows(details: [String: Any]) -> [SetRow] {
+        rows(performed: (details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]] ?? [])
+    }
+
     /// A recorded session's `strength.exercises` as rows.
     static func rows(performed entries: [[String: Any]]) -> [SetRow] {
         entries.flatMap { entry in

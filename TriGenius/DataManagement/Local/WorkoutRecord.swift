@@ -24,9 +24,13 @@ final class WorkoutRecord {
     var isAdaptiveSuggestion: Bool = false
     /// Plan CRUD refuses the row: a race follows its ATP event, an adaptive
     /// suggestion is the provider's to change.
-    var isReadOnly: Bool { source == TrainingDataStore.raceSource || isAdaptiveSuggestion }
+    var isReadOnly: Bool { isRace || isAdaptiveSuggestion }
+    /// The slot of a race in the season plan.
+    var isRace: Bool { source == TrainingDataStore.raceSource }
+    /// The season plan's event behind a race slot.
+    var raceEventId: String? { isRace ? String(id.dropFirst(TrainingDataStore.raceSource.count + 1)) : nil }
     /// Whether the plan was made at a provider and is still the provider's.
-    var isProvidersPlan: Bool { isPlanned && source != "local" && source != TrainingDataStore.raceSource }
+    var isProvidersPlan: Bool { isPlanned && source != "local" && !isRace }
     /// Whether the plan can become the first day of a series. A provider's is taken over
     /// for that (`TrainingDataStore.takeOver`).
     var canRepeat: Bool { !isReadOnly && !(isProvidersPlan && isCompleted) }
@@ -242,18 +246,9 @@ extension WorkoutRecord {
         externalRefs[TrainingDataStore.completedRefKey] ?? id
     }
 
-    /// Parse `"HH:mm"` (the value `GarminService` writes from `startTimeLocal`) into
-    /// minutes after midnight. Used at completed-ingest to populate `startMinute`.
-    static func clockMinute(fromDetails detailsJSON: String) -> Int? {
-        (detailsJSON.jsonObject?["time"] as? String).flatMap { clockMinute($0) }
-    }
-
-    /// Minutes after midnight of `"HH:mm"`.
-    static func clockMinute(_ time: String) -> Int? {
-        let parts = time.split(separator: ":")
-        guard parts.count >= 2, let h = Int(parts[0]), let m = Int(parts[1]),
-              (0..<24).contains(h), (0..<60).contains(m) else { return nil }
-        return h * 60 + m
+    /// The activity's own start, from the `"HH:mm"` its source writes into the details.
+    static func detailsStartMinute(_ detailsJSON: String) -> Int? {
+        (detailsJSON.jsonObject?["time"] as? String).flatMap(MinuteOfDay.parse)
     }
 }
 

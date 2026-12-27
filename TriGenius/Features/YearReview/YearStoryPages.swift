@@ -408,11 +408,7 @@ struct FinalePage: View {
                     }
                 }
                 Spacer(minLength: 0)
-                Button(action: onReplay) { Text("Watch Again").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glass)
-                    .controlSize(.large)
-                    .fontWeight(.semibold)
-                    .frame(maxWidth: 420)
+                WatchAgainButton(action: onReplay)
             }
             .opacity(isIn ? 1 : 0)
             .offset(y: isIn || reduceMotion ? 0 : 24)

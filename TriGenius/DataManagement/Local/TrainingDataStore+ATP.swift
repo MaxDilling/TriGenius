@@ -172,6 +172,7 @@ extension TrainingDataStore {
     // write target.
 
     nonisolated static let raceSource = "race"
+    nonisolated static func raceSlotId(_ eventId: String) -> String { "\(raceSource):\(eventId)" }
 
     /// Bring every race slot in line with its event: create missing ones, carry
     /// name/date/start time over, and drop the slots of deleted events — splitting a
@@ -183,7 +184,7 @@ extension TrainingDataStore {
                 .map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first })
         for event in (try? context.fetch(FetchDescriptor<ATPEvent>())) ?? [] {
-            let id = "race:\(event.id)"
+            let id = Self.raceSlotId(event.id)
             let slot = slots.removeValue(forKey: id) ?? {
                 let rec = WorkoutRecord(id: id, source: source, date: event.date, sport: "", name: "", isPlanned: true)
                 context.insert(rec)
@@ -248,7 +249,7 @@ extension TrainingDataStore {
     private func bikeRaces(today: Date) -> [BikeRaceSpeed.Ride] {
         atpEvents().filter { $0.date <= today && $0.effort == .race }.compactMap { event in
             guard let leg = event.legs.first(where: { $0.sport == .bike }) else { return nil }
-            let slot = "race:\(event.id)"
+            let slot = Self.raceSlotId(event.id)
             let linked = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
                 predicate: #Predicate { $0.id == slot && $0.isCompleted })))?.first
             if let linked { return Self.bikeRides(linked).max { $0.distanceKm < $1.distanceKm } }

@@ -530,8 +530,8 @@ final class DataSyncCoordinator {
         row["loads"] = rec.tissueImpact?.text
         if rec.raceLoad != nil {
             row["name"] = rec.name
-            row["race_event_id"] = String(rec.id.dropFirst("race:".count))
-            row["expected_tss"] = Int(rec.resolvedTargetTSS)
+            row["race_event_id"] = rec.raceEventId
+            row["expected_tss"] = Int(rec.resolvedTargetTSS.rounded())
             row["expected_minutes"] = Int(rec.plannedDurationMinutes.rounded())
         } else {
             row["workout_data"] = WorkoutPayloadBuilder.workoutData(from: rec)

@@ -54,6 +54,14 @@ nonisolated enum MinuteOfDay {
         String(format: "%02d:%02d", minute / 60, minute % 60)
     }
 
+    /// "HH:mm", with or without seconds, which are dropped.
+    static func parse(_ text: String) -> Int? {
+        let parts = text.split(separator: ":")
+        guard (2...3).contains(parts.count), let h = Int(parts[0]), let m = Int(parts[1]),
+              (0..<24).contains(h), (0..<60).contains(m) else { return nil }
+        return h * 60 + m
+    }
+
     static func of(_ date: Date) -> Int {
         let c = Calendar.current.dateComponents([.hour, .minute], from: date)
         return (c.hour ?? 0) * 60 + (c.minute ?? 0)

@@ -111,10 +111,10 @@ final class ReminderToolHandler: CoachToolHandler {
         var hour = existing?.hour
         var minute = existing?.minute
         if let timeStr = args["time"] as? String {
-            guard let (h, m) = Self.parseTime(timeStr) else {
+            guard let time = MinuteOfDay.parse(timeStr) else {
                 return "✗ Error: 'time' must be 24h HH:MM, e.g. '07:00'."
             }
-            hour = h; minute = m
+            (hour, minute) = (time / 60, time % 60)
         }
         guard let hour, let minute else {
             return "✗ Error: 'time' is required when creating a reminder."
@@ -157,14 +157,6 @@ final class ReminderToolHandler: CoachToolHandler {
     }
 
     // MARK: - Helpers
-
-    /// Parse "HH:MM" → (hour, minute), validating ranges.
-    private static func parseTime(_ s: String) -> (Int, Int)? {
-        let parts = s.split(separator: ":")
-        guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]),
-              (0...23).contains(h), (0...59).contains(m) else { return nil }
-        return (h, m)
-    }
 
     private static func ruleDict(_ rule: ReminderRule) -> [String: Any] {
         var d: [String: Any] = [

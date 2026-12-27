@@ -51,3 +51,10 @@ import Foundation
     #expect(snapshot.lactateThrPaceFormatted == MMSS.pace(speed: speed, over: 1000))
     #expect(snapshot.cssPaceFormatted == "1:36")
 }
+
+@Test func minuteOfDay_parsesATimeOfDayOnly() {
+    #expect(MinuteOfDay.parse("07:05") == 425)
+    #expect(MinuteOfDay.parse("7:05:59") == 425)
+    #expect(MinuteOfDay.parse("24:00") == nil)
+    #expect(MinuteOfDay.parse("7") == nil)
+}

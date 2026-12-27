@@ -470,16 +470,7 @@ private struct ATPEventEditSheet: View {
                 Section {
                     TextField("Name", text: $draft.name)
                     DatePicker("Date", selection: $draft.date, displayedComponents: .date)
-                    LabeledContent("Start") {
-                        HStack {
-                            if draft.startMinute != nil {
-                                Button("Clear") { draft.startMinute = nil }.buttonStyle(.borderless)
-                            }
-                            DatePicker("Start", selection: startTime, displayedComponents: .hourAndMinute)
-                                .labelsHidden()
-                                .opacity(draft.startMinute == nil ? 0.5 : 1)
-                        }
-                    }
+                    OptionalTimeRow("Start", minute: $draft.startMinute)
                     Picker("Discipline", selection: disciplineBinding) {
                         ForEach(ATPEventDiscipline.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
@@ -585,11 +576,6 @@ private struct ATPEventEditSheet: View {
             get: { leg.wrappedValue.intensityFactor },
             set: { leg.wrappedValue.intensityFactor = $0.map { min(max($0, TSSConstants.ifRange.lowerBound), TSSConstants.ifRange.upperBound) } }
         ), format: .number.precision(.fractionLength(0...2)))
-    }
-
-    private var startTime: Binding<Date> {
-        Binding(get: { MinuteOfDay.date(draft.startMinute ?? 0, on: draft.date) },
-                set: { draft.startMinute = MinuteOfDay.of($0) })
     }
 }
 

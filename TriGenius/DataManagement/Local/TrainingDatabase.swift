@@ -457,7 +457,7 @@ final class TrainingDataStore {
             if let ymd = details["date"] as? String, let actual = DateFormatter.ymd.date(from: ymd) {
                 r.date = actual
             }
-            if let minute = WorkoutRecord.clockMinute(fromDetails: r.detailsJSON) {
+            if let minute = WorkoutRecord.detailsStartMinute(r.detailsJSON) {
                 r.startMinute = minute
             }
             if r.overridesJSON == "{}" {

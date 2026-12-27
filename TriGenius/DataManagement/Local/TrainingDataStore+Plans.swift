@@ -15,8 +15,7 @@ extension TrainingDataStore {
         for w in workouts {
             let id = w.id
             let day = cal.startOfDay(for: w.date)
-            if let record = (try? context.fetch(
-                FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })))?.first {
+            if let record = row(id: id) {
                 record.set(\.source, w.source)
                 record.set(\.plannedDate, day)
                 if !record.isCompleted { record.set(\.date, day) }
@@ -70,9 +69,7 @@ extension TrainingDataStore {
     private func foldStandaloneCompleted(into plan: WorkoutRecord, source: String, rawActivityId: String) {
         guard !plan.isCompleted else { return }
         let standaloneId = "\(source):\(rawActivityId)"
-        guard let activity = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
-            predicate: #Predicate { $0.id == standaloneId && $0.isCompleted && !$0.isPlanned }
-        )))?.first else { return }
+        guard let activity = row(id: standaloneId), activity.isCompleted, !activity.isPlanned else { return }
         fold(activity: activity, into: plan)
     }
 
@@ -103,9 +100,7 @@ extension TrainingDataStore {
     /// preserved and re-upserts in place on the next provider sync; the plan
     /// returns to open. No-op unless the row is a folded plan carrying a completion link.
     func unlinkActual(planId: String) {
-        guard let plan = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
-            predicate: #Predicate { $0.id == planId && $0.isPlanned && $0.isCompleted }
-        )))?.first else { return }
+        guard let plan = row(id: planId), plan.isPlanned, plan.isCompleted else { return }
         unfold(plan)
         try? context.save()
         markChanged()
@@ -183,12 +178,8 @@ extension TrainingDataStore {
     /// athlete-driven counterpart to the automatic ingest fold. No-op unless the
     /// activity is a standalone completed row and the target an open plan.
     func linkActual(activityId: String, toPlanId planId: String) {
-        guard let activity = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
-                  predicate: #Predicate { $0.id == activityId && $0.isCompleted && !$0.isPlanned }
-              )))?.first,
-              let plan = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
-                  predicate: #Predicate { $0.id == planId && $0.isPlanned && !$0.isCompleted }
-              )))?.first else { return }
+        guard let activity = row(id: activityId), activity.isCompleted, !activity.isPlanned,
+              let plan = row(id: planId), plan.isPlanned, !plan.isCompleted else { return }
         fold(activity: activity, into: plan)
         try? context.save()
         markChanged()
@@ -298,7 +289,7 @@ extension TrainingDataStore {
     func openSessions(today: Date = .now) -> [ThisWeek.Session] {
         let end = Calendar.current.date(byAdding: .day, value: 6, to: TrainingVolume.weekStart(of: today)) ?? today
         return openScheduledWorkouts(from: today, to: end).filter { !$0.isAdaptiveSuggestion }
-            .map { ThisWeek.Session(date: $0.date, name: $0.source == Self.raceSource ? "Race" : $0.sportNames) }
+            .map { ThisWeek.Session(date: $0.date, name: $0.isRace ? "Race" : $0.sportNames) }
     }
 
     /// The sessions of the week of `date` as they went, by day.
@@ -307,7 +298,7 @@ extension TrainingDataStore {
         let end = Calendar.current.date(byAdding: .day, value: 6, to: start) ?? start
         let recovery = recoveryWeeks(), thresholds = latestSnapshot()
         let plans = openScheduledWorkouts(from: start, to: end).compactMap { plan in
-            ThisWeek.state(ofOpen: plan.date, isSuggestion: plan.isAdaptiveSuggestion, isRace: plan.source == Self.raceSource, today: today)
+            ThisWeek.state(ofOpen: plan.date, isSuggestion: plan.isAdaptiveSuggestion, isRace: plan.isRace, today: today)
                 .map { ThisWeek.Entry(item: ActivityListItem(plan: plan, recovery: recovery, thresholds: thresholds), state: $0) }
         }
         let done = activityListItems(since: start).filter { TrainingVolume.weekStart(of: $0.start) == start }
@@ -317,7 +308,7 @@ extension TrainingDataStore {
     /// The sessions that were planned and not done, by the Monday of their week.
     func missedSessions(today: Date = .now) -> [Date: [ThisWeek.Session]] {
         let missed = openScheduledWorkouts(from: .distantPast, to: today).filter {
-            ThisWeek.state(ofOpen: $0.date, isSuggestion: $0.isAdaptiveSuggestion, isRace: $0.source == Self.raceSource, today: today) == .missed
+            ThisWeek.state(ofOpen: $0.date, isSuggestion: $0.isAdaptiveSuggestion, isRace: $0.isRace, today: today) == .missed
         }
         return Dictionary(grouping: missed.map { ThisWeek.Session(date: $0.date, name: $0.sportNames) }) { TrainingVolume.weekStart(of: $0.date) }
     }
@@ -346,11 +337,15 @@ extension TrainingDataStore {
                     : .init(minutes: minutes, tss: load.tss)
             }
             return .init(day: row.plannedDate ?? row.date, isDone: row.isCompleted,
-                         isSuggestion: row.isAdaptiveSuggestion, isRace: row.source == Self.raceSource,
+                         isSuggestion: row.isAdaptiveSuggestion, isRace: row.isRace,
                          planned: amounts(row.plannedDurationMinutes, row.plannedLoad),
                          actual: amounts(row.durationMinutes, row.trainingLoad))
         }
         return PlanAdherence(sessions, breaks: planBreaks, until: until)
+    }
+
+    private func row(id: String) -> WorkoutRecord? {
+        try? context.fetch(FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })).first
     }
 
     /// Fetch a single planned workout by id, or nil if it no longer exists. The id a
@@ -424,7 +419,7 @@ extension TrainingDataStore {
     }
 
     func linkTemplate(planId: String, templateId: String) {
-        guard let record = try? context.fetch(FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == planId })).first else { return }
+        guard let record = row(id: planId) else { return }
         record.templateId = templateId
         try? context.save()
     }
@@ -534,8 +529,7 @@ extension TrainingDataStore {
 
     /// Record (or clear) a plan's external id for a write target.
     func setExternalRef(id: String, target: String, externalId: String?) {
-        guard let r = (try? context.fetch(
-            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })))?.first else { return }
+        guard let r = row(id: id) else { return }
         r.setExternalRef(target: target, externalId: externalId)
         try? context.save()
         markChanged(thresholdInputs: false)
@@ -544,10 +538,7 @@ extension TrainingDataStore {
     /// Reschedule a planned workout to a new day. Returns the updated record.
     @discardableResult
     func moveScheduledWorkout(id: String, to newDate: Date) -> WorkoutRecord? {
-        let record = try? context.fetch(
-            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
-        ).first
-        guard let record else { return nil }
+        guard let record = row(id: id) else { return nil }
         let day = Calendar.current.startOfDay(for: newDate)
         record.plannedDate = day
         if !record.isCompleted { record.date = day }
@@ -565,10 +556,7 @@ extension TrainingDataStore {
                                 targetTSS: Double?? = nil,
                                 notes: String? = nil, stepsJSON: String? = nil,
                                 poolLengthMeters: Double? = nil, deload: Deload.State? = nil) -> WorkoutRecord? {
-        let record = try? context.fetch(
-            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
-        ).first
-        guard let record else { return nil }
+        guard let record = row(id: id) else { return nil }
         if let sport { record.sport = sport }
         if let name { record.name = name }
         if let targetDurationMinutes { record.targetDurationMinutes = targetDurationMinutes }
@@ -615,10 +603,7 @@ extension TrainingDataStore {
     /// midnight. Returns the updated record.
     @discardableResult
     func setScheduledStartMinute(id: String, minute: Int?) -> WorkoutRecord? {
-        let record = try? context.fetch(
-            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
-        ).first
-        guard let record else { return nil }
+        guard let record = row(id: id) else { return nil }
         record.plannedStartMinute = minute
         if !record.isCompleted { record.startMinute = minute }
         try? context.save()
@@ -629,9 +614,7 @@ extension TrainingDataStore {
     /// Remove a planned workout by id. Of a completed one the activity stays, on the row
     /// of its own that the next sync finds it by.
     func deleteScheduledWorkout(id: String) {
-        guard let record = try? context.fetch(
-            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
-        ).first else { return }
+        guard let record = row(id: id) else { return }
         if record.isCompleted {
             unfold(record)
             // Without a completion link the row is all there is of the activity.
@@ -648,9 +631,7 @@ extension TrainingDataStore {
     /// row was removed.
     @discardableResult
     func deleteActivity(id: String) -> Bool {
-        guard let record = try? context.fetch(
-            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
-        ).first else { return false }
+        guard let record = row(id: id) else { return false }
         context.delete(record)
         try? context.save()
         markChanged()
@@ -661,8 +642,7 @@ extension TrainingDataStore {
     /// on every future sync, so the workout stays hidden (see `IgnoredWorkouts`). For
     /// a duplicate session recorded on a second device. No-op if the row is missing.
     func ignoreActivity(id: String) {
-        guard let record = (try? context.fetch(
-            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })))?.first else { return }
+        guard let record = row(id: id) else { return }
         IgnoredWorkouts.add(IgnoredWorkout(
             id: record.id, name: record.name, date: record.date,
             sport: record.sport, source: record.source))

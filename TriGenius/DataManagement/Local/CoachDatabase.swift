@@ -307,7 +307,7 @@ nonisolated extension CoachDatabase {
         if legs.isEmpty {
             var load: [String: Any?] = ["tss_basis": workout.tssBasis]
             if SportFamily(sportKey: workout.sport) == .strength {
-                let sets = StrengthSets.rows(performed: (details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]] ?? [])
+                let sets = StrengthSets.rows(details: details)
                 if sets.isEmpty {
                     load["strength_tss"] = workout.tss
                 } else {

@@ -44,7 +44,7 @@ struct WorkoutMenu: View {
     let record: WorkoutRecord
 
     var body: some View {
-        if record.source != TrainingDataStore.raceSource {
+        if !record.isRace {
             let editable = !record.isCompleted && !record.isReadOnly
             if editable {
                 Button("Edit", systemImage: "pencil") { viewModel.editor = .edit(record) }

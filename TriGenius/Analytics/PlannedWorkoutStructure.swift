@@ -409,8 +409,7 @@ extension WorkoutRecord {
     /// A race slot's expected load per leg (`RaceLoad`), resolved from its ATP event
     /// against the current thresholds; nil for every other plan.
     @MainActor var raceLoad: [RaceLegLoad]? {
-        guard source == TrainingDataStore.raceSource,
-              let event = TrainingDataStore.shared.atpEvent(id: String(id.dropFirst("race:".count))) else { return nil }
+        guard let event = raceEventId.flatMap(TrainingDataStore.shared.atpEvent(id:)) else { return nil }
         return TrainingDataStore.shared.raceLoad(event)
     }
 

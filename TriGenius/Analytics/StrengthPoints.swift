@@ -141,7 +141,7 @@ extension WorkoutRecord {
     /// The sets recorded in a strength session; empty for anything else.
     var recordedSets: [StrengthSets.SetRow] {
         guard family == .strength else { return [] }
-        return StrengthSets.rows(performed: (details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]] ?? [])
+        return StrengthSets.rows(details: details)
     }
 
     /// The sets a strength plan prescribes; empty for anything else.

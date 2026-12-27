@@ -139,7 +139,7 @@ extension TrainingDataStore {
 
         init(_ a: IngestedActivity, scored: ScoredActivity) {
             source = a.source; date = a.date
-            startMinute = WorkoutRecord.clockMinute(fromDetails: scored.detailsJSON)
+            startMinute = WorkoutRecord.detailsStartMinute(scored.detailsJSON)
             sport = a.sport; name = a.name
             durationMinutes = a.durationMinutes; distanceKm = scored.distanceKm
             tss = scored.tss; tssBasis = scored.basis
@@ -549,8 +549,7 @@ extension TrainingDataStore {
         var out: [String: [StrengthProgression.Session]] = [:]
         for record in strengthRecords(to: .now) where record.isCompleted && (deloads || record.deload != .applied) {
             let details = record.detailsJSON.jsonObject
-            let entries = (details?["strength"] as? [String: Any])?["exercises"] as? [[String: Any]]
-            let rows = StrengthSets.rows(performed: entries ?? [])
+            let rows = StrengthSets.rows(details: details ?? [:])
             for key in keys where out[key, default: []].count < count {
                 let sets = rows.filter { $0.garminKey == key }
                 if !sets.isEmpty { out[key, default: []].append(.init(date: record.date, sets: sets, rpe: Coerce.int(details?["rpe"]))) }

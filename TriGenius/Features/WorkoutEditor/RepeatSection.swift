@@ -130,17 +130,7 @@ struct RepeatSection: View {
         HStack {
             Text("Time")
             Spacer()
-            if let minute = rule?.startMinute {
-                DatePicker("Time", selection: Binding(get: { MinuteOfDay.date(minute, on: .now) },
-                                                      set: { rule?.startMinute = MinuteOfDay.of($0) }),
-                           displayedComponents: .hourAndMinute).labelsHidden()
-                Button("Remove Time", systemImage: "xmark.circle.fill") { rule?.startMinute = nil }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.tertiary)
-            } else {
-                Button("Add Time") { rule?.startMinute = 18 * 60 }.buttonStyle(.borderless)
-            }
+            OptionalTimePicker(minute: Binding(get: { rule?.startMinute }, set: { rule?.startMinute = $0 })) { 18 * 60 }
         }
     }
 

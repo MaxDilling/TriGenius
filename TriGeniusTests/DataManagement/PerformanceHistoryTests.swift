@@ -36,7 +36,7 @@ struct PerformanceHistoryTests {
         PerformanceHistory(
             byKey: ["max_hr": [entry(ago(100), 190)], "resting_hr": [entry(ago(100), 50)],
                     "weight_kg": [entry(ago(100), 70)]].merging(extra) { $1 },
-            estimateFTPFromCP: ftp, estimateVO2maxFromRides: vo2, estimateCPFromRides: cp,
+            estimates: Set([ftp ? .ftp : nil, vo2 ? .cyclingVO2max : nil, cp ? .criticalPower : nil].compactMap { $0 }),
             evidence: rides)
     }
 
@@ -61,7 +61,7 @@ struct PerformanceHistoryTests {
         let snap = PerformanceHistory(
             byKey: ["max_hr": [entry(ago(100), 190)], "resting_hr": [entry(ago(100), 50)],
                     "weight_kg": [entry(ago(100), 70)]],
-            estimateFTPFromCP: true, estimateCPFromRides: true, evidence: bare).snapshot(asOf: now)
+            estimates: [.ftp, .criticalPower], evidence: bare).snapshot(asOf: now)
         #expect(snap.criticalPower != nil)
         #expect(snap.criticalPowerConfidence == .rough)
         #expect(snap.cyclingFTPConfidence == .thin)
@@ -124,7 +124,7 @@ struct PerformanceHistoryTests {
         let history = PerformanceHistory(
             byKey: ["max_hr": [entry(ago(100), 190)], "weight_kg": [entry(ago(100), 70)],
                     "cycling_ftp": [entry(ago(50), 240)]],
-            estimateFTPFromCP: true, estimateCPFromRides: true, evidence: rides)
+            estimates: [.ftp, .criticalPower], evidence: rides)
         let snap = history.snapshot(asOf: now)
         #expect(snap.cyclingFTP == 240 && !snap.cyclingFTPIsEstimated)
         #expect(snap.criticalPower == nil)
@@ -189,7 +189,7 @@ struct PerformanceHistoryTests {
         let history = PerformanceHistory(
             byKey: ["max_hr": [entry(ago(100), 190)], "resting_hr": [entry(ago(100), 50)],
                     "weight_kg": [entry(ago(100), 70)]],
-            estimateFTPFromCP: false, estimateVO2maxFromRides: true, evidence: rides + [last])
+            estimates: [.cyclingVO2max], evidence: rides + [last])
         let moves = try #require(history.moves(["vo2max_cycling"])["vo2max_cycling"])
         let ride7 = try #require(moves.first { $0.activityID == "ride7" })
         let back = try #require(moves.last)
@@ -267,8 +267,7 @@ struct PerformanceHistoryTests {
     @Test func lthrSeriesRisesWithAnObservedEffort() {
         let history = PerformanceHistory(
             byKey: ["max_hr": [entry(ago(200), 190)]],
-            estimateFTPFromCP: false,
-            estimateLTHRFromHRMax: true,
+            estimates: [.runningLTHR],
             evidence: [run(ago(100), steady: 175, peak: 185)])
         // 0.85 * 190 = 161.5 -> 162 while nothing has ever qualified; the effort clears
         // the 0.84 * 190 = 159.6 gate, and a lone effort is its own quantile.
@@ -278,8 +277,7 @@ struct PerformanceHistoryTests {
     @Test func anEffortOlderThanTheWindowIsCarriedForwardNotDropped() {
         let history = PerformanceHistory(
             byKey: ["max_hr": [entry(ago(500), 190)]],
-            estimateFTPFromCP: false,
-            estimateLTHRFromHRMax: true,
+            estimates: [.runningLTHR],
             evidence: [run(ago(400), steady: 175, peak: 185)])
         // Outside the 365-day window the value holds at what the athlete last showed
         // rather than collapsing to the population fraction, which is a different
@@ -291,16 +289,14 @@ struct PerformanceHistoryTests {
         let history = PerformanceHistory(
             byKey: ["max_hr": [entry(ago(1), 195),
                                entry(ago(1), 206, rank: PerformanceHistory.manualRank)]],
-            estimateFTPFromCP: false,
-            estimateLTHRFromHRMax: true)
+            estimates: [.runningLTHR])
         #expect(history.snapshot(asOf: now).lactateThrHR == 175)   // 0.85 * 206 = 175.1
     }
 
     @Test func anImplausibleReadingIsNoEvidence() {
         let history = PerformanceHistory(
             byKey: ["max_hr": [entry(ago(200), 190)]],
-            estimateFTPFromCP: false,
-            estimateLTHRFromHRMax: true,
+            estimates: [.runningLTHR],
             // Peaking above the athlete's maximum is a sensor fault, not an effort.
             evidence: [run(ago(100), steady: 175, peak: 205)])
         // Only the fraction answers, falling with HRmax: 0.85 × 190 = 161.5 on the day it
@@ -357,8 +353,7 @@ struct PerformanceHistoryTests {
     @Test func theCyclingThresholdHRGatesOnWattsNotOnHeartRate() {
         let snap = PerformanceHistory(
             byKey: ["max_hr": [entry(ago(400), 206)]],
-            estimateFTPFromCP: false,
-            estimateCyclingLTHRFromRides: true,
+            estimates: [.cyclingLTHR],
             evidence: [ride(ago(60), watts: 300, hr: 170), ride(ago(50), watts: 295, hr: 170),
                        ride(ago(40), watts: 290, hr: 170), ride(ago(30), watts: 298, hr: 170),
                        // 168 W is 56 % of the 300 W best, under the 85 % gate.
@@ -374,8 +369,7 @@ struct PerformanceHistoryTests {
         let snap = PerformanceHistory(
             byKey: ["max_hr": [entry(ago(400), 206)],
                     "lactate_threshold_hr": [entry(ago(300), 182)]],
-            estimateFTPFromCP: false,
-            estimateCyclingLTHRFromRides: true).snapshot(asOf: now)
+            estimates: [.cyclingLTHR]).snapshot(asOf: now)
         #expect(snap.cyclingLactateThrHR == nil)
         #expect(!snap.cyclingLactateThrHRIsEstimated)
     }
@@ -430,9 +424,7 @@ struct PerformanceHistoryTests {
             byKey: ["max_hr": [entry(ago(400), 206)],
                     "resting_hr": [entry(ago(400), 48)],
                     "lactate_threshold_hr": lthr],
-            estimateFTPFromCP: false,
-            estimateLTPaceFromRuns: true,
-            estimateRunningVO2maxFromRuns: true,
+            estimates: [.thresholdPace, .runningVO2max],
             ltPaceFractionOverride: fraction,
             evidence: evidence)
     }
@@ -515,8 +507,7 @@ struct PerformanceHistoryTests {
             byKey: ["max_hr": [entry(ago(400), 206)],
                     "resting_hr": [entry(ago(400), 48)],
                     "vo2max_running": [entry(ago(120), 50)]],
-            estimateFTPFromCP: false,
-            estimateRunningVO2maxFromRuns: true,
+            estimates: [.runningVO2max],
             evidence: pacedRuns)
             .estimatedSeries("vo2max_running")
         let first = try #require(series.first)
@@ -528,7 +519,7 @@ struct PerformanceHistoryTests {
     /// keeps re-reporting, however recent that is.
     @Test func aManualMaxHRIsNotReplacedByALaterSyncedOne() {
         func maxHR(_ readings: [PerformanceHistory.Entry], asOf date: Date) -> Int? {
-            PerformanceHistory(byKey: ["max_hr": readings], estimateFTPFromCP: false)
+            PerformanceHistory(byKey: ["max_hr": readings], estimates: [])
                 .snapshot(asOf: date).maxHR
         }
         let manual = entry(ago(100), 204, rank: PerformanceHistory.manualRank)
@@ -546,8 +537,7 @@ struct PerformanceHistoryTests {
                 byKey: ["max_hr": [entry(ago(400), 204)],
                         "lactate_threshold_hr_cycling": [entry(ago(manualDaysAgo), 165,
                                                                rank: PerformanceHistory.manualRank)]],
-                estimateFTPFromCP: false,
-                estimateCyclingLTHRFromRides: true,
+                estimates: [.cyclingLTHR],
                 evidence: [.init(date: ago(30), steadyHR20: 0, peakHR: 185,
                                  submaxProfile: [1200: (watts: 297, hr: 171)], family: .bike)])
                 .snapshot(asOf: date)
@@ -561,8 +551,7 @@ struct PerformanceHistoryTests {
     @Test func aCyclingEffortDoesNotSetTheRunningLTHR() {
         let history = PerformanceHistory(
             byKey: ["max_hr": [entry(ago(200), 190)]],
-            estimateFTPFromCP: false,
-            estimateLTHRFromHRMax: true,
+            estimates: [.runningLTHR],
             evidence: [.init(date: ago(100), steadyHR20: 178, peakHR: 185, family: .bike)])
         // Cycling LTHR runs 5-10 bpm under running LTHR in the same athlete, so a ride
         // must not answer for a run. Only the fraction is left: 0.85 × today's HRmax,

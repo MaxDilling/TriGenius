@@ -191,9 +191,7 @@ struct WorkoutStreamDetail: View {
             var stats: [(label: String, value: String)] = []
             if let speed = ([model] + overlays).first(where: \.kind.isSpeed) {
                 let metres = speed.distance(in: vertex.map { 0...$0.end } ?? window)
-                stats.append(("Distance", speed.kind == .swimPace || metres < 1000
-                                          ? "\(Int(metres.rounded())) m"
-                                          : String(format: "%.2f km", metres / 1000)))
+                stats.append(("Distance", (speed.kind == .swimPace ? SportFamily.swim : .run).distanceLabel(metres / 1000)))
             }
             for other in overlays where other.kind != .elevation {
                 if let value = other.kind.summary(other.samples(in: window)) {
@@ -281,9 +279,7 @@ struct WorkoutStreamDetail: View {
         var parts = ["Z\(zone + 1)"]
         if let range = metric.rangeText(zone: zone, bounds: bounds) { parts.append(range) }
         if let seconds = model.zoneSeconds, zone < seconds.count, seconds[zone] > 0 {
-            let s = Int(seconds[zone].rounded())
-            parts.append(s >= 3600 ? String(format: "%dh %02dm", s / 3600, (s % 3600) / 60)
-                                   : String(format: "%dm %02ds", s / 60, s % 60))
+            parts.append(ZoneDistributionBar.time(seconds[zone]))
         }
         return parts.joined(separator: " · ")
     }

@@ -439,7 +439,7 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
         guard DateFormatter.ymd.date(from: start) != nil, start >= today else { return "✗ Error: start_date must be today or later, as YYYY-MM-DD." }
         var minute: Int?
         if let time = arguments["start_time"] as? String {
-            minute = WorkoutRecord.clockMinute(time)
+            minute = MinuteOfDay.parse(time)
             if minute == nil { return "✗ Error: start_time must be HH:MM." }
         }
         let until = arguments["until"] as? String

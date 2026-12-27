@@ -298,3 +298,16 @@ extension Double {
     /// A year's distance: "6,204". Swims too, which only a single session tells in metres.
     var yearKm: String { formatted(.number.precision(.fractionLength(0))) }
 }
+
+/// Ends a story's last page.
+struct WatchAgainButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Text("Watch Again").frame(maxWidth: .infinity) }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+            .fontWeight(.semibold)
+            .frame(maxWidth: 420)
+    }
+}

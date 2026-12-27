@@ -123,7 +123,7 @@ struct PlannedWorkoutDetailView: View {
                     }
                 }
             }
-            if workout.source != TrainingDataStore.raceSource {
+            if !workout.isRace {
                 ToolbarItem {
                     Menu {
                         if workout.deload != .applied {

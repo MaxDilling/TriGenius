@@ -31,8 +31,7 @@ enum WorkoutPayloadBuilder {
             data["steps"] = StrengthProgression.autoLoading(data["steps"] as? [[String: Any]] ?? [], all: autoWeights)
             return data
         }
-        let performed = (rec.details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]]
-        let rows = StrengthSets.rows(performed: performed ?? [])
+        let rows = StrengthSets.rows(details: rec.details)
         let plan = StrengthProgression.autoLoading(parseSteps(rec.stepsJSON) ?? [], all: autoWeights)
         if !rows.isEmpty {
             let steps = StrengthSets.plannedSteps(performed: rows, plan: plan)

@@ -233,13 +233,8 @@ nonisolated struct PerformanceHistory: Sendable {
     /// metricKey → readings, ascending by date.
     private let byKey: [String: [Entry]]
     /// Carried on the resolver so every consumer of `snapshot(asOf:)` sees the same
-    /// answer. Both are opt-ins: an estimate replaces the source's value only when
-    /// the athlete asked for it.
-    private let estimateVO2maxFromRides: Bool
-    private let estimateFTPFromCP: Bool
-    private let estimateCPFromRides: Bool
-    private let estimateLTPaceFromRuns: Bool
-    private let estimateRunningVO2maxFromRuns: Bool
+    /// answer.
+    private let estimates: Set<ThresholdEstimate>
     /// The share of reconstructed MAS held at threshold, in force for **every** date —
     /// the athlete's own measurement (`ltPaceFractionOverride`) or what their resolved
     /// LTHR implies.
@@ -272,11 +267,7 @@ nonisolated struct PerformanceHistory: Sendable {
         }
     }
 
-    init(byKey: [String: [Entry]], estimateFTPFromCP: Bool,
-         estimateVO2maxFromRides: Bool = false, estimateCPFromRides: Bool = false,
-         estimateLTHRFromHRMax: Bool = false, estimateLTPaceFromRuns: Bool = false,
-         estimateRunningVO2maxFromRuns: Bool = false,
-         estimateCyclingLTHRFromRides: Bool = false,
+    init(byKey: [String: [Entry]], estimates: Set<ThresholdEstimate> = [],
          /// The athlete's own %HRR at threshold, when they measured it in a threshold
          /// test. Nil derives the fraction from the resolved LTHR.
          ltPaceFractionOverride: Double? = nil,
@@ -285,21 +276,17 @@ nonisolated struct PerformanceHistory: Sendable {
          sessionDates: [Date] = []) {
         self.byKey = byKey.mapValues { $0.sorted { $0.date < $1.date } }
         self.hrZones = hrZones
-        self.estimateFTPFromCP = estimateFTPFromCP
-        self.estimateCPFromRides = estimateCPFromRides
-        self.estimateVO2maxFromRides = estimateVO2maxFromRides
-        self.estimateLTPaceFromRuns = estimateLTPaceFromRuns
-        self.estimateRunningVO2maxFromRuns = estimateRunningVO2maxFromRuns
+        self.estimates = estimates
         self.evidence = evidence.sorted { $0.date < $1.date }
-        if estimateVO2maxFromRides || estimateFTPFromCP || estimateCPFromRides {
+        if !estimates.isDisjoint(with: [.cyclingVO2max, .ftp, .criticalPower]) {
             cycling = buildCycling(sessionDates: sessionDates)
         }
-        if estimateLTPaceFromRuns || estimateRunningVO2maxFromRuns {
+        if !estimates.isDisjoint(with: [.thresholdPace, .runningVO2max]) {
             running = buildRunning(sessionDates: sessionDates)
         }
-        if estimateLTHRFromHRMax { runLTHR = buildLTHR(.heartRate) }
-        if estimateCyclingLTHRFromRides { bikeLTHR = buildLTHR(.power) }
-        guard estimateLTPaceFromRuns else { return }
+        if estimates.contains(.runningLTHR) { runLTHR = buildLTHR(.heartRate) }
+        if estimates.contains(.cyclingLTHR) { bikeLTHR = buildLTHR(.power) }
+        guard estimates.contains(.thresholdPace) else { return }
         if let ltPaceFractionOverride {
             ltPaceFraction = ltPaceFractionOverride
             return
@@ -479,7 +466,7 @@ nonisolated struct PerformanceHistory: Sendable {
         snap.restingHR = restingHR(asOf: anchor)
         snap.hrZones = hrZones
 
-        if estimateVO2maxFromRides, wanted("vo2max_cycling"), let track = cycling?.track,
+        if estimates.contains(.cyclingVO2max), wanted("vo2max_cycling"), let track = cycling?.track,
            let state = track.state(at: anchor),
            !manualStands("vo2max_cycling", asOf: date, over: track.lastObservation(at: anchor)) {
             snap.vo2maxCycling = exp(state.log)
@@ -492,11 +479,11 @@ nonisolated struct PerformanceHistory: Sendable {
         // stands when the estimate cannot be computed — a nil threshold silently drops TL
         // scoring. The evidence is checked first, so a posterior no key needs is not paid for.
         let cyclingEvidence = cycling?.lastEvidence(anchor)
-        let wantsCP = estimateCPFromRides && wanted("critical_power")
+        let wantsCP = estimates.contains(.criticalPower) && wanted("critical_power")
             && !manualStands("critical_power", asOf: date, over: cyclingEvidence)
-        let wantsWPrime = estimateCPFromRides && wanted("w_prime")
+        let wantsWPrime = estimates.contains(.criticalPower) && wanted("w_prime")
             && !manualStands("w_prime", asOf: date, over: cyclingEvidence)
-        let wantsFTP = estimateFTPFromCP && wanted("cycling_ftp")
+        let wantsFTP = estimates.contains(.ftp) && wanted("cycling_ftp")
             && !manualStands("cycling_ftp", asOf: date, over: cyclingEvidence)
         if wantsCP || wantsWPrime || wantsFTP, let cycling,
            let est = CriticalPowerEstimate.estimate(asOf: anchor, rides: cycling.floors, aerobic: aerobicCP) {
@@ -551,9 +538,9 @@ nonisolated struct PerformanceHistory: Sendable {
         // One reconstruction, two thresholds: MAS is LT pace in one unit and running
         // VO2max in another, so it is resolved once here and read by both opt-ins.
         let runEvidence = running?.track.lastObservation(at: anchor)
-        let wantsPace = estimateLTPaceFromRuns && wanted("lactate_threshold_speed")
+        let wantsPace = estimates.contains(.thresholdPace) && wanted("lactate_threshold_speed")
             && !manualStands("lactate_threshold_speed", asOf: date, over: runEvidence)
-        let wantsVO2 = estimateRunningVO2maxFromRuns && wanted("vo2max_running")
+        let wantsVO2 = estimates.contains(.runningVO2max) && wanted("vo2max_running")
             && !manualStands("vo2max_running", asOf: date, over: runEvidence)
         if wantsPace || wantsVO2, let running, let state = running.state(at: anchor) {
             let mas = exp(state.log), confidence = running.track.confidence(at: anchor)
@@ -643,8 +630,8 @@ nonisolated struct PerformanceHistory: Sendable {
         var dates: Set<Date>
         switch key {
         case "vo2max_cycling", "cycling_ftp", "critical_power", "w_prime":
-            guard key == "vo2max_cycling" ? estimateVO2maxFromRides
-                : key == "cycling_ftp" ? estimateFTPFromCP : estimateCPFromRides else { return nil }
+            guard key == "vo2max_cycling" ? estimates.contains(.cyclingVO2max)
+                : key == "cycling_ftp" ? estimates.contains(.ftp) : estimates.contains(.criticalPower) else { return nil }
             // Every ride moves the filter or the floors, and between rides the level still
             // detrains and floors age out — so a weekly grid on top of the rides.
             dates = readingDates([key])
@@ -659,8 +646,8 @@ nonisolated struct PerformanceHistory: Sendable {
             guard let track = key == "lactate_threshold_hr" ? runLTHR : bikeLTHR else { return nil }
             dates = readingDates(["max_hr", key]).union(track.changeDates)
         case "lactate_threshold_speed", "vo2max_running":
-            guard key == "vo2max_running" ? estimateRunningVO2maxFromRuns
-                                          : estimateLTPaceFromRuns else { return nil }
+            guard key == "vo2max_running" ? estimates.contains(.runningVO2max)
+                                          : estimates.contains(.thresholdPace) else { return nil }
             // As for rides: every run moves the filter, and between runs it still detrains.
             dates = readingDates([key])
             let runs = evidence.filter { $0.family == .run && !$0.paceProfile.isEmpty }.map(\.date)
@@ -757,13 +744,13 @@ nonisolated struct PerformanceHistory: Sendable {
             }
         }
 
-        if estimateVO2maxFromRides, keys.contains("vo2max_cycling") {
+        if estimates.contains(.cyclingVO2max), keys.contains("vo2max_cycling") {
             addUpdates("vo2max_cycling", cycling?.track, .bike) { $0 }
         }
-        if estimateRunningVO2maxFromRuns, keys.contains("vo2max_running") {
+        if estimates.contains(.runningVO2max), keys.contains("vo2max_running") {
             addUpdates("vo2max_running", running?.track, .run, value: VO2maxEstimate.running)
         }
-        if estimateLTPaceFromRuns, keys.contains("lactate_threshold_speed"), let ltPaceFraction {
+        if estimates.contains(.thresholdPace), keys.contains("lactate_threshold_speed"), let ltPaceFraction {
             // Off the published 1 s/km grid, on which most moves would round away.
             addUpdates("lactate_threshold_speed", running?.track, .run) { $0 * ltPaceFraction }
         }
@@ -787,9 +774,9 @@ nonisolated struct PerformanceHistory: Sendable {
         _ keys: [String], of activityID: String?, since start: Date,
         _ add: (String, String, Date, Double?, Date?, Double?, Date?) -> Void
     ) {
-        let wantsCP = estimateCPFromRides && keys.contains("critical_power")
-        let wantsWPrime = estimateCPFromRides && keys.contains("w_prime")
-        let wantsFTP = estimateFTPFromCP && keys.contains("cycling_ftp")
+        let wantsCP = estimates.contains(.criticalPower) && keys.contains("critical_power")
+        let wantsWPrime = estimates.contains(.criticalPower) && keys.contains("w_prime")
+        let wantsFTP = estimates.contains(.ftp) && keys.contains("cycling_ftp")
         guard wantsCP || wantsWPrime || wantsFTP, let cycling else { return }
         let index = Dictionary(zip(cycling.track.ids, cycling.track.ids.indices)) { $1 }
         var floors = 0

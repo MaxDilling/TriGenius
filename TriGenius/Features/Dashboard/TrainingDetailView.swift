@@ -528,7 +528,7 @@ struct TrainingDetailView: View {
 
     @ViewBuilder
     private func strengthCard(_ details: [String: Any]) -> some View {
-        let rows = StrengthSets.rows(performed: (details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]] ?? [])
+        let rows = StrengthSets.rows(details: details)
         if !rows.isEmpty {
             let corrected = record.completedActivityId.hasPrefix("app:") || record.overridesJSON.jsonObject?["strength"] != nil
             let plan = WorkoutPayloadBuilder.parseSteps(record.stepsJSON) ?? []

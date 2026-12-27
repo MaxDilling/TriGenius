@@ -56,9 +56,8 @@ extension TrainingDataStore {
             return resolved.history
         }
         let perf = Perf.begin("performanceHistory"); defer { Perf.end(perf) }
-        let cyclingEstimate = settings.vo2max || settings.ftp || settings.cp
-        let wantsSessions = cyclingEstimate || settings.ltPace || settings.runVO2
-        let wantsEvidence = wantsSessions || settings.lthr || settings.bikeLTHR
+        let wantsEvidence = !settings.estimates.isEmpty
+        let wantsSessions = !settings.estimates.isSubset(of: [.runningLTHR, .cyclingLTHR])
 
         // Order-independent, so two fetches of the same rows agree.
         var fingerprint = 0
@@ -120,13 +119,7 @@ extension TrainingDataStore {
         if wantsSessions { sessions += incoming.map(\.date) }
         let history = PerformanceHistory(
             byKey: byKey,
-            estimateFTPFromCP: settings.ftp,
-            estimateVO2maxFromRides: settings.vo2max,
-            estimateCPFromRides: settings.cp,
-            estimateLTHRFromHRMax: settings.lthr,
-            estimateLTPaceFromRuns: settings.ltPace,
-            estimateRunningVO2maxFromRuns: settings.runVO2,
-            estimateCyclingLTHRFromRides: settings.bikeLTHR,
+            estimates: settings.estimates,
             ltPaceFractionOverride: settings.fraction,
             hrZones: settings.hrZones,
             evidence: observations,
@@ -248,7 +241,7 @@ extension TrainingDataStore {
     /// What a resolution was resolved under: the calculation opt-ins and the LT-pace
     /// fraction, which move every threshold without a row being written.
     struct Key: Equatable {
-        let ftp, cp, vo2max, lthr, ltPace, runVO2, bikeLTHR: Bool
+        let estimates: Set<ThresholdEstimate>
         let fraction: Double?
         let hrZones: HRZones
     }
@@ -283,14 +276,7 @@ extension TrainingDataStore {
     }
 
     func resolvedUnder() -> Key {
-        func on(_ key: String) -> Bool { UserDefaults.standard.bool(forKey: key) }
-        return Key(ftp: on(AppSettings.estimateFTPFromCPKey), cp: on(AppSettings.estimateCPFromRidesKey),
-                   vo2max: on(AppSettings.estimateVO2maxFromRidesKey),
-                   lthr: on(AppSettings.estimateLTHRFromHRMaxKey),
-                   ltPace: on(AppSettings.estimateLTPaceFromRunsKey),
-                   runVO2: on(AppSettings.estimateRunningVO2maxFromRunsKey),
-                   bikeLTHR: on(AppSettings.estimateCyclingLTHRFromRidesKey),
-                   fraction: AppSettings.storedLTPaceFraction, hrZones: .current)
+        Key(estimates: ThresholdEstimate.stored, fraction: AppSettings.storedLTPaceFraction, hrZones: .current)
     }
 
     private func seriesTask(_ key: String) -> Task<[String: [MetricPoint]], Never> {
@@ -326,8 +312,7 @@ extension TrainingDataStore {
 
     /// Start the expensive series before anyone opens them.
     func prewarmSeries() {
-        let settings = resolvedUnder()
-        guard settings.cp || settings.ftp else { return }
+        guard !resolvedUnder().estimates.isDisjoint(with: [.criticalPower, .ftp]) else { return }
         _ = seriesTask(PerformanceHistory.cpPosteriorKeys[0])
     }
 

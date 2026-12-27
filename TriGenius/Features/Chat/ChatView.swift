@@ -967,102 +967,69 @@ private struct LongTermAdviceView: View {
     }
 }
 
-// MARK: - Thinking Bubble (Debug Mode)
+// MARK: - Debug Bubbles (Debug Mode)
 
-/// The model's reasoning trace, one collapsed row per turn. Collapsed it shows
-/// only a live character count while the trace streams in; expanding reveals
-/// the full text.
 private struct ThinkingBubble: View {
     let message: ChatMessage
-    @State private var expanded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button {
-                withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "brain")
-                        .font(.caption2)
-                    Text("thinking · \(message.text.count)")
-                        .font(.system(.caption, design: .monospaced))
-                        .fontWeight(.semibold)
-                    Spacer()
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                        .font(.caption2)
-                }
-                .foregroundStyle(.purple)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if expanded {
-                Text(message.text)
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-            }
+        DebugBubble(title: "thinking · \(message.text.count)", icon: "brain", tint: .purple) {
+            Text(message.text)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Color.purple.opacity(0.08))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.purple.opacity(0.25), lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.horizontal, 8)
     }
 }
 
-// MARK: - Tool Call Bubble (Debug Mode)
-
 private struct ToolCallBubble: View {
     let message: ChatMessage
-    @State private var expanded = false
 
-    private var event: CoachToolEvent? { message.toolEvent }
+    var body: some View {
+        DebugBubble(title: message.toolEvent?.name ?? message.text, icon: "wrench.and.screwdriver.fill", tint: Theme.Palette.warning) {
+            if let event = message.toolEvent {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("args: \(event.argumentsJSON)")
+                    Text("→ \(event.resultPreview)").foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+/// A row that opens to show what the coach did behind a reply.
+private struct DebugBubble<Content: View>: View {
+    let title: String
+    let icon: String
+    let tint: Color
+    @ViewBuilder let content: Content
+    @State private var expanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button {
                 withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
             } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "wrench.and.screwdriver.fill")
-                        .font(.caption2)
-                    Text(event?.name ?? message.text)
-                        .font(.system(.caption, design: .monospaced))
-                        .fontWeight(.semibold)
+                HStack(spacing: Theme.Spacing.s) {
+                    Image(systemName: icon).font(.caption2)
+                    Text(title).font(.system(.caption, design: .monospaced)).fontWeight(.semibold)
                     Spacer()
-                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                        .font(.caption2)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption2)
                 }
-                .foregroundStyle(Theme.Palette.warning)
-                .contentShape(Rectangle())
+                .foregroundStyle(tint)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
-
-            if expanded, let event {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("args: \(event.argumentsJSON)")
-                    Text("→ \(event.resultPreview)")
-                        .foregroundStyle(.secondary)
-                }
-                .font(.system(.caption2, design: .monospaced))
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if expanded {
+                content
+                    .font(.system(.caption2, design: .monospaced))
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Theme.Palette.warning.opacity(0.08))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Theme.Palette.warning.opacity(0.25), lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.horizontal, 8)
+        .padding(.horizontal, Theme.Spacing.m)
+        .padding(.vertical, Theme.Spacing.s)
+        .background(tint.opacity(0.08), in: .rect(cornerRadius: 12, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(tint.opacity(0.25), lineWidth: 1) }
+        .padding(.horizontal, Theme.Spacing.s)
     }
 }
 

@@ -106,7 +106,7 @@ struct ZoneDistributionBar: View {
         Int(label.dropFirst()).flatMap { (1...5).contains($0) ? $0 - 1 : nil }
     }
 
-    private static func time(_ seconds: Double) -> String {
+    static func time(_ seconds: Double) -> String {
         let total = Int(seconds.rounded())
         return total >= 60 ? durationHM(seconds / 60) : "\(total)s"
     }

@@ -335,16 +335,7 @@ struct WorkoutEditorSheet: View {
             sportPicker
             if !isTemplate {
                 DatePicker("Date", selection: $draft.date, displayedComponents: .date)
-                LabeledContent("Time") {
-                    HStack {
-                        if draft.startMinute != nil {
-                            Button("Clear") { draft.startMinute = nil }.buttonStyle(.borderless)
-                        }
-                        DatePicker("Time", selection: startTime, displayedComponents: .hourAndMinute)
-                            .labelsHidden()
-                            .opacity(draft.startMinute == nil ? 0.5 : 1)
-                    }
-                }
+                OptionalTimeRow("Time", minute: $draft.startMinute)
             }
             durationField
             // Yoga, cardio and other can carry a distance (e.g. a hike logged as
@@ -385,22 +376,8 @@ struct WorkoutEditorSheet: View {
         HStack {
             DatePicker("Date", selection: $draft.date, displayedComponents: .date).labelsHidden()
             Spacer()
-            if draft.startMinute == nil {
-                Button("Add Time") { draft.startMinute = min((MinuteOfDay.of(.now) / 15 + 1) * 15, 23 * 60 + 45) }
-                    .buttonStyle(.borderless)
-            } else {
-                DatePicker("Time", selection: startTime, displayedComponents: .hourAndMinute).labelsHidden()
-                Button("Remove Time", systemImage: "xmark.circle.fill") { draft.startMinute = nil }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.tertiary)
-            }
+            OptionalTimePicker(minute: $draft.startMinute) { min((MinuteOfDay.of(.now) / 15 + 1) * 15, 23 * 60 + 45) }
         }
-    }
-
-    private var startTime: Binding<Date> {
-        Binding(get: { MinuteOfDay.date(draft.startMinute ?? 0, on: draft.date) },
-                set: { draft.startMinute = MinuteOfDay.of($0) })
     }
 
     /// Distance is stored in meters; the field shows km for land sports, meters

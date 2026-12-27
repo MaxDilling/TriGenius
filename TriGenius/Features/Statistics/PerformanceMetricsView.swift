@@ -211,12 +211,7 @@ struct PerformanceMetric: Identifiable {
     }
     /// Inverse of `paceFromSpeed`: parse "m:ss" pace over `distanceM` back into m/s.
     private static func speedFromPace(_ distanceM: Double) -> (String) -> Double? {
-        { text in
-            let parts = text.split(separator: ":", maxSplits: 1)
-            guard parts.count == 2, let m = Int(parts[0]), let s = Int(parts[1]), s < 60 else { return nil }
-            let secs = Double(m * 60 + s)
-            return secs > 0 ? distanceM / secs : nil
-        }
+        { text in MMSS.parse(text).flatMap { $0 > 0 ? distanceM / Double($0) : nil } }
     }
 }
 

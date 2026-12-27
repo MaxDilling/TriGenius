@@ -183,92 +183,18 @@ final class AppSettings: ObservableObject {
     static let crossTrainingCreditKey = "cross_training_credit"
     static let defaultCrossTrainingCredit = 0.5
 
-    /// Derive cycling FTP from the critical-power estimate (`CriticalPowerEstimate.ftp`),
-    /// for watches that never compute one. Off by default — it replaces the synced value,
-    /// so the athlete opts in. Read by `TrainingDataStore` (outside SwiftUI) via
-    /// `estimateFTPFromCPKey`.
-    @Published var estimateFTPFromCP: Bool {
-        didSet {
-            UserDefaults.standard.set(estimateFTPFromCP, forKey: Self.estimateFTPFromCPKey)
-            AthleteSettingsSync.didChange(Self.estimateFTPFromCPKey)
-        }
-    }
-    static let estimateFTPFromCPKey = "estimate_ftp_from_cp"
+    /// The markers the app calculates instead of taking the synced value.
+    @Published private var estimates: Set<ThresholdEstimate>
 
-    /// Estimate cycling critical power and W′ from rides (`CriticalPowerEstimate`). No
-    /// source reports either, so the switch only decides whether they are shown. Read by
-    /// `TrainingDataStore` via `estimateCPFromRidesKey`.
-    @Published var estimateCPFromRides: Bool {
-        didSet {
-            UserDefaults.standard.set(estimateCPFromRides, forKey: Self.estimateCPFromRidesKey)
-            AthleteSettingsSync.didChange(Self.estimateCPFromRidesKey)
+    subscript(estimate: ThresholdEstimate) -> Bool {
+        get { estimates.contains(estimate) }
+        set {
+            guard newValue != estimates.contains(estimate) else { return }
+            if newValue { estimates.insert(estimate) } else { estimates.remove(estimate) }
+            UserDefaults.standard.set(newValue, forKey: estimate.rawValue)
+            AthleteSettingsSync.didChange(estimate.rawValue)
         }
     }
-    static let estimateCPFromRidesKey = "estimate_cp_from_rides"
-
-    /// Reconstruct cycling VO₂max from submaximal rides (`VO2maxEstimate`). Separate
-    /// from the FTP switch because the two are independently useful: a watch may report
-    /// a VO₂max worth keeping while its FTP is a placeholder, or the reverse.
-    @Published var estimateVO2maxFromRides: Bool {
-        didSet {
-            UserDefaults.standard.set(estimateVO2maxFromRides, forKey: Self.estimateVO2maxFromRidesKey)
-            AthleteSettingsSync.didChange(Self.estimateVO2maxFromRidesKey)
-        }
-    }
-    static let estimateVO2maxFromRidesKey = "estimate_vo2max_from_rides"
-
-    /// Derive LTHR from the athlete's max HR plus sustained efforts in their history
-    /// (`LTHREstimate`), for watches that never detect one. Off by default; when on it
-    /// *replaces* the source's LTHR, which is the point — the stored one is typically
-    /// absent or a hand-entered placeholder. Read by `TrainingDataStore` via
-    /// `estimateLTHRFromHRMaxKey`.
-    @Published var estimateLTHRFromHRMax: Bool {
-        didSet {
-            UserDefaults.standard.set(estimateLTHRFromHRMax, forKey: Self.estimateLTHRFromHRMaxKey)
-            AthleteSettingsSync.didChange(Self.estimateLTHRFromHRMaxKey)
-        }
-    }
-    static let estimateLTHRFromHRMaxKey = "estimate_lthr_from_hrmax"
-
-    /// Reconstruct the **cycling** threshold HR from power-gated rides (`LTHREstimate`
-    /// with `Gate.power`). A separate value, not a variant of the running one: cycling
-    /// LTHR runs 5–10 bpm lower in the same athlete, and no watch publishes it — Garmin's
-    /// is Firstbeat's, detected while running. Read by `TrainingDataStore` via
-    /// `estimateCyclingLTHRFromRidesKey`.
-    @Published var estimateCyclingLTHRFromRides: Bool {
-        didSet {
-            UserDefaults.standard.set(estimateCyclingLTHRFromRides,
-                                      forKey: Self.estimateCyclingLTHRFromRidesKey)
-            AthleteSettingsSync.didChange(Self.estimateCyclingLTHRFromRidesKey)
-        }
-    }
-    static let estimateCyclingLTHRFromRidesKey = "estimate_cycling_lthr_from_rides"
-
-    /// Reconstruct the running threshold pace from ordinary runs (`LTPaceEstimate`),
-    /// for watches that report none or a broken one. Off by default; when on it
-    /// *replaces* the source's value. Needs max HR and resting HR. Read by
-    /// `TrainingDataStore` via `estimateLTPaceFromRunsKey`.
-    @Published var estimateLTPaceFromRuns: Bool {
-        didSet {
-            UserDefaults.standard.set(estimateLTPaceFromRuns, forKey: Self.estimateLTPaceFromRunsKey)
-            AthleteSettingsSync.didChange(Self.estimateLTPaceFromRunsKey)
-        }
-    }
-    static let estimateLTPaceFromRunsKey = "estimate_lt_pace_from_runs"
-
-    /// Reconstruct running VO2max from ordinary runs. The same MAS the threshold pace
-    /// rests on, read through the ACSM running economy equation — one reconstruction in
-    /// two units, so the two can never describe different athletes. Separate from the
-    /// pace opt-in because a watch that reports a usable VO2max may still report no
-    /// threshold pace, and vice versa.
-    @Published var estimateRunningVO2maxFromRuns: Bool {
-        didSet {
-            UserDefaults.standard.set(estimateRunningVO2maxFromRuns,
-                                      forKey: Self.estimateRunningVO2maxFromRunsKey)
-            AthleteSettingsSync.didChange(Self.estimateRunningVO2maxFromRunsKey)
-        }
-    }
-    static let estimateRunningVO2maxFromRunsKey = "estimate_running_vo2max_from_runs"
 
     /// The athlete's own LT speed as a fraction of reconstructed MAS. Unlike the
     /// cycling constant this is a property of the athlete — the two reference athletes
@@ -339,13 +265,7 @@ final class AppSettings: ObservableObject {
         openRouterSummaryModel = UserDefaults.standard.string(forKey: "openrouter_summary_model") ?? Self.availableSummaryModels[0].model
         openRouterPlanModel = UserDefaults.standard.string(forKey: "openrouter_plan_model") ?? Self.defaultPlanModel
         openRouterWebSearch = UserDefaults.standard.bool(forKey: "openrouter_web_search")
-        estimateFTPFromCP = UserDefaults.standard.bool(forKey: Self.estimateFTPFromCPKey)
-        estimateCPFromRides = UserDefaults.standard.bool(forKey: Self.estimateCPFromRidesKey)
-        estimateVO2maxFromRides = UserDefaults.standard.bool(forKey: Self.estimateVO2maxFromRidesKey)
-        estimateLTHRFromHRMax = UserDefaults.standard.bool(forKey: Self.estimateLTHRFromHRMaxKey)
-        estimateCyclingLTHRFromRides = UserDefaults.standard.bool(forKey: Self.estimateCyclingLTHRFromRidesKey)
-        estimateLTPaceFromRuns = UserDefaults.standard.bool(forKey: Self.estimateLTPaceFromRunsKey)
-        estimateRunningVO2maxFromRuns = UserDefaults.standard.bool(forKey: Self.estimateRunningVO2maxFromRunsKey)
+        estimates = ThresholdEstimate.stored
         ltPaceFractionOfMAS = UserDefaults.standard.double(forKey: Self.ltPaceFractionOfMASKey)
         hrZones = .current
         readSources = Self.loadReadSources()
@@ -369,13 +289,7 @@ final class AppSettings: ObservableObject {
     /// differs is assigned: a setter uploads its value, and one this device never set
     /// must not reach the cloud.
     func reloadAthleteSettings() {
-        assign(\.estimateFTPFromCP, UserDefaults.standard.bool(forKey: Self.estimateFTPFromCPKey))
-        assign(\.estimateCPFromRides, UserDefaults.standard.bool(forKey: Self.estimateCPFromRidesKey))
-        assign(\.estimateVO2maxFromRides, UserDefaults.standard.bool(forKey: Self.estimateVO2maxFromRidesKey))
-        assign(\.estimateLTHRFromHRMax, UserDefaults.standard.bool(forKey: Self.estimateLTHRFromHRMaxKey))
-        assign(\.estimateCyclingLTHRFromRides, UserDefaults.standard.bool(forKey: Self.estimateCyclingLTHRFromRidesKey))
-        assign(\.estimateLTPaceFromRuns, UserDefaults.standard.bool(forKey: Self.estimateLTPaceFromRunsKey))
-        assign(\.estimateRunningVO2maxFromRuns, UserDefaults.standard.bool(forKey: Self.estimateRunningVO2maxFromRunsKey))
+        for estimate in ThresholdEstimate.allCases { self[estimate] = UserDefaults.standard.bool(forKey: estimate.rawValue) }
         assign(\.ltPaceFractionOfMAS, UserDefaults.standard.double(forKey: Self.ltPaceFractionOfMASKey))
         assign(\.hrZones, .current)
     }
