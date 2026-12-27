@@ -93,7 +93,7 @@ struct ThisWeekView: View {
                 if settings.gamification {
                     HStack(spacing: Theme.Spacing.s) {
                         StreakCount(streak: streak)
-                        StreakMascot(mood: streak.mood, width: 76, facesLeft: true)
+                        StreakMascot(mood: streak.mood(), width: 76, facesLeft: true)
                     }
                 }
             }

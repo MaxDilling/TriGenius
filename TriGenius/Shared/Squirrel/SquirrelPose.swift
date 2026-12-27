@@ -32,6 +32,8 @@ nonisolated struct SquirrelPose {
     var lid = 0.0
     /// From a smile to a laugh with the eyes shut.
     var joy = 0.0
+    /// The ears hang, the eyes droop at the outside and the mouth turns down.
+    var sorrow = 0.0
     /// The tail lies around the body instead of standing behind it.
     var isCurledUp = false
     /// The front arm comes round from behind the body, from the elbow on before the belly.
@@ -52,7 +54,7 @@ nonisolated struct SquirrelPose {
                             tilt: mix(tilt, other.tilt), turn: mix(turn, other.turn),
                             backLeg: mix(backLeg, other.backLeg), frontLeg: mix(frontLeg, other.frontLeg),
                             backArm: mix(backArm, other.backArm), frontArm: mix(frontArm, other.frontArm),
-                            acorn: held, lid: mix(lid, other.lid), joy: mix(joy, other.joy),
+                            acorn: held, lid: mix(lid, other.lid), joy: mix(joy, other.joy), sorrow: mix(sorrow, other.sorrow),
                             isCurledUp: isCurledUp, reachesAround: reachesAround)
     }
 }
@@ -89,6 +91,14 @@ nonisolated extension SquirrelPose {
         backLeg: ready.backLeg, frontLeg: ready.frontLeg,
         backArm: [(-5, -32, 4.6), (-6, -22, 4.4), (5, -17.5, 4)], frontArm: [(18, -32, 4.6), (21, -22, 4.4), (12, -17.5, 4)],
         acorn: (40, -7.5, 62), reachesAround: true)
+
+    /// Slumped, the tail hanging, looking at the acorn it didn't get to put away.
+    static let sad = SquirrelPose(
+        tail: [(-10, -7, 6), (-26, -9, 11), (-38, -22, 15), (-41, -38, 15.5), (-48, -48, 13), (-55, -45, 10), (-58.5, -36, 7), (-60, -28, 4)],
+        body: [(9, -38, 10), (7, -29, 15), (3, -19, 18.5), (2, -17, 17.5)], head: CGPoint(x: 11, y: -48), tilt: 8, turn: 0.8,
+        backLeg: ready.backLeg, frontLeg: ready.frontLeg,
+        backArm: [(-4, -29, 4.6), (-5, -20, 4.4), (6, -14.5, 4)], frontArm: [(20, -29, 4.6), (22, -20, 4.4), (14, -14.5, 4)],
+        acorn: (40, -7.5, 62), sorrow: 1, reachesAround: true)
 
     /// Hopping along with an acorn in its paws.
     static let carrying = SquirrelPose(

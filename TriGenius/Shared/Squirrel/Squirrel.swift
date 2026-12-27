@@ -98,7 +98,11 @@ nonisolated struct Squirrel {
     private func head(_ context: GraphicsContext) {
         var c = context
         c.concatenate(headPlace)
-        for ear in Self.ears {
+        for (side, ear) in zip([-1.0, 1], Self.ears) {
+            var c = c
+            c.translateBy(x: 12.5 * side, y: -11)
+            c.rotate(by: .degrees(48 * side * pose.sorrow))
+            c.translateBy(x: -12.5 * side, y: 11)
             c.fill(ear.ear, with: .color(coat.fur))
             c.fill(ear.tuft, with: .color(coat.shade))
             c.fill(ear.inside, with: .color(Self.earInside))
@@ -119,7 +123,10 @@ nonisolated struct Squirrel {
         for side in [-15.0, 15] {
             inside.fill(Path(ellipseIn: CGRect(x: x + side - 3.6, y: 5, width: 7.2, height: 4.8)), with: .color(Self.blush.opacity(0.45)))
         }
-        for side in [-10.0, 10] { eye(c, x: x + side) }
+        for side in [-10.0, 10] {
+            eye(c, x: x + side)
+            if pose.sorrow > 0 { droop(c, x: x + side, side: side.sign == .minus ? -1 : 1) }
+        }
         mouth(c, x: x)
     }
 
@@ -150,7 +157,36 @@ nonisolated struct Squirrel {
         dot(-1.4, 2.4, 1.6, 1.6, .white.opacity(0.8))
     }
 
+    /// The lid falling over the outer corner of the eye.
+    private func droop(_ c: GraphicsContext, x: Double, side: Double) {
+        let inner = CGPoint(x: x - 5.4 * side, y: -5.4), outer = CGPoint(x: x + 5.8 * side, y: -5.4 + 6.4 * pose.sorrow)
+        let lid = Path { path in
+            path.move(to: inner)
+            path.addQuadCurve(to: outer, control: CGPoint(x: x + 1.5 * side, y: -4.6))
+            path.addLine(to: CGPoint(x: x + 5.8 * side, y: -5.6))
+            path.closeSubpath()
+        }
+        // Only over the eye: the headband is right above it.
+        var eye = c
+        eye.clip(to: Path(ellipseIn: CGRect(x: x - 4.6, y: -4.9, width: 9.2, height: 11.4)))
+        eye.fill(lid, with: .color(coat.fur))
+        let edge = Path { path in
+            path.move(to: inner)
+            path.addQuadCurve(to: outer, control: CGPoint(x: x + 1.5 * side, y: -4.6))
+        }
+        c.stroke(edge, with: .color(coat.shade), style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+    }
+
     private func mouth(_ c: GraphicsContext, x: Double) {
+        let nose = Path(roundedRect: CGRect(x: x - 2.8, y: 4.2, width: 5.6, height: 4), cornerRadius: 2)
+        guard pose.sorrow < 0.5 else {
+            let frown = Path { path in
+                path.move(to: CGPoint(x: x - 4, y: 13.4))
+                path.addQuadCurve(to: CGPoint(x: x + 4, y: 13.4), control: CGPoint(x: x, y: 13.4 - 5 * pose.sorrow))
+            }
+            c.stroke(frown, with: .color(Self.ink), style: StrokeStyle(lineWidth: 1.9, lineCap: .round))
+            return c.fill(nose, with: .color(Self.ink))
+        }
         let joy = pose.joy, half = 4.4 + 1.2 * joy, corner = 9.4 - 0.4 * joy
         // The upper lip is the smile's "w", whatever the mouth does below it.
         let mouth = Path { path in
@@ -170,7 +206,7 @@ nonisolated struct Squirrel {
         }
         c.fill(Path(roundedRect: CGRect(x: x - 1.9, y: 9.4, width: 3.8, height: 3.4), cornerRadius: 1.1), with: .color(.white))
         c.stroke(mouth, with: .color(Self.ink), style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
-        c.fill(Path(roundedRect: CGRect(x: x - 2.8, y: 4.2, width: 5.6, height: 4), cornerRadius: 2), with: .color(Self.ink))
+        c.fill(nose, with: .color(Self.ink))
     }
 
     // MARK: Acorn

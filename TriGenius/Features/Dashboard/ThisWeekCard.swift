@@ -16,9 +16,9 @@ struct ThisWeekCard: View {
     let onPlan: (() -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             NavigationLink { ThisWeekView() } label: {
-                VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     HStack(spacing: Theme.Spacing.s) {
                         HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
                             Text(DashboardSection.thisWeek.displayName).font(.headline)
@@ -29,6 +29,7 @@ struct ThisWeekCard: View {
                         if isPlayful { StreakCount(streak: streak) }
                         Chevron()
                     }
+                    .padding(.top, -Theme.Spacing.titleTuck)
                     if let week, hasRings { rings(week) }
                     if plan == nil { sentence }
                 }
@@ -57,7 +58,7 @@ struct ThisWeekCard: View {
 
     private var sentence: some View {
         HStack(spacing: Theme.Spacing.s) {
-            if isPlayful { StreakMascot(mood: streak.mood, width: 50, facesLeft: false) }
+            if isPlayful { StreakMascot(mood: streak.mood(), width: 50, facesLeft: false) }
             Text(message.text()).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -79,7 +80,7 @@ private struct WeekRing: View {
 
     var body: some View {
         let done = WeeklyAmount(projection.actualTSS, of: family)
-        VStack(spacing: Theme.Spacing.xs) {
+        VStack(spacing: Theme.Spacing.s) {
             VolumeArcs(family: family, done: fraction(projection.actualTSS),
                        credited: fraction(projection.actualTSS + projection.creditedTSS),
                        planned: fraction(projection.projectedTSS + projection.projectedCreditTSS))

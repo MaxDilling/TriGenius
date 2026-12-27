@@ -2,14 +2,15 @@ import Foundation
 import Testing
 @testable import TriGenius
 
-// Which mood the running week gives the mascot; no state of it is a sad one.
+// Which mood the running week gives the mascot: sad only once the weekend has come.
 
 private let monday = TrainingVolume.weekStart(of: Date(timeIntervalSince1970: 1_700_000_000))
 
 /// The running week with `done` of its `goal` points done and `ahead` still planned.
-@MainActor private func mood(_ done: Double, of goal: Double, ahead: Double = 0, isBreak: Bool = false) -> StreakMascot.Mood {
-    PlanStreak(goals: [monday: goal], done: [monday: done], breaks: isBreak ? [monday] : [], ahead: ahead,
-               isSynced: true, today: monday).mood
+@MainActor private func mood(_ done: Double, of goal: Double, ahead: Double = 0, isBreak: Bool = false, day: Int = 0) -> StreakMascot.Mood {
+    let today = Calendar.current.date(byAdding: .day, value: day, to: monday)!
+    return PlanStreak(goals: [monday: goal], done: [monday: done], breaks: isBreak ? [monday] : [], ahead: ahead,
+               isSynced: true, today: today).mood(today: today)
 }
 
 @Test @MainActor func theMascotsMoodFollowsTheRunningWeek() {
@@ -19,6 +20,10 @@ private let monday = TrainingVolume.weekStart(of: Date(timeIntervalSince1970: 1_
     #expect(mood(0, of: 0) == .waiting)
     // Out of reach: 140 are missing, 100 are planned.
     #expect(mood(100, of: 300, ahead: 100) == .waiting)
+    #expect(mood(100, of: 300, ahead: 100, day: 4) == .waiting)
+    #expect(mood(100, of: 300, ahead: 100, day: 5) == .sad)
+    #expect(mood(100, of: 300, ahead: 200, day: 6) == .ready)
+    #expect(mood(0, of: 0, day: 6) == .waiting)
 }
 
 /// A blend pairs the knots: with fewer on one side the rest of the line would be missing.

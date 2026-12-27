@@ -19,8 +19,10 @@ struct StreakMascot: View {
         case proud
         /// A break pinned in the season plan.
         case resting
-        /// Nothing to do this week: nothing planned, or the week is out of reach.
+        /// Nothing to hold on to: no goal, or not enough planned with days left to change that.
         case waiting
+        /// The weekend has come and what is planned no longer reaches the goal.
+        case sad
     }
 
     /// A nod, a flick of the tail and a blink when it appears or its mood changes, then it is still.
@@ -70,12 +72,15 @@ struct StreakMascot: View {
 }
 
 extension PlanStreak {
-    /// Read off the running week, as `ThisWeek.message` words it.
-    var mood: StreakMascot.Mood {
-        switch current?.state {
+    /// Read off the running week, as `ThisWeek.message` words it. An unplanned week starts
+    /// out of reach, so it takes the weekend to be sad about it.
+    func mood(today: Date = .now) -> StreakMascot.Mood {
+        let isWeekend = current.flatMap { Calendar.current.date(byAdding: .day, value: 5, to: $0.start) }.map { today >= $0 } ?? false
+        return switch current?.state {
         case .kept: .proud
         case .paused where current?.isBreak == true: .resting
         case .open where isInReach: .ready
+        case .open where isWeekend: .sad
         default: .waiting
         }
     }
@@ -88,6 +93,7 @@ private nonisolated extension StreakMascot.Mood {
         case .proud: .proud
         case .resting: .resting
         case .waiting: .waiting
+        case .sad: .sad
         }
     }
 
@@ -111,7 +117,7 @@ private nonisolated extension StreakMascot.Mood {
                 let z = Path { $0.addLines([CGPoint(x: x, y: y), CGPoint(x: x + size, y: y), CGPoint(x: x, y: y + size), CGPoint(x: x + size, y: y + size)]) }
                 context.stroke(z, with: .color(.secondary.opacity(0.7)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
             }
-        case .ready, .waiting: break
+        case .ready, .waiting, .sad: break
         }
     }
 }
