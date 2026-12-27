@@ -15,6 +15,16 @@ struct ThisWeekCard: View {
     /// Opens the coach's sessions for the free days; nil without a coach to ask.
     let onPlan: (() -> Void)?
 
+    private var wide = WideLayout()
+
+    init(week: WeekTargets?, streak: PlanStreak, message: ThisWeek.Message, isPlayful: Bool, onPlan: (() -> Void)?) {
+        self.week = week
+        self.streak = streak
+        self.message = message
+        self.isPlayful = isPlayful
+        self.onPlan = onPlan
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             NavigationLink { ThisWeekView() } label: {
@@ -57,9 +67,9 @@ struct ThisWeekCard: View {
     }
 
     private var sentence: some View {
-        HStack(spacing: Theme.Spacing.s) {
-            if isPlayful { StreakMascot(mood: streak.mood(), width: 50, facesLeft: false) }
-            Text(message.text()).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: wide.isWide ? Theme.Spacing.m : Theme.Spacing.s) {
+            if isPlayful { StreakMascot(mood: streak.mood(), width: wide.isWide ? 84 : 50, facesLeft: false) }
+            Text(message.text()).font((wide.isWide ? Font.body : .subheadline).weight(.medium)).fixedSize(horizontal: false, vertical: true)
         }
     }
 
