@@ -99,6 +99,34 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
     for (a, b) in zip(high, both) { #expect(b.plannedTSS >= a.plannedTSS - 0.5) }
 }
 
+/// A race that is over, with one free week before its pinned ones, needs a steep build. It
+/// ends with that race: the A race eight months later is reached, not overshot.
+@Test func targetCTL_anEarlyEventEndsWithItsWeek() throws {
+    let s = monday()
+    let early = weeks(s, 8), b = weeks(s, 16), a = weeks(s, 46)
+    let plan = try #require(ATPEngine.build(
+        params: params(s, ctl: 55, method: .targetCTL),
+        events: [event(early, .b, ctl: 60), event(b, .b, ctl: 53), event(a, .a, ctl: 60)],
+        overrides: (1...11).filter { $0 != 7 }.map { ATPWeekOverrideInput(weekStart: weeks(s, $0), pinnedTSS: 350, note: "") },
+        history: []))
+    func ctl(endOf week: Int) throws -> Double {
+        try #require(plan.plannedCTL(on: weeks(s, week + 1).addingTimeInterval(-43_200)))
+    }
+    #expect(abs(try ctl(endOf: 8) - 60) < 1)
+    #expect(try ctl(endOf: 16) > 52)
+    #expect(abs(try ctl(endOf: 46) - 60) < 1)
+    #expect(try #require(plan.planCurve.map(\.ctl).max()) < 95)
+}
+
+/// Fitness far above the next target is held at the target, not left to decay in idle weeks.
+@Test func targetCTL_aLowerTargetKeepsTraining() throws {
+    let s = monday()
+    let events = [event(weeks(s, 16), .a, ctl: 100), event(weeks(s, 22), .a, ctl: 50)]
+    let plan = try #require(ATPEngine.build(params: params(s, ctl: 60, method: .targetCTL), events: events, overrides: [], history: []))
+    #expect(plan.weeks[17...22].allSatisfy { $0.plannedTSS > 0 })
+    #expect(try #require(plan.plannedCTL(on: weeks(s, 22))) >= 49)
+}
+
 @Test func targetCTL_progressiveLoadWithRecoveryDips() {
     let s = monday()
     let ev = weeks(s, 30)   // far event: room for a gentle progressive climb

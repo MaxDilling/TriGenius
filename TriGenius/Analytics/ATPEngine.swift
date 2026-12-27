@@ -227,13 +227,15 @@ enum ATPEngine {
     /// target a *lower bound*, not an exact hit.
     ///
     /// The season load is the progressive `loadShape` (base→build climbs `loadProgression`
-    /// per week, recovery/taper dip) scaled by a single plan level `L`; pinned weeks are
-    /// fixed (rest **or** camp). Weekly CTL is linear in `L`, so `L` is closed-form:
-    /// simulate at `L=0` and `L=1`, read CTL at the event week, interpolate to the target.
-    /// CTL is only ever forward-simulated (never inverted), so peak/taper/transition weeks
-    /// just decay out — no CTL target needed for a falling week. Each event solves its own
-    /// plan; the pointwise max keeps the invariant that adding an event only ever *raises*
-    /// load (a lower event before a higher one never forces detraining — you train through).
+    /// per week, recovery/taper dip) scaled by a plan level `L`; pinned weeks are fixed
+    /// (rest **or** camp). Weekly CTL is linear in `L`, so the level an event needs is
+    /// closed-form: simulate at `L=0` and `L=1`, read CTL at the event week, interpolate to
+    /// the target. CTL is only ever forward-simulated (never inverted), so
+    /// peak/taper/transition weeks just decay out — no CTL target needed for a falling week.
+    /// The event that needs the highest level sets the weeks up to its own, never a later
+    /// one: a close event's steep build carried on would climb with `loadProgression` far past
+    /// every target. From there the rest are solved again. A lower event before a higher one
+    /// needs less, so it never forces detraining — you train through.
     /// The ramp is a reported consequence; a week over `maxRampRate` is flagged in assemble.
     /// In a race week the target is the fitness on race morning: the race's own load, fixed
     /// like a pin, doesn't count towards it.
@@ -257,42 +259,50 @@ enum ATPEngine {
         }
         let raceWeeks = shells.map { races[$0.weekStart] }
 
-        /// CTL at the end of week `aw` for a given plan level (β + α·L spread over the days),
-        /// or in a race week on the morning of its day `day`.
-        func ctlAt(_ aw: Int, day: Int, level: Double) -> Double {
-            let load = (0...aw).map { konst[$0] + alpha[$0] * level }
-            guard let race = raceWeeks[aw] else {
-                return forwardWeeklyCTL(tss: load, races: Array(raceWeeks[0...aw]), c0: c0, beta: beta)[aw]
+        typealias Anchor = (aw: Int, day: Int, target: Double)
+
+        /// CTL at the end of `anchor`'s week for a given plan level (β + α·L spread over the
+        /// days), or in a race week on the morning of its day, from CTL `c` before week `from`.
+        func ctlAt(_ anchor: Anchor, level: Double, from: Int, c: Double) -> Double {
+            let load = (from...anchor.aw).map { konst[$0] + alpha[$0] * level }
+            guard let race = raceWeeks[anchor.aw] else {
+                return forwardWeeklyCTL(tss: load, races: Array(raceWeeks[from...anchor.aw]), c0: c, beta: beta).last ?? c
             }
-            let before = forwardWeeklyCTL(tss: Array(load[..<aw]), races: Array(raceWeeks[..<aw]), c0: c0, beta: beta).last ?? c0
-            return ctl(after: race.daily(load[aw])[..<day], from: before, beta: beta)
+            let before = forwardWeeklyCTL(tss: load.dropLast(), races: Array(raceWeeks[from..<anchor.aw]), c0: c, beta: beta).last ?? c
+            return ctl(after: race.daily(load[load.count - 1])[..<anchor.day], from: before, beta: beta)
         }
 
-        /// One event's weekly TSS: solve the level so CTL hits `target` at its week.
-        func eventTSS(anchorWeek aw: Int, day: Int, target: Double) -> [Double] {
-            let base = ctlAt(aw, day: day, level: 0)          // fixed weeks (pins) and races only
-            let span = ctlAt(aw, day: day, level: 1) - base             // marginal CTL per unit level (linear)
-            let level = span > 1e-9 ? max(0, (target - base) / span) : 0
-            return (0..<n).map { konst[$0] + alpha[$0] * level }
+        /// The level that takes CTL from `c` before week `from` to `anchor`'s target. Fitness
+        /// above the target counts as the target: the weeks then hold it instead of stopping
+        /// until it has decayed.
+        func level(for anchor: Anchor, from: Int, c: Double) -> Double {
+            let c = min(c, anchor.target)
+            let base = ctlAt(anchor, level: 0, from: from, c: c)          // fixed weeks (pins) and races only
+            let span = ctlAt(anchor, level: 1, from: from, c: c) - base   // marginal CTL per unit level (linear)
+            return span > 1e-9 ? max(0, (anchor.target - base) / span) : 0
         }
 
-        let anchors: [(aw: Int, day: Int, target: Double)] = events.compactMap { ev in
+        var open: [Anchor] = events.compactMap { ev in
             guard let t = ev.targetCTL,
                   let wi = shells.firstIndex(where: { $0.weekStart == TrainingVolume.weekStart(of: ev.date) })
             else { return nil }
             return (wi, Calendar.current.dateComponents([.day], from: shells[wi].weekStart, to: ev.date).day ?? 0, t)
         }
 
-        // No target set: hold current fitness flat (c0·7 = steady-state TSS). Else pointwise max.
-        var tss = anchors.isEmpty ? (0..<n).map { i in
+        // No target set: hold current fitness flat (c0·7 = steady-state TSS).
+        var tss = (0..<n).map { i in
             if let race = raceWeeks[i], pins[shells[i].weekStart] == nil {
                 return race.tss + c0 * 7 * alpha[i]
             }
             return alpha[i] == 0 ? konst[i] : c0 * 7
-        } : [Double](repeating: 0, count: n)
-        for (aw, day, target) in anchors {
-            let e = eventTSS(anchorWeek: aw, day: day, target: target)
-            for i in 0..<n where e[i] > tss[i] { tss[i] = e[i] }     // pointwise max → targets only raise load
+        }
+        var from = 0, c = c0
+        while let (binding, needed) = open.map({ ($0, level(for: $0, from: from, c: c)) }).max(by: { $0.1 < $1.1 }) {
+            // The weeks after the last event keep its level.
+            for i in from..<n { tss[i] = konst[i] + alpha[i] * needed }
+            c = forwardWeeklyCTL(tss: Array(tss[from...binding.aw]), races: Array(raceWeeks[from...binding.aw]), c0: c, beta: beta).last ?? c
+            from = binding.aw + 1
+            open.removeAll { $0.aw < from }
         }
 
         // Pins are hard overrides; everything else rounds.
