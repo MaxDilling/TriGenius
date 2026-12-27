@@ -75,8 +75,8 @@ enum Theme {
             case .swim: return .cyan
             case .bike: return .purple
             case .run: return .orange
-            case .strength: return .gray
-            case .other: return .green
+            case .strength: return .green
+            case .other: return .gray
             }
         }
 

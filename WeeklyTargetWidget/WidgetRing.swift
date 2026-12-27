@@ -85,8 +85,8 @@ struct WidgetRing: View {
         case "swim": return .cyan
         case "bike": return .purple
         case "run":  return .orange
-        case "strength": return .gray
-        default:     return .green
+        case "strength": return .green
+        default:     return .gray
         }
     }
 }
