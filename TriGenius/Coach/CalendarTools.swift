@@ -40,9 +40,9 @@ final class CalendarToolHandler: CoachToolHandler {
 
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
-        let start = (arguments["start_date"] as? String).flatMap(DateFormatter.ymd.date(from:)) ?? today
+        let start = try arguments.day("start_date") ?? today
         let defaultEnd = cal.date(byAdding: .day, value: 7, to: start) ?? start
-        let end = (arguments["end_date"] as? String).flatMap(DateFormatter.ymd.date(from:)) ?? defaultEnd
+        let end = try arguments.day("end_date") ?? defaultEnd
 
         let days = calendar.availability(from: start, to: max(start, end))
         let payload: [[String: Any]] = days.map { day in

@@ -44,7 +44,8 @@ struct StepEditorView: View {
             }
             switch step.end {
             case .time, .fixedRest:
-                mmssField("Duration", seconds: $step.durationSeconds)
+                mmssField("Duration", seconds: Binding(get: { Double(step.durationSeconds) },
+                                                       set: { if let seconds = $0 { step.durationSeconds = Int(seconds) } }))
             case .distance:
                 numberField("Distance (m)", value: stepDistance, format: .number, prompt: "")
             case .lapButton:

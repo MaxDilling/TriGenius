@@ -81,42 +81,28 @@ final class ActivityReadToolHandler: CoachToolHandler {
     func execute(name: String, arguments: [String: Any]) async throws -> String {
         switch name {
         case "get_power_curve":
-            return powerCurve(arguments: arguments)
+            return try powerCurve(arguments: arguments)
         case "get_pace_curve":
-            return paceCurve(arguments: arguments)
+            return try paceCurve(arguments: arguments)
         case "analyze_workout":
             return analyzeWorkout(arguments: arguments)
         case "get_metric_history":
-            return await metricHistory(arguments: arguments)
+            return try await metricHistory(arguments: arguments)
         case "set_performance_metric":
-            return setPerformanceMetric(arguments: arguments)
+            return try setPerformanceMetric(arguments: arguments)
         default:
             return "Unknown read tool: \(name)"
         }
     }
 
-    private struct InvalidInput: Error { let message: String }
-
     /// The curve tools' `start_date` (required) and `end_date` (today when absent).
-    private func dateRange(_ arguments: [String: Any]) throws(InvalidInput) -> (start: Date, end: Date) {
-        guard let startStr = arguments["start_date"] as? String,
-              let start = DateFormatter.ymd.date(from: startStr) else {
-            throw InvalidInput(message: "✗ Error: start_date must be a YYYY-MM-DD date.")
-        }
-        var end = Date()
-        if let endStr = arguments["end_date"] as? String {
-            guard let parsed = DateFormatter.ymd.date(from: endStr) else {
-                throw InvalidInput(message: "✗ Error: end_date must be a YYYY-MM-DD date.")
-            }
-            end = parsed
-        }
-        guard start <= end else { throw InvalidInput(message: "✗ Error: start_date must be on or before end_date.") }
-        return (start, end)
+    private func dateRange(_ arguments: [String: Any]) throws -> (start: Date, end: Date) {
+        guard let start = try arguments.day("start_date") else { throw ToolInputError(message: "start_date is required.") }
+        return try arguments.days { _ in start }
     }
 
-    private func paceCurve(arguments: [String: Any]) -> String {
-        let start: Date, end: Date
-        do { (start, end) = try dateRange(arguments) } catch { return error.message }
+    private func paceCurve(arguments: [String: Any]) throws -> String {
+        let (start, end) = try dateRange(arguments)
         let curve = TrainingDataStore.shared.paceCurve(from: start, to: end)
         var out: [String: Any] = [
             "period": ["start": DateFormatter.ymd.string(from: start), "end": DateFormatter.ymd.string(from: end)],
@@ -156,9 +142,8 @@ final class ActivityReadToolHandler: CoachToolHandler {
         return String(compactJSON: out)
     }
 
-    private func powerCurve(arguments: [String: Any]) -> String {
-        let start: Date, end: Date
-        do { (start, end) = try dateRange(arguments) } catch { return error.message }
+    private func powerCurve(arguments: [String: Any]) throws -> String {
+        let (start, end) = try dateRange(arguments)
         let period = ["start": DateFormatter.ymd.string(from: start), "end": DateFormatter.ymd.string(from: end)]
         let records = TrainingDataStore.shared.activities(from: start, to: end)
         let points = PowerCurve.aggregate(records: records)
@@ -181,7 +166,7 @@ final class ActivityReadToolHandler: CoachToolHandler {
         return String(compactJSON: ["period": period, "curve": curve])
     }
 
-    private func metricHistory(arguments: [String: Any]) async -> String {
+    private func metricHistory(arguments: [String: Any]) async throws -> String {
         let requested = (arguments["metrics"] as? [Any])?.compactMap(Coerce.string) ?? []
         guard !requested.isEmpty else {
             return "✗ Error: metrics must be a non-empty array of metric keys."
@@ -193,27 +178,11 @@ final class ActivityReadToolHandler: CoachToolHandler {
             }
             metrics.append(m)
         }
-        let end: Date
-        if let endStr = arguments["end_date"] as? String {
-            guard let parsed = DateFormatter.ymd.date(from: endStr) else {
-                return "✗ Error: end_date must be a YYYY-MM-DD date."
-            }
-            end = parsed
-        } else {
-            end = Date()
+        let (start, end) = try arguments.days { end in
+            metrics.allSatisfy { $0.group == .recovery }
+                ? Calendar.current.date(byAdding: .day, value: -14, to: end)!
+                : Calendar.current.date(byAdding: .month, value: -6, to: end)!
         }
-        let start: Date
-        if let startStr = arguments["start_date"] as? String {
-            guard let parsed = DateFormatter.ymd.date(from: startStr) else {
-                return "✗ Error: start_date must be a YYYY-MM-DD date."
-            }
-            start = parsed
-        } else if metrics.allSatisfy({ $0.group == .recovery }) {
-            start = Calendar.current.date(byAdding: .day, value: -14, to: end)!
-        } else {
-            start = Calendar.current.date(byAdding: .month, value: -6, to: end)!
-        }
-        guard start <= end else { return "✗ Error: start_date must be on or before end_date." }
         var entries: [[String: Any]] = []
         for metric in metrics { entries.append(await metricEntry(metric, start: start, end: end)) }
         return String(compactJSON: [
@@ -327,7 +296,7 @@ final class ActivityReadToolHandler: CoachToolHandler {
         return kept
     }
 
-    private func setPerformanceMetric(arguments: [String: Any]) -> String {
+    private func setPerformanceMetric(arguments: [String: Any]) throws -> String {
         guard let key = arguments["metric"] as? String,
               let metric = PerformanceMetric.editable.first(where: { $0.key == key }) else {
             return "✗ Error: metric must be one of: \(PerformanceMetric.editable.map(\.key).joined(separator: ", "))."
@@ -336,15 +305,7 @@ final class ActivityReadToolHandler: CoachToolHandler {
             let hint = metric.storageUnit == "m_per_s" ? "an m:ss pace, e.g. \"4:35\"" : "a positive number"
             return "✗ Error: value for \(key) must be \(hint)."
         }
-        let date: Date
-        if let dateStr = arguments["date"] as? String {
-            guard let parsed = DateFormatter.ymd.date(from: dateStr) else {
-                return "✗ Error: date must be a YYYY-MM-DD date."
-            }
-            date = parsed
-        } else {
-            date = Date()
-        }
+        let date = try arguments.day("date") ?? Date()
         guard date <= Date() else { return "✗ Error: date must not be in the future — only record measurements that already happened." }
         TrainingDataStore.shared.setManualMetric(key: key, value: value, unit: metric.storageUnit, date: date)
         let display = "\(metric.format(value))\(metric.unit.isEmpty ? "" : " \(metric.unit)")"

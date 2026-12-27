@@ -52,8 +52,6 @@ final class DataSyncCoordinator {
         }
     }
 
-    /// How many recent workouts an Apple Health sync reads.
-    private let syncCount = 100
     private static let lookbackDays = 7
 
     // MARK: - Sync state (last successful sync per source)
@@ -119,29 +117,28 @@ final class DataSyncCoordinator {
     /// Pull activities from `source` into the local database. Incremental: only
     /// fetches the `windowDays` before today; the first ever sync reaches back the
     /// full history. Ingest upserts by id, so re-fetching days already synced is
-    /// harmless.
+    /// harmless. A caller that read before passes the `erasures` it started with: what was
+    /// read before "Delete all my data" is not written after it.
     /// Returns the number of activities now stored, or nil on failure.
     @discardableResult
-    func sync(source: DataSource) async -> Int? {
+    func sync(source: DataSource, unlessErasedSince started: Int? = nil) async -> Int? {
         let perf = Perf.begin("sync", source.rawValue); defer { Perf.end(perf) }
         // Number of days back to fetch. nil = full backfill (first sync).
         let days = windowDays(since: lastSync(for: source))
-        let erasures = store.erasures
+        let erasures = started ?? store.erasures
+        guard store.erasures == erasures else { return nil }
 
         switch source {
         case .garmin:
             let cal = Calendar.current
             let from = days.flatMap { cal.date(byAdding: .day, value: -$0, to: cal.startOfDay(for: Date())) }
-            return await syncGarmin(from: from ?? GarminHistory.stored.start)
+            return await syncGarmin(from: from ?? GarminHistory.stored.start, unlessErasedSince: erasures)
         case .appleHealth:
             do {
                 try await HealthKitService.shared.requestAuthorization()
                 prepareBackfill(source)
                 let since = days.map { Calendar.current.date(byAdding: .day, value: -$0, to: Calendar.current.startOfDay(for: Date()))! }
                 let stored = store.completedOnlyIds(source: "healthkit", from: since ?? .distantPast)
-                // On a full backfill, fetch generously so the reconcile below has
-                // the complete keep-set and doesn't drop legitimate older records.
-                let count = since == nil ? max(syncCount, 1000) : syncCount
                 // Ingest performance + wellness metrics before activities so the store
                 // scores each activity's TSS against the thresholds current on its date.
                 // Only when Apple Health is the chosen metrics source — otherwise the
@@ -150,13 +147,14 @@ final class DataSyncCoordinator {
                 let metricsFromHere = AppSettings.storedMetricsSource() == .appleHealth
                 if metricsFromHere {
                     let metrics = (try? await HealthKitService.shared.fetchPerformanceMetrics()) ?? []
+                    guard store.erasures == erasures else { return nil }
                     store.ingestMetrics(metrics)
                 }
                 // Build the rich per-workout record (HR/power/pace + the raw zone
                 // streams); the store buckets and scores it against each workout's own
                 // thresholds at ingest.
                 let dtos = try await withProgress(.appleHealth) {
-                    try await HealthKitService.shared.fetchActivities(count: count, since: since, progress: $0)
+                    try await HealthKitService.shared.fetchActivities(since: since, progress: $0)
                 }
                 await store.ingest(dtos, unlessErasedSince: erasures)
                 guard store.erasures == erasures else { return nil }
@@ -169,6 +167,7 @@ final class DataSyncCoordinator {
                 if metricsFromHere {
                     let wellnessSince = since ?? Calendar.current.date(byAdding: .day, value: -30, to: Calendar.current.startOfDay(for: Date()))
                     let wellness = (try? await HealthKitService.shared.fetchWellnessMetrics(since: wellnessSince)) ?? []
+                    guard store.erasures == erasures else { return nil }
                     store.ingestMetrics(wellness)
                 }
                 markSynced(source)
@@ -196,8 +195,9 @@ final class DataSyncCoordinator {
             return a.rawValue < b.rawValue
         }
         var allSucceeded = true
+        let erasures = store.erasures
         for source in ordered {
-            if await sync(source: source) == nil { allSucceeded = false }
+            if await sync(source: source, unlessErasedSince: erasures) == nil { allSucceeded = false }
         }
         store.syncRaceSlots()
         store.keepFinishedWeeks()
@@ -212,10 +212,10 @@ final class DataSyncCoordinator {
     /// incremental sync, the history import and an ignored workout's restore all run
     /// through here. Returns the stored activity count, or nil on failure.
     @discardableResult
-    func syncGarmin(from: Date) async -> Int? {
+    func syncGarmin(from: Date, unlessErasedSince started: Int? = nil) async -> Int? {
+        let erasures = started ?? store.erasures
         guard await GarminAuth.shared.isAuthenticated else { return nil }
         prepareBackfill(.garmin)
-        let erasures = store.erasures
         let today = Date()
         let outdated = store.oldestOutdatedActivity(source: "garmin", version: GarminService.ingestVersion)
         let start = min(Calendar.current.startOfDay(for: from), outdated ?? .distantFuture)
@@ -227,9 +227,10 @@ final class DataSyncCoordinator {
             // otherwise they come from the other provider.
             if AppSettings.storedMetricsSource() == .garmin {
                 let m = Perf.begin("garmin.metrics")
-                await syncGarminMetrics(from: start, to: today)
+                await syncGarminMetrics(from: start, to: today, unlessErasedSince: erasures)
                 Perf.end(m)
             }
+            guard store.erasures == erasures else { return nil }
             let ap = Perf.begin("garmin.activities")
             let fetched = await GarminService.shared.syncActivities(
                 startDate: DateFormatter.ymd.string(from: start),
@@ -242,8 +243,9 @@ final class DataSyncCoordinator {
             // Mirror planned calendar workouts into the local scheduled store so
             // the dashboard Agenda, calendar screen and weekly targets reflect them.
             let sp = Perf.begin("garmin.scheduled")
-            await syncScheduledWorkouts(source: .garmin)
+            await syncScheduledWorkouts()
             Perf.end(sp)
+            guard store.erasures == erasures else { return nil }
             markSynced(.garmin)
             return store.count
         }
@@ -278,7 +280,7 @@ final class DataSyncCoordinator {
     /// re-syncing a window only updates — "written only if not already present").
     /// Returns the `syncUserSettings` summary line for the `sync_user_settings` tool.
     @discardableResult
-    private func syncGarminMetrics(from: Date, to: Date) async -> String {
+    private func syncGarminMetrics(from: Date, to: Date, unlessErasedSince erasures: Int) async -> String {
         let start = DateFormatter.ymd.string(from: from)
         let end = DateFormatter.ymd.string(from: to)
         // The metric-history pull and the training-zones fetch are independent network
@@ -290,6 +292,7 @@ final class DataSyncCoordinator {
         // Training zones + max HR are the only markers the range endpoints don't
         // cover (see GarminService.syncUserSettings).
         let (text, settings) = await settingsTask
+        guard store.erasures == erasures else { return text }
         if !history.isEmpty { store.ingestMetrics(history) }
         if let settings {
             // No later than the window's start: on a first sync the activities it
@@ -308,7 +311,7 @@ final class DataSyncCoordinator {
         guard let from = Calendar.current.date(byAdding: .day, value: -days, to: Calendar.current.startOfDay(for: today)) else {
             return "✗ Error: could not compute the sync window."
         }
-        return await syncGarminMetrics(from: from, to: today)
+        return await syncGarminMetrics(from: from, to: today, unlessErasedSince: store.erasures)
     }
 
     // MARK: - Scheduled-workout sync (planned calendar items)
@@ -318,27 +321,19 @@ final class DataSyncCoordinator {
     private static let scheduledLookbackDays = 7
     private static let scheduledLookaheadDays = 28
 
-    /// Pull PLANNED workouts from the active source's calendar into the local
-    /// scheduled-workout store, replacing that source's items in the window so
-    /// device-side deletions are reflected. Best-effort: a no-op for sources
-    /// without a calendar (Apple Health) or when Garmin isn't authenticated.
-    func syncScheduledWorkouts(source: DataSource) async {
-        guard source == .garmin, await GarminAuth.shared.isAuthenticated else { return }
+    /// Pull PLANNED workouts from Garmin's calendar into the local scheduled-workout
+    /// store, replacing Garmin's items in the window so device-side deletions are
+    /// reflected.
+    private func syncScheduledWorkouts() async {
+        let erasures = store.erasures
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
         guard let from = cal.date(byAdding: .day, value: -Self.scheduledLookbackDays, to: today),
               let to = cal.date(byAdding: .day, value: Self.scheduledLookaheadDays, to: today) else { return }
-        // includeCompleted:false — this path mirrors only planned workouts; completed
-        // activities are synced separately by getActivities, so fetching them here (a
-        // paginated getActivitiesByDate) would be pure redundant network work.
-        let result = await GarminService.shared.getWorkouts(
-            startDate: DateFormatter.ymd.string(from: from),
-            endDate: DateFormatter.ymd.string(from: to),
-            includeCompleted: false
-        )
-        // A failed fetch returns "✗ …"; feeding that to replaceScheduled would wipe
-        // the local mirror to match an empty result, so bail before touching it.
-        guard !result.hasPrefix("✗"), let scheduled = Self.parseScheduledWorkouts(result) else { return }
+        // A failed fetch must not reach replaceScheduled: it would empty the local mirror.
+        guard let scheduled = try? await GarminService.shared.scheduledWorkouts(
+            start: DateFormatter.ymd.string(from: from), end: DateFormatter.ymd.string(from: to)),
+              store.erasures == erasures else { return }
         // Detect TriGenius plans the athlete deleted on Garmin's side: a local plan
         // whose recorded Garmin id is no longer in the calendar. Clear the dead ref so
         // the write-target reconcile re-creates it (local plans are authoritative).
@@ -366,19 +361,8 @@ final class DataSyncCoordinator {
         store.replaceScheduled(source: "garmin", from: from, to: to, with: planned)
     }
 
-    /// Extract the `scheduled` array from `getWorkouts`'s "✓ …\n<json>" output.
-    private static func parseScheduledWorkouts(_ result: String) -> [[String: Any]]? {
-        guard let brace = result.firstIndex(of: "{") else { return nil }
-        let json = String(result[brace...])
-        guard let data = json.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let scheduled = obj["scheduled"] as? [[String: Any]] else { return nil }
-        return scheduled
-    }
-
-    /// Map a `getWorkouts` scheduled item to a scheduled-workout DTO. The editable
-    /// content lives under `workout_data` (completed activities are in a separate
-    /// array and never reach here).
+    /// Map a `GarminService.scheduledWorkouts` item to a scheduled-workout DTO. The
+    /// editable content lives under `workout_data`.
     private static func scheduledDTO(from item: [String: Any], thresholds: PerformanceSnapshot) -> IngestedScheduledWorkout? {
         guard let dateStr = item["date"] as? String, let date = DateFormatter.ymd.date(from: dateStr) else { return nil }
         let id = item["workout_id"].map { "garmin:\($0)" } ?? "garmin:\(dateStr)"
@@ -1037,8 +1021,7 @@ final class DataSyncCoordinator {
     func setRecurrence(_ rule: Recurrence?, of template: WorkoutTemplate, keeping planId: String? = nil) async {
         if let plan = planId.flatMap(editablePlan(id:)) { store.setSeries(plan, templateId: nil) }
         let old = Recurrence(json: template.recurrenceJSON)
-        let today = Calendar.current.startOfDay(for: .now)
-        let open = store.seriesRows(templateId: template.id).values.filter { $0.isPlanned && !$0.isCompleted && $0.date >= today }
+        let open = store.openSeries(templateId: template.id)
         store.setRecurrence(rule, of: template)
         if let rule {
             for plan in open where plan.startMinute == old?.startMinute && plan.startMinute != rule.startMinute {
@@ -1109,8 +1092,7 @@ final class DataSyncCoordinator {
 
     /// Delete a template: its upcoming workouts with it, or each left as a plan of its own.
     func deleteTemplate(_ template: WorkoutTemplate, withWorkouts: Bool) async {
-        let today = DateFormatter.ymd.string(from: .now)
-        let open = store.seriesRows(templateId: template.id).filter { $0.key >= today && $0.value.isPlanned && !$0.value.isCompleted }.map(\.value)
+        let open = store.openSeries(templateId: template.id)
         store.deleteTemplate(template)
         if withWorkouts {
             for id in open.map(\.id) { _ = await removePlan(id: id) }

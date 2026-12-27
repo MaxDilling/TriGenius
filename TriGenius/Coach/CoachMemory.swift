@@ -242,9 +242,7 @@ final class CoachMemory: ObservableObject {
 
     /// `history` is the full performance-metric time series
     /// (`TrainingDataStore.performanceHistory()`): the latest values plus the
-    /// as-of-3-months-ago snapshot behind each marker's "was" annotation. Markers
-    /// are step functions (a value holds until replaced), so every "was" value is
-    /// a real stored reading — nothing is interpolated.
+    /// as-of-3-months-ago snapshot behind each marker's "was" annotation.
     func contextSummary(history: PerformanceHistory) -> String {
         let now = history.snapshot(asOf: .distantFuture)
         let prev = history.snapshot(
@@ -274,8 +272,12 @@ final class CoachMemory: ObservableObject {
             markers.append(was != nil && was != cur
                            ? "\(label) \(cur)\(note) (was \(was!))" : "\(label) \(cur)\(note)")
         }
+        func basis(_ key: String, _ isEstimated: Bool) -> String {
+            guard isEstimated, let note = PerformanceMetric.metric(for: key)?.estimateNote else { return "" }
+            return " (\(note.prefix(1).lowercased())\(note.dropFirst().trimmingCharacters(in: ["."])))"
+        }
         marker("FTP", now.cyclingFTP.map { "\($0) W" }, prev.cyclingFTP.map { "\($0) W" },
-               now.cyclingFTPIsEstimated ? " (estimated from critical power)" : "")
+               basis("cycling_ftp", now.cyclingFTPIsEstimated))
         marker("CP", now.criticalPower.map { "\(Int($0.rounded())) W" },
                prev.criticalPower.map { "\(Int($0.rounded())) W" },
                now.criticalPowerRange.map { " (estimated, 80 % range \(Int($0.lowerBound.rounded()))–\(Int($0.upperBound.rounded())) W)" } ?? "")
@@ -284,11 +286,14 @@ final class CoachMemory: ObservableObject {
                now.wPrimeRange.map { String(format: " (estimated, 80 %% range %.1f–%.1f kJ)", $0.lowerBound, $0.upperBound) } ?? "")
         marker("max HR", now.maxHR.map { "\($0) bpm" }, prev.maxHR.map { "\($0) bpm" })
         marker("LTHR", now.lactateThrHR.map { "\($0) bpm" }, prev.lactateThrHR.map { "\($0) bpm" },
-               now.lactateThrHRIsEstimated ? " (estimated from max HR)" : "")
-        marker("LT pace", now.lactateThrPaceFormatted.map { "\($0)/km" }, prev.lactateThrPaceFormatted.map { "\($0)/km" })
+               basis("lactate_threshold_hr", now.lactateThrHRIsEstimated))
+        marker("LT pace", now.lactateThrPaceFormatted.map { "\($0)/km" }, prev.lactateThrPaceFormatted.map { "\($0)/km" },
+               basis("lactate_threshold_speed", now.lactateThrPaceIsEstimated))
         marker("CSS", now.cssPaceFormatted.map { "\($0)/100m" }, prev.cssPaceFormatted.map { "\($0)/100m" })
-        marker("VO2max run", now.vo2maxRunning.map { String(format: "%.0f", $0) }, prev.vo2maxRunning.map { String(format: "%.0f", $0) })
-        marker("VO2max bike", now.vo2maxCycling.map { String(format: "%.0f", $0) }, prev.vo2maxCycling.map { String(format: "%.0f", $0) })
+        marker("VO2max run", now.vo2maxRunning.map { String(format: "%.0f", $0) }, prev.vo2maxRunning.map { String(format: "%.0f", $0) },
+               basis("vo2max_running", now.vo2maxRunningIsEstimated))
+        marker("VO2max bike", now.vo2maxCycling.map { String(format: "%.0f", $0) }, prev.vo2maxCycling.map { String(format: "%.0f", $0) },
+               basis("vo2max_cycling", now.vo2maxCyclingIsEstimated))
         if !markers.isEmpty {
             parts.append("Markers (current; \"was\" = 3 months ago): " + markers.joined(separator: " · "))
         }

@@ -473,17 +473,13 @@ extension TrainingDataStore {
     }
 
     /// Record the athlete's subjective feedback (feel 1–5, RPE 1–10, free-text
-    /// note) on a completed activity. Matches the stored id or a source-prefixed
-    /// variant of the raw provider id. Returns false when no matching completed
+    /// note) on a completed activity. Returns false when no matching completed
     /// workout exists. `clearing` names the keys (`feel`, `rpe`) to delete from both
     /// the override layer and the completed section; a value the source supplies
     /// returns with its next re-fetch.
     func setWorkoutFeedback(activityId: String, feel: Int?, rpe: Int?, note: String?,
                             clearing: [String] = []) -> Bool {
-        let candidates = [activityId, "garmin:\(activityId)", "healthkit:\(activityId)", "local:\(activityId)"]
-        guard let r = (try? context.fetch(
-            FetchDescriptor<WorkoutRecord>(predicate: #Predicate { candidates.contains($0.id) && $0.isCompleted })))?.first
-        else { return false }
+        guard let r = activity(id: activityId) else { return false }
         var edits: [String: Any] = [:]
         if let feel { edits["feel"] = feel }
         if let rpe { edits["rpe"] = rpe }

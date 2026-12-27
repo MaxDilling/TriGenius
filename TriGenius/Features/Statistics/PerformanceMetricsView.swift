@@ -67,9 +67,11 @@ struct PerformanceMetric: Identifiable {
         // Performance (physiological capacity)
         PerformanceMetric(key: "vo2max_running", title: "VO₂max (Run)", group: .performance, accent: SportFamily.run.color,
                           unit: "ml/kg/min", storageUnit: "ml_kg_min", format: intFormat, minSpan: 5, parse: doubleParse, higherIsBetter: true,
+                          estimateNote: "Estimated from heart rate and pace in your runs.",
                           about: "VO₂max is the maximum amount of oxygen your body can take up and use each minute during all-out exercise, per kilogram of body weight. It is set by how much blood your heart pumps per minute and how much oxygen your muscles extract from it — the size of your endurance engine. It rises slowly with regular training, so look at the trend over weeks, not day to day."),
         PerformanceMetric(key: "vo2max_cycling", title: "VO₂max (Bike)", group: .performance, accent: SportFamily.bike.color,
                           unit: "ml/kg/min", storageUnit: "ml_kg_min", format: intFormat, minSpan: 5, parse: doubleParse, higherIsBetter: true,
+                          estimateNote: "Estimated from heart rate and power in your rides.",
                           about: "VO₂max is the maximum amount of oxygen your body can take up and use each minute during all-out exercise, per kilogram of body weight. It is set by how much blood your heart pumps per minute and how much oxygen your muscles extract from it — the size of your endurance engine. It only appears if you ride with a power meter. It rises slowly with regular training, so look at the trend over weeks."),
         PerformanceMetric(key: "cycling_ftp", title: "FTP (Bike)", group: .performance, accent: SportFamily.bike.color,
                           unit: "W", storageUnit: "watts", format: intFormat, minSpan: 30, parse: doubleParse, higherIsBetter: true,

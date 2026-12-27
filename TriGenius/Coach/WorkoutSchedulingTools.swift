@@ -263,21 +263,21 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
             return await DataSyncCoordinator.shared.workouts(
                 status: (arguments["status"] as? String) ?? "all",
                 sport: arguments["sport"] as? String,
-                from: (arguments["start_date"] as? String).flatMap(DateFormatter.ymd.date(from:)),
-                to: (arguments["end_date"] as? String).flatMap(DateFormatter.ymd.date(from:)),
+                from: try arguments.day("start_date"),
+                to: try arguments.day("end_date"),
                 limit: Coerce.int(arguments["limit"]) ?? 20,
                 detailed: arguments["detailed"] as? Bool ?? false
             )
         case "get_templates":
             return Self.templateCatalog()
         case "schedule_template":
-            return await scheduleTemplate(arguments)
+            return try await scheduleTemplate(arguments)
         case "repeat_template":
-            return await repeatTemplate(arguments)
+            return try await repeatTemplate(arguments)
         case "stop_repeating_template":
-            return await stopRepeating(arguments)
+            return try await stopRepeating(arguments)
         case "save_template":
-            return await saveTemplate(arguments)
+            return try await saveTemplate(arguments)
         case "add_workouts":
             guard let items = arguments["workouts"] as? [[String: Any]], !items.isEmpty else {
                 return "✗ Error: workouts is missing or empty."
@@ -382,36 +382,51 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
         return plan?.awaitsDeload(TrainingDataStore.shared.recoveryWeeks()) == true ? ", the app makes it lighter 4 days before" : ""
     }
 
-    private func scheduleTemplate(_ arguments: [String: Any]) async -> String {
+    /// The template `template_id` names.
+    private func template(_ arguments: [String: Any]) throws -> WorkoutTemplate {
         guard let id = Coerce.string(arguments["template_id"]), let template = TrainingDataStore.shared.template(id: id) else {
-            return "✗ No template found for that template_id. List them with get_templates first."
+            throw ToolInputError(message: "No template found for that template_id. List them with get_templates first.")
         }
+        return template
+    }
+
+    private func scheduleTemplate(_ arguments: [String: Any]) async throws -> String {
+        let template = try template(arguments)
         guard let dates = arguments["dates"] as? [String], !dates.isEmpty else { return "✗ Error: dates is missing or empty." }
-        let deload = Self.deload(arguments)
-        var lines: [String] = []
-        for dateStr in dates {
-            guard let date = DateFormatter.ymd.date(from: dateStr) else {
-                lines.append("- \(dateStr) — ✗ invalid date (use YYYY-MM-DD)")
-                continue
-            }
-            switch await DataSyncCoordinator.shared.addPlan(workoutData: template.workoutData, date: date,
-                                                              templateId: template.id, deload: deload) {
-            case .rejected(let errors):
-                lines.append("- \(dateStr) — ✗ rejected (implausible): \(errors.joined(separator: "; "))")
-            case .success(let outcome):
-                onCard(.workout(id: outcome.planId, caption: "Scheduled", undo: .deletePlan(id: outcome.planId)))
-                lines.append("- \(dateStr) \(outcome.name) \(Self.destination(outcome))\(Self.lighter(outcome)) [id: \(outcome.planId)]")
-            }
+        var results: [(isDone: Bool, line: String)] = []
+        for date in dates {
+            results.append(await add(template.workoutData, on: date, deload: Self.deload(arguments), templateId: template.id))
         }
-        return (["Scheduled '\(template.name)' on \(dates.count) date(s):"] + lines).joined(separator: "\n")
+        return Self.report(results)
+    }
+
+    /// Plan `workoutData` on `day` with a card: whether it reached its target or waits for
+    /// its freeze, and the line that tells the model.
+    private func add(_ workoutData: [String: Any], on day: String, deload: Deload.State,
+                     templateId: String? = nil) async -> (isDone: Bool, line: String) {
+        guard let date = DateFormatter.ymd.date(from: day) else { return (false, "- \(day) — ✗ invalid date (use YYYY-MM-DD)") }
+        switch await DataSyncCoordinator.shared.addPlan(workoutData: workoutData, date: date, templateId: templateId, deload: deload) {
+        case .rejected(let errors):
+            return (false, "- \(day) — ✗ rejected (implausible): \(errors.joined(separator: "; "))")
+        case .success(let outcome):
+            // The plan exists locally even when the target push failed — card either way.
+            onCard(.workout(id: outcome.planId, caption: "Scheduled", undo: .deletePlan(id: outcome.planId)))
+            let notes = outcome.notes.isEmpty ? "" : " (\(outcome.notes.joined(separator: "; ")))"
+            return (outcome.pushed || outcome.heldUntil != nil,
+                    "- \(day) \(outcome.name) \(Self.destination(outcome))\(Self.lighter(outcome))\(notes) [id: \(outcome.planId)]")
+        }
+    }
+
+    private static func report(_ results: [(isDone: Bool, line: String)]) -> String {
+        let done = results.count(where: \.isDone)
+        return (["\(done == results.count ? "✓ " : "")Scheduled \(done)/\(results.count) workouts to \(AppSettings.storedWriteTarget().displayName)."]
+            + results.map(\.line)).joined(separator: "\n")
     }
 
     private static let weekdayTokens = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
 
-    private func repeatTemplate(_ arguments: [String: Any]) async -> String {
-        guard let id = Coerce.string(arguments["template_id"]), let template = TrainingDataStore.shared.template(id: id) else {
-            return "✗ No template found for that template_id. List them with get_templates first."
-        }
+    private func repeatTemplate(_ arguments: [String: Any]) async throws -> String {
+        let template = try template(arguments)
         let tokens = arguments["weekdays"] as? [String] ?? []
         let weekdays = tokens.compactMap { Self.weekdayTokens.firstIndex(of: $0.lowercased()).map { $0 + 1 } }
         guard !weekdays.isEmpty, weekdays.count == tokens.count else {
@@ -440,29 +455,22 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
         guard rule.next(from: .now) != nil else { return "✗ Error: this rule leaves no session from today on." }
         await DataSyncCoordinator.shared.setRecurrence(rule, of: template)
 
-        let rows = TrainingDataStore.shared.seriesRows(templateId: template.id)
-            .filter { $0.key >= today && $0.value.isPlanned && !$0.value.isCompleted }.map(\.value).sorted { $0.date < $1.date }
+        let rows = TrainingDataStore.shared.openSeries(templateId: template.id)
         if let next = rows.first { onCard(.workout(id: next.id, caption: rule.pattern())) }
         return (["✓ '\(template.name)' repeats: \(rule.summary()). The app keeps it planned 4 weeks ahead; planned now:"]
             + rows.map { "- \(DateFormatter.ymd.string(from: $0.date)) [id: \($0.id)]" }).joined(separator: "\n")
     }
 
-    private func stopRepeating(_ arguments: [String: Any]) async -> String {
-        guard let id = Coerce.string(arguments["template_id"]), let template = TrainingDataStore.shared.template(id: id) else {
-            return "✗ No template found for that template_id. List them with get_templates first."
-        }
+    private func stopRepeating(_ arguments: [String: Any]) async throws -> String {
+        let template = try template(arguments)
         guard template.recurrence != nil else { return "✗ '\(template.name)' does not repeat." }
         await DataSyncCoordinator.shared.setRecurrence(nil, of: template)
         return "✓ '\(template.name)' no longer repeats; its open sessions from today on are deleted. The template stays in the library."
     }
 
-    private func saveTemplate(_ arguments: [String: Any]) async -> String {
+    private func saveTemplate(_ arguments: [String: Any]) async throws -> String {
         guard let raw = arguments["workout_data"] as? [String: Any] else { return "✗ Error: workout_data is required." }
-        var existing: WorkoutTemplate?
-        if let id = Coerce.string(arguments["template_id"]) {
-            existing = TrainingDataStore.shared.template(id: id)
-            if existing == nil { return "✗ No template found for that template_id. List them with get_templates first." }
-        }
+        let existing = Coerce.string(arguments["template_id"]) == nil ? nil : try template(arguments)
         let template = existing ?? WorkoutTemplate()
         let errors = await DataSyncCoordinator.shared.saveTemplate((existing?.workoutData ?? [:]).merging(raw) { $1 }, replacing: template)
         guard errors.isEmpty else { return "✗ Rejected (implausible): \(errors.joined(separator: "; "))" }
@@ -472,33 +480,16 @@ final class WorkoutSchedulingToolHandler: CoachToolHandler {
     // MARK: - add_workouts
 
     private func addWorkoutsBatch(_ items: [[String: Any]]) async -> String {
-        var lines: [String] = []
-        var ok = 0
+        var results: [(isDone: Bool, line: String)] = []
         for (i, item) in items.enumerated() {
-            let dateStr = item["date"] as? String ?? ""
-            guard let raw = item["workout_data"] as? [String: Any] else {
-                lines.append("- \(dateStr.isEmpty ? "item \(i + 1)" : dateStr) — ✗ missing workout_data")
-                continue
-            }
-            guard let date = DateFormatter.ymd.date(from: dateStr) else {
-                lines.append("- \(dateStr) — ✗ invalid date (use YYYY-MM-DD)")
-                continue
-            }
-            switch await DataSyncCoordinator.shared.addPlan(workoutData: raw, date: date, deload: Self.deload(item)) {
-            case .rejected(let errors):
-                lines.append("- \(dateStr) — ✗ rejected (implausible): \(errors.joined(separator: "; "))")
-            case .success(let outcome):
-                // The plan exists locally even when the target push failed — card either way.
-                onCard(.workout(id: outcome.planId, caption: "Scheduled",
-                                undo: .deletePlan(id: outcome.planId)))
-                if outcome.pushed || outcome.heldUntil != nil { ok += 1 }
-                let suffix = outcome.notes.isEmpty ? "" : " (\(outcome.notes.joined(separator: "; ")))"
-                lines.append("- \(dateStr) \(outcome.name) \(Self.destination(outcome))\(Self.lighter(outcome))\(suffix) [id: \(outcome.planId)]")
+            let day = item["date"] as? String ?? ""
+            if let raw = item["workout_data"] as? [String: Any] {
+                results.append(await add(raw, on: day, deload: Self.deload(item)))
+            } else {
+                results.append((false, "- \(day.isEmpty ? "item \(i + 1)" : day) — ✗ missing workout_data"))
             }
         }
-        let mark = ok == items.count ? "✓ " : ""
-        return (["\(mark)Scheduled \(ok)/\(items.count) workouts to \(AppSettings.storedWriteTarget().displayName)."] + lines)
-            .joined(separator: "\n")
+        return Self.report(results)
     }
 
     /// Why plan CRUD refused `id`, when it names a read-only row; nil otherwise.

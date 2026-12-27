@@ -7,15 +7,6 @@ import Foundation
 
 nonisolated enum GarminMappings {
 
-    /// Garmin activityType id → coarse sport label.
-    static let activityTypeToSport: [Int: String] = [
-        1: "running", 2: "cycling", 3: "hiking", 4: "other", 5: "swimming",
-        6: "walking", 7: "other", 8: "indoor_cycling", 9: "strength_training",
-        10: "cardio", 11: "indoor_rowing", 12: "elliptical", 13: "stair_climbing",
-        15: "yoga", 17: "running", 25: "cycling", 26: "swimming", 27: "swimming",
-        29: "trail_running", 37: "virtual_cycling", 60: "other", 89: "running"
-    ]
-
     struct SportType { let sportTypeId: Int; let sportTypeKey: String; let displayOrder: Int
         var dict: [String: Any] { ["sportTypeId": sportTypeId, "sportTypeKey": sportTypeKey, "displayOrder": displayOrder] }
     }

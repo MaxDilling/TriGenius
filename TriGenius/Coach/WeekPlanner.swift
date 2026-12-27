@@ -131,7 +131,7 @@ final class WeekPlanner {
                 }
             }
         }
-        input.isDeeplyFatigued = form.map { $0 <= ProactiveCoach.tsbOvertrainedThreshold } ?? false
+        input.isDeeplyFatigued = form.map(FormZone.init(tsb:)) == .overreaching
         return WeekLayout(input)
     }
 

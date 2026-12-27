@@ -759,34 +759,37 @@ func addButtons<Content: View>(@ViewBuilder _ buttons: () -> Content) -> some Vi
     .buttonStyle(.borderless)
 }
 
-/// An "m:ss" field over whole seconds (display-only conversion; the stored
-/// value stays raw seconds). Unparseable input keeps the previous value.
-func mmssField(_ label: String, seconds: Binding<Int>) -> some View {
-    mmssTextField(label, text: Binding(
-        get: { MMSS.format(seconds.wrappedValue) },
-        set: { if let s = MMSS.parse($0) { seconds.wrappedValue = s } }
-    ))
-}
-
-/// An optional "m:ss" field — a pace target, a set's time or rest. Unparseable
-/// input clears it.
+/// A labelled "m:ss" field. `LabeledContent` for the same reason as `numberField`.
 func mmssField(_ label: String, seconds: Binding<Double?>) -> some View {
-    mmssTextField(label, text: Binding(
-        get: { seconds.wrappedValue.map { MMSS.format($0) } ?? "" },
-        set: { seconds.wrappedValue = MMSS.parse($0).map(Double.init) }
-    ))
-}
-
-/// `LabeledContent` for the same reason as `numberField`.
-private func mmssTextField(_ label: String, text: Binding<String>) -> some View {
     LabeledContent(label) {
-        TextField("", text: text, prompt: Text("m:ss"))
+        MMSSField(seconds: seconds, prompt: "m:ss")
             .multilineTextAlignment(.trailing)
             .monospacedDigit()
+    }
+}
+
+/// Optional seconds as "m:ss". It writes on every keystroke, so saving needs no leaving it
+/// first, and shows its text as typed until it is left. Unparseable input clears the value.
+struct MMSSField: View {
+    @Binding var seconds: Double?
+    let prompt: String
+    var parse: (String) -> Double? = { MMSS.parse($0).map(Double.init) }
+
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField("", text: $text, prompt: Text(prompt))
+            .focused($isFocused)
+            .onChange(of: seconds, initial: true) { if !isFocused { text = formatted } }
+            .onChange(of: text) { if isFocused { seconds = parse(text) } }
+            .onChange(of: isFocused) { text = formatted }
             #if os(iOS)
             .keyboardType(.numbersAndPunctuation)
             #endif
     }
+
+    private var formatted: String { seconds.map { MMSS.format($0) } ?? "" }
 }
 
 extension StepDraft {

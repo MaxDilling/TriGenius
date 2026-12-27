@@ -251,7 +251,7 @@ struct PMCTile: View {
                 .buttonStyle(.plain)
             case .ctl: tile(Theme.Palette.fitness, s.ctl, fitnessStatus(delta: result.delta(daysAgo: 7) { $0.ctl })) { $0.ctl }
             case .atl: tile(Theme.Palette.fatigue, s.atl, s.atl > s.ctl ? "High load" : "Moderate load") { $0.atl }
-            case .tsb: tile(Theme.Palette.form, s.tsb, formStatus(tsb: s.tsb), zeroLine: true) { $0.tsb }
+            case .tsb: tile(Theme.Palette.form, s.tsb, FormZone(tsb: s.tsb).label, zeroLine: true) { $0.tsb }
             default:
                 let ramp = RampRate.weeklySeries(points: result.counted(by: plan).points, weeks: range.weeks(first: result.points.first?.date))
                 if let week = ramp.last {
@@ -292,15 +292,5 @@ struct PMCTile: View {
         if delta > 1 { return "Productive build" }
         if delta < -1 { return "Declining" }
         return "Maintaining"
-    }
-
-    private func formStatus(tsb: Double) -> String {
-        switch tsb {
-        case ..<(-30):  return "Overreaching"
-        case ..<(-10):  return "Optimal training"
-        case ..<5:      return "Grey zone"
-        case ..<20:     return "Fresh"
-        default:        return "Very fresh"
-        }
     }
 }

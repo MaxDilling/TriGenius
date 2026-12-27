@@ -127,20 +127,20 @@ enum DashboardInsightInput {
             let shown = s.shown(\.ctl)
             out.append("  Fitness \(shown.total) = \(shown.endurance) endurance + \(shown.strength) strength\(countsStrength ? "" : "; weekly targets are endurance only")")
         }
-        let high = s.tsb <= -30
-        out.append("  → \(formZone(tsb: s.tsb, ctl: s.ctl)); fatigue_flag = \(high ? "high" : "normal")")
+        let zone = FormZone(tsb: s.tsb)
+        out.append("  → \(wording(zone, ctl: s.ctl)); fatigue_flag = \(zone == .overreaching ? "high" : "normal")")
         return out
     }
 
     /// Short, pre-classified read of Form (TSB). Negative-while-building is the
     /// productive norm, never a recovery flag unless fatigue is genuinely high.
-    private static func formZone(tsb: Double, ctl: Double) -> String {
-        switch tsb {
-        case ..<(-30): return "deep fatigue zone — recovery genuinely warranted"
-        case ..<(-10): return "productive zone — normal build fatigue, not a recovery flag"
-        case ..<5:     return "neutral / maintenance zone"
-        case ..<15:    return "fresh zone"
-        default:       return ctl < 20 ? "very fresh but low fitness — points to detraining" : "very fresh / tapered — race-ready"
+    private static func wording(_ zone: FormZone, ctl: Double) -> String {
+        switch zone {
+        case .overreaching: "deep fatigue zone — recovery genuinely warranted"
+        case .building: "productive zone — normal build fatigue, not a recovery flag"
+        case .grey: "neutral / maintenance zone"
+        case .fresh: "fresh zone"
+        case .veryFresh: ctl < FormZone.detrainedCTL ? "very fresh but low fitness — points to detraining" : "very fresh / tapered — race-ready"
         }
     }
 

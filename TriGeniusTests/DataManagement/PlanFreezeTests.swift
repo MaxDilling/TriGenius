@@ -140,6 +140,21 @@ struct PlanFreezeTests {
         #expect(stored?.date == later)
     }
 
+    /// Yesterday's session, moved to tomorrow, goes with its series; a done one stays.
+    @Test func aMovedSessionGoesWithItsSeries() async throws {
+        let template = WorkoutTemplate()
+        #expect(store.saveTemplate(["name": "Run", "sport": "running", "duration_minutes": 30], replacing: template).isEmpty)
+        for offset in [-2, -1] {
+            let slot = Calendar.current.date(byAdding: .day, value: offset, to: tomorrow)!
+            let row = WorkoutRecord(id: Recurrence.planId(template: template.id, day: DateFormatter.ymd.string(from: slot)), source: "local",
+                                    date: offset == -2 ? tomorrow : slot, sport: "running", name: "Run", isPlanned: true, isCompleted: offset == -1)
+            store.context.insert(row)
+        }
+        try store.context.save()
+        await sync.deleteTemplate(template, withWorkouts: true)
+        #expect(store.seriesRows(templateId: template.id).values.map(\.isCompleted) == [true])
+    }
+
     @Test func onlyTheReconcileAfterASyncExtendsASeries() async throws {
         let template = WorkoutTemplate()
         #expect(store.saveTemplate(["name": "Run", "sport": "running", "duration_minutes": 30], replacing: template).isEmpty)

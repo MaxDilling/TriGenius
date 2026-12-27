@@ -194,8 +194,8 @@ struct StrengthSetsEditorSheet: View {
             Text("\(number)").foregroundStyle(.secondary).frame(width: 28, alignment: .leading)
             cell(TextField("", value: set.reps, format: .number, prompt: Text("–")))
             cell(TextField("", value: set.weightKg, format: .number, prompt: Text("BW")))
-            cell(TextField("", text: mmss(set.seconds), prompt: Text("–")))
-            cell(TextField("", text: mmss(set.restSeconds), prompt: Text("–")))
+            cell(mmss(set.seconds))
+            cell(mmss(set.restSeconds))
         }
         .monospacedDigit()
     }
@@ -213,10 +213,9 @@ struct StrengthSetsEditorSheet: View {
             #endif
     }
 
-    /// Optional seconds as "m:ss"; unparseable input clears them.
-    private func mmss(_ seconds: Binding<Double?>) -> Binding<String> {
-        Binding(get: { seconds.wrappedValue.map { MMSS.format($0) } ?? "" },
-                set: { seconds.wrappedValue = MMSS.parse($0).map(Double.init) })
+    /// A time read as in the plan's rows: "45" is 45 s, "130" is 1:30.
+    private func mmss(_ seconds: Binding<Double?>) -> some View {
+        MMSSField(seconds: seconds, prompt: "–") { SetField.Kind.time.parse($0) ?? nil }
     }
 
     private func binding(_ id: UUID) -> Binding<StrengthSets.SetRow> {

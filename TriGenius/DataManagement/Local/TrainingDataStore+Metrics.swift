@@ -142,38 +142,37 @@ extension TrainingDataStore {
     /// the hook for a threshold opt-in that moves every past date. Time in zone is
     /// re-bucketed from each row's stored `ZoneHistogram`, so the result matches a
     /// full re-ingest exactly; a row stored before histograms existed keeps the zones
-    /// it was ingested with and needs a `resync(source:)` to pick them up. Each ride's
+    /// it was ingested with until it is fetched again. Each ride's
     /// W′ floors are re-derived from its stored stream first (off the main actor — the
     /// one expensive part), since the CP they prove is what the load is scored against.
     /// Reports `(done, total)` as it goes and yields periodically so the caller can
-    /// render it; the models themselves stay on the main actor.
+    /// render it; the models themselves stay on the main actor, fetched anew after every
+    /// pause: a delete or an iCloud merge may have taken a row meanwhile.
     @discardableResult
     func rescoreAllActivities(progress: (Int, Int) -> Void = { _, _ in }) async -> Int {
-        let rows = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
-            predicate: #Predicate { $0.isCompleted }))) ?? []
-        let rides = rows.filter { !$0.streamsData.isEmpty && SportFamily(sportKey: $0.sport) == .bike }
-        let total = rides.count + rows.count
-        for (i, r) in rides.enumerated() {
+        let rows = activities(since: nil)
+        let ids = rows.map(\.id)
+        let rides = rows.filter { !$0.streamsData.isEmpty && SportFamily(sportKey: $0.sport) == .bike }.map(\.id)
+        let total = rides.count + ids.count
+        for (i, id) in rides.enumerated() {
+            guard let r = activity(id: id) else { continue }
             let (sport, segments, streams) = (r.sport, r.segmentsJSON, r.streamsData)
             let floors = await Task.detached {
                 Self.wPrimeFloors(sport: sport, segmentsJSON: segments, streamsData: streams)
             }.value
-            r.wPrimeFloorsJSON = CriticalPowerEstimate.encode(floors)
+            activity(id: id)?.wPrimeFloorsJSON = CriticalPowerEstimate.encode(floors)
             progress(i + 1, total)
         }
         inputsStale = true
         let history = performanceHistory()
-        for (i, r) in rows.enumerated() {
-            Self.rescore(r, history: history)
-            if i % 25 == 0 || i == rows.count - 1 {
-                progress(rides.count + i + 1, total)
-                await Task.yield()
-            }
+        await inSlices(ids) { row, done in
+            Self.rescore(row, history: history)
+            progress(rides.count + done, total)
         }
         try? context.save()
         UserDefaults.standard.set(false, forKey: Self.historyNeedsRescoreKey)
         markChanged()
-        return rows.count
+        return ids.count
     }
 
     /// Put the heart-rate time in zone of every completed workout on the chosen zone model,
@@ -182,15 +181,24 @@ extension TrainingDataStore {
     func rebucketHeartRateZones() async {
         let model = HRZones.current
         let history = performanceHistory()
-        let rows = (try? context.fetch(FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted }))) ?? []
-        for (i, r) in rows.enumerated() {
-            Self.rebucketHeartRate(r, history: history)
-            guard i % 25 == 24 else { continue }
-            await Task.yield()
-            guard HRZones.current == model else { return }
+        await inSlices(activities(since: nil).map(\.id), while: { HRZones.current == model }) { row, _ in
+            Self.rebucketHeartRate(row, history: history)
         }
+        guard HRZones.current == model else { return }
         try? context.save()
         markChanged(thresholdInputs: false)
+    }
+
+    /// Runs `body` over the completed rows `ids` with the number done, a slice at a time:
+    /// the main actor is free in between, so each slice fetches its rows itself.
+    private func inSlices(_ ids: [String], while goesOn: () -> Bool = { true }, _ body: (WorkoutRecord, Int) -> Void) async {
+        for start in stride(from: 0, to: ids.count, by: 25) where goesOn() {
+            let slice = Array(ids[start..<min(start + 25, ids.count)])
+            let rows = (try? context.fetch(FetchDescriptor<WorkoutRecord>(
+                predicate: #Predicate { slice.contains($0.id) && $0.isCompleted }))) ?? []
+            for (i, row) in rows.enumerated() { body(row, start + i + 1) }
+            await Task.yield()
+        }
     }
 
     /// Writes only what changed: every write is exported to iCloud.

@@ -305,6 +305,21 @@ final class ReingestTests {
         #expect(open.paceCurveJSON == "")
     }
 
+    /// The activity of a deleted plan keeps the id a sync looks for, so it isn't stored twice,
+    /// and takes the coach's feedback by the raw id it knows.
+    @Test func deletingACompletedPlanKeepsItsActivityOnce() async throws {
+        store.context.insert(WorkoutRecord(id: "local:p", source: "local", date: day, sport: "running", name: "Run", isPlanned: true))
+        await store.ingest([activity("garmin:1", version: 2)])
+        store.linkActual(activityId: "garmin:1", toPlanId: "local:p")
+        #expect(store.setWorkoutFeedback(activityId: "1", feel: 4, rpe: nil, note: nil))
+        store.deleteScheduledWorkout(id: "local:p")
+        #expect(outdated() == ["garmin:2"])
+        await store.ingest([activity("garmin:1", version: 2)])
+        #expect(store.count == 1)
+        let row = try #require(store.activity(id: "garmin:1"))
+        #expect(!row.isPlanned && row.details["feel"] as? Int == 4)
+    }
+
     /// The app's own live strength session belongs to no source's re-fetch.
     @Test func aLiveStrengthSessionIsNeverOutdated() async {
         await store.ingest([activity("app:1", sport: "strength", version: 0)])

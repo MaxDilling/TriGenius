@@ -34,30 +34,25 @@ extension ProactiveSignal {
 
 enum ProactiveCoach {
 
-    // Heuristic thresholds for TSB (Form). These are coaching rules of thumb,
-    // not hard science — labelled as heuristics in the prompt section.
-    static let tsbOvertrainedThreshold = -30.0   // deep fatigue / overreaching
-    private static let tsbFreshThreshold = 15.0           // very fresh / detraining-leaning
-    private static let ctlDetrainingThreshold = 20.0      // low chronic load
-
     /// Evaluate the current PMC snapshot into proactive signals.
     static func signals(from snapshot: PMCPoint?) -> [ProactiveSignal] {
         guard let s = snapshot else { return [] }
         var out: [ProactiveSignal] = []
 
-        if s.tsb <= tsbOvertrainedThreshold {
+        let zone = FormZone(tsb: s.tsb)
+        if zone == .overreaching {
             out.append(ProactiveSignal(
                 severity: .warning,
                 message: "Form (TSB) is very negative (\(rounded(s.tsb))) — accumulated fatigue is high. Overtraining/illness risk; prioritise recovery before adding load.",
                 followUpPrompt: "How should I adjust my training this week given my current fatigue?"
             ))
-        } else if s.tsb >= tsbFreshThreshold && s.ctl < ctlDetrainingThreshold {
+        } else if zone == .veryFresh, s.ctl < FormZone.detrainedCTL {
             out.append(ProactiveSignal(
                 severity: .warning,
                 message: "Form (TSB \(rounded(s.tsb))) is high while fitness (CTL \(rounded(s.ctl))) is low — this points to detraining, not race-readiness. Consistent volume is the lever.",
                 followUpPrompt: "Help me build a consistent training plan to raise my fitness."
             ))
-        } else if s.tsb >= tsbFreshThreshold {
+        } else if zone == .veryFresh {
             out.append(ProactiveSignal(
                 severity: .info,
                 message: "Form (TSB \(rounded(s.tsb))) is positive — the athlete is fresh and likely well-placed for a key session or race.",

@@ -415,7 +415,7 @@ final class CalendarViewModel {
             plan(PlanSeed(template), on: newDay)
             return
         }
-        guard let record = scheduledRecord(id: workoutID), !record.isReadOnly else { return }
+        guard let record = TrainingDataStore.shared.scheduledWorkout(id: workoutID), !record.isReadOnly else { return }
         if copying {
             if let seed = PlanSeed(record) { plan(seed, on: newDay) } else { planRejection = [PlanSeed.unavailable(record)] }
             return
@@ -423,15 +423,6 @@ final class CalendarViewModel {
         let targetDay = cal.startOfDay(for: newDay)
         guard cal.startOfDay(for: record.date) != targetDay else { return }
         Task { _ = await DataSyncCoordinator.shared.movePlan(id: workoutID, to: targetDay) }
-    }
-
-    /// Find a scheduled workout by id within the loaded window (falls back to a wide
-    /// store lookup so a drag that crosses the window edge still resolves).
-    private func scheduledRecord(id: String) -> WorkoutRecord? {
-        if let hit = plannedByDay.values.flatMap({ $0 }).first(where: { $0.id == id }) { return hit }
-        guard let r = loadedRange else { return nil }
-        return TrainingDataStore.shared.scheduledWorkouts(from: r.lowerBound, to: r.upperBound)
-            .first(where: { $0.id == id })
     }
 
     // MARK: - Date helpers

@@ -436,6 +436,14 @@ extension TrainingDataStore {
         return Dictionary(rows.map { (String($0.id.dropFirst(prefix.count)), $0) }) { first, _ in first }
     }
 
+    /// The open workouts of `templateId`'s recurrence from `today` on, by the day they are
+    /// on now: one moved here from a past slot is among them.
+    func openSeries(templateId: String, from today: Date = Calendar.current.startOfDay(for: .now)) -> [WorkoutRecord] {
+        seriesRows(templateId: templateId).values
+            .filter { $0.isPlanned && !$0.isCompleted && $0.date >= today }
+            .sorted { $0.date < $1.date }
+    }
+
     /// Whether the slot `templateId`'s recurrence has on `day` is done.
     func isSlotDone(of templateId: String, on day: Date = .now) -> Bool {
         scheduledWorkout(id: Recurrence.planId(template: templateId, day: DateFormatter.ymd.string(from: day)))?.isCompleted == true
@@ -618,22 +626,18 @@ extension TrainingDataStore {
         return record
     }
 
-    /// Remove a planned workout by id. If it has already been completed, only the
-    /// plan section is dropped — the completed activity is kept.
+    /// Remove a planned workout by id. Of a completed one the activity stays, on the row
+    /// of its own that the next sync finds it by.
     func deleteScheduledWorkout(id: String) {
         guard let record = try? context.fetch(
             FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.id == id })
         ).first else { return }
         if record.isCompleted {
-            record.isPlanned = false
-            record.targetDurationMinutes = 0
-            record.targetTSS = nil
-            record.stepsJSON = "[]"
-            record.plannedDate = nil
-            record.plannedStartMinute = nil
-        } else {
-            context.delete(record)
+            unfold(record)
+            // Without a completion link the row is all there is of the activity.
+            guard !record.isCompleted else { return }
         }
+        context.delete(record)
         try? context.save()
         markChanged(thresholdInputs: false)
     }

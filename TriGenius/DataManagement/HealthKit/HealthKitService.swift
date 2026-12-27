@@ -78,14 +78,14 @@ final class HealthKitService {
     /// are dropped here (see `isGarmin`), and so are TriGenius's own live strength
     /// workouts, already stored as their `app:` activity; the rich per-workout
     /// record is built by `normalizedRecord(for:)`.
-    func fetchWorkouts(count: Int = 10, since: Date? = nil) async throws -> [HKWorkout] {
+    func fetchWorkouts(since: Date? = nil) async throws -> [HKWorkout] {
         let sort = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
         let predicate = since.map { HKQuery.predicateForSamples(withStart: $0, end: nil) }
         return try await withCheckedThrowingContinuation { continuation in
             let query = HKSampleQuery(
                 sampleType: .workoutType(),
                 predicate: predicate,
-                limit: count,
+                limit: HKObjectQueryNoLimit,
                 sortDescriptors: [sort]
             ) { _, samples, error in
                 if let error { continuation.resume(throwing: error); return }
@@ -118,11 +118,11 @@ final class HealthKitService {
         try? await store.delete(workout)
     }
 
-    /// Recent workouts as scored-ready DTOs. The store scores TSS and buckets the
+    /// The workouts since `since`, or all of them, as scored-ready DTOs. The store scores TSS and buckets the
     /// zone streams at ingest, against the thresholds current on each workout's date.
-    func fetchActivities(count: Int = 10, since: Date? = nil,
+    func fetchActivities(since: Date? = nil,
                          progress: SyncProgressHandler? = nil) async throws -> [IngestedActivity] {
-        let workouts = try await fetchWorkouts(count: count, since: since)
+        let workouts = try await fetchWorkouts(since: since)
         var out: [IngestedActivity] = []
         for (i, workout) in workouts.enumerated() {
             await progress?(i, workouts.count)

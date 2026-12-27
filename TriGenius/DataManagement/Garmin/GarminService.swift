@@ -64,11 +64,6 @@ nonisolated final class GarminService: Sendable {
 
     // MARK: - Activity formatting
 
-    private func activityTypeToSport(_ id: Int?) -> String? {
-        guard let id else { return nil }
-        return GarminMappings.activityTypeToSport[id] ?? "other"
-    }
-
     /// Full activity details with the truncation retry: Garmin caps the response at
     /// `maxChart` rows, so when `metricsCount < totalMetricsCount` re-fetch sized to
     /// the total — without it long rides get a silently clipped stream.
@@ -565,51 +560,36 @@ nonisolated final class GarminService: Sendable {
         (s.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [[String: Any]]) ?? []
     }
 
-    /// `includeCompleted:false` skips the completed-activity fetch — the sync path
-    /// (`syncScheduledWorkouts`) mirrors only `scheduled`, and the completed history is
-    /// synced separately by `getActivities`, so fetching it here would be redundant.
-    func getWorkouts(startDate: String, endDate: String, includeCompleted: Bool = true) async -> String {
-        let start = GarminTransform.formatDate(startDate)
-        let end = GarminTransform.formatDate(endDate)
-
-        // `scheduled` holds planned workouts (round-trippable into modify_workout,
-        // except Garmin Coach's `adaptive_suggestion`s); `completed` holds finished activities. Kept separate so
-        // the model never has to filter a mixed list.
+    /// The planned workouts of Garmin's calendar in `[start, end]` (`yyyy-MM-dd`), by date:
+    /// round-trippable into modify_workout, except Garmin Coach's `adaptive_suggestion`s.
+    /// Throws when the calendar can't be read.
+    func scheduledWorkouts(start: String, end: String) async throws -> sending [[String: Any]] {
         var scheduled: [[String: Any]] = []
-        var completed: [[String: Any]] = []
         var seen = Set<String>()
 
         // Calendar items across every month the window spans, fetched concurrently —
         // Garmin's calendar endpoint is per-month, so a window crossing a boundary (the
-        // default look-ahead does) needs one call per month. A failed fetch must surface
-        // as an error, never an empty result: `syncScheduledWorkouts` mirrors this list
-        // verbatim, so a silent empty would wipe every planned workout.
+        // default look-ahead does) needs one call per month.
         // Tasks return each month's items as a JSON string (Sendable) to stay clean
         // across the concurrency boundary.
-        let calendarItems: [[String: Any]]
-        do {
-            let chunks = try await withThrowingTaskGroup(of: String.self) { group -> [String] in
-                for (year, month) in Self.monthsSpanned(start: start, end: end) {
-                    group.addTask {
-                        let cm = Perf.begin("garmin.calendarMonth", "\(year)-\(month)")
-                        defer { Perf.end(cm) }
-                        let calData = try await self.client.connectapi("/calendar-service/year/\(year)/month/\(month - 1)") as? [String: Any]
-                        let items = calData?["calendarItems"] as? [[String: Any]] ?? []
-                        return Self.jsonString(items)
-                    }
+        let chunks = try await withThrowingTaskGroup(of: String.self) { group -> [String] in
+            for (year, month) in Self.monthsSpanned(start: start, end: end) {
+                group.addTask {
+                    let cm = Perf.begin("garmin.calendarMonth", "\(year)-\(month)")
+                    defer { Perf.end(cm) }
+                    let calData = try await self.client.connectapi("/calendar-service/year/\(year)/month/\(month - 1)") as? [String: Any]
+                    let items = calData?["calendarItems"] as? [[String: Any]] ?? []
+                    return Self.jsonString(items)
                 }
-                var out: [String] = []
-                for try await c in group { out.append(c) }
-                return out
             }
-            calendarItems = chunks.flatMap { Self.jsonArray($0) }
-        } catch {
-            return resultString(success: false, data: nil, message: "Failed to fetch calendar: \(authMessage(error))")
+            var out: [String] = []
+            for try await c in group { out.append(c) }
+            return out
         }
+        let calendarItems = chunks.flatMap { Self.jsonArray($0) }
 
-        // First pass (sequential): dedup + split by type. Planned workouts needing a
-        // detail fetch are collected as Sendable scalars; activities/GC-plans are built
-        // inline (no extra network). Output is date-sorted below, so loop order is free.
+        // First pass (sequential): dedup, collected as Sendable scalars for the detail
+        // fetch. Output is date-sorted below, so loop order is free.
         var pending: [(id: String, scheduleId: String?, title: String, sport: String, date: String, coach: Bool)] = []
         for item in calendarItems {
             let itemDate = item["date"] as? String ?? ""
@@ -623,20 +603,6 @@ nonisolated final class GarminService: Sendable {
                 pending.append((id, item["id"].map { "\($0)" },
                                 item["title"] as? String ?? "Scheduled Workout",
                                 item["sportTypeKey"] as? String ?? "other", itemDate, false))
-            case "activity":
-                let id = item["id"].map { "\($0)" } ?? ""
-                if id.isEmpty || seen.contains(id) { continue }
-                seen.insert(id)
-                let elapsed = Coerce.double(item["elapsedDuration"])
-                let durMs = Coerce.double(item["duration"])
-                let durationMinutes: Any = elapsed.map { Int(($0 / 60).rounded()) }
-                    ?? durMs.map { Int(($0 / 60000).rounded()) } ?? NSNull()
-                let sport = item["sportTypeKey"] as? String ?? activityTypeToSport((item["activityTypeId"] as? NSNumber)?.intValue) ?? "other"
-                completed.append([
-                    "id": id, "name": item["title"] as? String ?? "Activity",
-                    "date": itemDate, "sport": sport, "duration_minutes": durationMinutes,
-                    "description": ""
-                ])
             case "fbtAdaptiveWorkout":
                 let uuid = item["workoutUuid"] as? String ?? ""
                 if uuid.isEmpty || seen.contains(uuid) { continue }
@@ -713,31 +679,7 @@ nonisolated final class GarminService: Sendable {
             scheduled.append(entry)
         }
 
-        // Completed activities by date — skipped in the sync path (see includeCompleted).
-        if includeCompleted, let activities = try? await client.getActivitiesByDate(start: start, end: end) {
-            for activity in activities {
-                let id = activity["activityId"].map { "\($0)" } ?? ""
-                if id.isEmpty || seen.contains(id) { continue }
-                seen.insert(id)
-                let st = activity["startTimeLocal"] as? String ?? ""
-                completed.append([
-                    "id": id, "name": activity["activityName"] as? String ?? "Unnamed Activity",
-                    "date": st.count >= 10 ? String(st.prefix(10)) : "",
-                    "sport": (activity["activityType"] as? [String: Any])?["typeKey"] as? String ?? "Unknown",
-                    "duration_minutes": Coerce.double(activity["duration"]).map { Int(($0 / 60).rounded()) } ?? NSNull(),
-                    "description": activity["description"] as? String ?? ""
-                ])
-            }
-        }
-
-        scheduled.sort { ($0["date"] as? String ?? "") < ($1["date"] as? String ?? "") }
-        completed.sort { ($0["date"] as? String ?? "") < ($1["date"] as? String ?? "") }
-        let data: [String: Any] = [
-            "period": ["start": start, "end": end],
-            "scheduled": scheduled, "completed": completed,
-            "scheduled_count": scheduled.count, "completed_count": completed.count
-        ]
-        return resultString(success: true, data: data, message: "Found \(scheduled.count) scheduled and \(completed.count) completed between \(start) and \(end)")
+        return scheduled.sorted { ($0["date"] as? String ?? "") < ($1["date"] as? String ?? "") }
     }
 
     /// Every `(year, month)` pair the inclusive `[start, end]` window touches, where
