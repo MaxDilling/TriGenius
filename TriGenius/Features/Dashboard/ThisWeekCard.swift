@@ -26,38 +26,90 @@ struct ThisWeekCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-            NavigationLink { ThisWeekView() } label: {
-                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                    HStack(spacing: Theme.Spacing.s) {
-                        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
-                            Text(DashboardSection.thisWeek.displayName).font(.headline)
-                            if hasRings { Text("Training Points").font(.subheadline).foregroundStyle(.secondary) }
-                        }
-                        .lineLimit(1)
-                        Spacer(minLength: 0)
-                        if isPlayful { StreakCount(streak: streak) }
-                        Chevron()
-                    }
-                    .padding(.top, -Theme.Spacing.titleTuck)
-                    if let week, hasRings { rings(week) }
-                    if plan == nil { sentence }
+        Group {
+            if wide.isWide, let week, hasRings {
+                ViewThatFits(in: .horizontal) {
+                    row(week)
+                    stack
                 }
-                .contentShape(.rect)
-            }
-            if let plan {
-                Button(action: plan) {
-                    HStack(spacing: Theme.Spacing.xs) {
-                        sentence
-                        Chevron()
-                    }
-                    .foregroundStyle(.tint)
-                    .contentShape(.rect)
-                }
+            } else {
+                stack
             }
         }
         .buttonStyle(.plain)
         .contentCard()
+    }
+
+    /// The rings under the title, the sentence under them.
+    private var stack: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+            weekLink {
+                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                    header
+                    if let week, hasRings { rings(week) }
+                    if plan == nil { sentence }
+                }
+            }
+            if let plan { planButton(plan) }
+        }
+    }
+
+    /// The sentence and the rings side by side, where the card has the width.
+    @ViewBuilder private func row(_ week: WeekTargets) -> some View {
+        if let plan {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                weekLink { header }
+                HStack(spacing: Theme.Spacing.l) {
+                    besideRings(planButton(plan))
+                    weekLink { compactRings(week) }
+                }
+            }
+        } else {
+            weekLink {
+                VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                    header
+                    HStack(spacing: Theme.Spacing.l) {
+                        besideRings(sentence)
+                        compactRings(week)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The sentence wraps in the width the rings leave: its ideal width, which decides
+    /// whether the row fits, is not that of its single line.
+    private func besideRings(_ content: some View) -> some View {
+        content.frame(idealWidth: 240, maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func weekLink(@ViewBuilder _ label: () -> some View) -> some View {
+        NavigationLink { ThisWeekView() } label: { label().contentShape(.rect) }
+    }
+
+    private func planButton(_ plan: @escaping () -> Void) -> some View {
+        Button(action: plan) {
+            HStack(spacing: Theme.Spacing.xs) {
+                sentence
+                Chevron()
+            }
+            .foregroundStyle(.tint)
+            .contentShape(.rect)
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
+                Text(DashboardSection.thisWeek.displayName).font(.headline)
+                if hasRings { Text("Training Points").font(.subheadline).foregroundStyle(.secondary) }
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+            if isPlayful { StreakCount(streak: streak) }
+            Chevron()
+        }
+        .padding(.top, -Theme.Spacing.titleTuck)
     }
 
     private var hasRings: Bool { week?.visibleFamilies.isEmpty == false }
@@ -76,10 +128,20 @@ struct ThisWeekCard: View {
     private func rings(_ week: WeekTargets) -> some View {
         HStack(alignment: .top, spacing: Theme.Spacing.s) {
             ForEach(week.visibleFamilies) { family in
-                WeekRing(family: family, goal: week.target(for: family).tss, projection: week.projection(for: family))
-                    .frame(maxWidth: .infinity)
+                ring(family, in: week).frame(maxWidth: .infinity)
             }
         }
+    }
+
+    private func compactRings(_ week: WeekTargets) -> some View {
+        HStack(alignment: .top, spacing: Theme.Spacing.xl) {
+            ForEach(week.visibleFamilies) { ring($0, in: week).frame(minWidth: 76) }
+        }
+        .fixedSize()
+    }
+
+    private func ring(_ family: SportFamily, in week: WeekTargets) -> some View {
+        WeekRing(family: family, goal: week.target(for: family).tss, projection: week.projection(for: family), isWide: wide.isWide)
     }
 }
 
@@ -87,13 +149,16 @@ private struct WeekRing: View {
     let family: SportFamily
     let goal: Double
     let projection: WeeklyProjection
+    let isWide: Bool
 
     var body: some View {
         let done = WeeklyAmount(projection.actualTSS, of: family)
-        VStack(spacing: Theme.Spacing.s) {
+        VStack(spacing: isWide ? Theme.Spacing.s + Theme.Spacing.xs : Theme.Spacing.s) {
             VolumeArcs(family: family, done: fraction(projection.actualTSS),
                        credited: fraction(projection.actualTSS + projection.creditedTSS),
-                       planned: fraction(projection.projectedTSS + projection.projectedCreditTSS))
+                       planned: fraction(projection.projectedTSS + projection.projectedCreditTSS),
+                       // Fixed like the ring: a text style is smaller on the Mac.
+                       iconFont: isWide ? .system(size: 28) : .title3)
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text((family == .strength && projection.isSetsEstimated ? "~" : "") + "\(done.value)").fontWeight(.semibold)
                 if goal > 0 { Text("/\(WeeklyAmount(goal, of: family).value)").foregroundStyle(.secondary) }

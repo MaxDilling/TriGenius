@@ -102,6 +102,7 @@ struct VolumeArcs: View {
     let done: Double
     let credited: Double
     let planned: Double
+    var iconFont: Font = .title3
 
     var body: some View {
         ZStack {
@@ -112,7 +113,7 @@ struct VolumeArcs: View {
                 .trim(from: 0, to: done)
                 .stroke(family.color, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Image(systemName: family.icon).font(.title3).foregroundStyle(family.color)
+            Image(systemName: family.icon).font(iconFont).foregroundStyle(family.color)
         }
         .frame(width: 60, height: 60)
     }
