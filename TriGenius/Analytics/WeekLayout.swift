@@ -13,6 +13,9 @@ import Foundation
 // their largest of the last 4 weeks, and one day of every week stays without training.
 // What does not fit stays open rather than making a session bigger.
 //
+// Strength counts like any other sport once it has a weekly goal, sized in whole hard
+// sets; until then it is as many sessions as the athlete usually does, without a load.
+//
 // Hard: at most two hard sessions a week, one in a lighter week, none in deep fatigue,
 // never next to another hard day and never on tissue that is not clear.
 
@@ -43,13 +46,15 @@ nonisolated struct WeekLayout: Equatable, Sendable {
         var fixed: [Fixed] = []
         /// Every day of the horizon that is no plain free day.
         var closed: [Date: Day] = [:]
-        /// The weekly TSS per endurance sport, by the week's Monday.
+        /// The weekly points per sport with a goal, by the week's Monday.
         var targets: [Date: [SportFamily: Double]] = [:]
         /// Weeks the season plan makes a recovery week, and taper or race weeks.
         var recovery: Set<Date> = []
         var eased: Set<Date> = []
         var habits: [SportFamily: Habit] = [:]
         var trainsStrength = false
+        /// The weekly goals count strength.
+        var countsStrength = false
         /// `Calendar` weekdays, 1 = Sunday.
         var restWeekday: Int?
         var longWeekdays: [SportFamily: Int] = [:]
@@ -67,11 +72,13 @@ nonisolated struct WeekLayout: Equatable, Sendable {
         var date: Date
         var family: SportFamily
         var kind: Kind
-        /// 0 for strength, which is no part of the TSS budget.
+        /// In points; 0 for strength without a weekly goal.
         var tss: Double
         var minutes: Int
         var id: Date { date }
-        var isHard: Bool { kind == .quality || tss >= WeekLayout.hardTSS }
+        var isHard: Bool { kind == .quality || (family != .strength && tss >= WeekLayout.hardTSS) }
+        /// Strength's size; nil for a session without one.
+        var sets: Int? { family == .strength && tss > 0 ? StrengthPoints.sets(tss) : nil }
     }
 
     /// The horizon's days, ascending.
@@ -109,14 +116,16 @@ nonisolated struct WeekLayout: Equatable, Sendable {
         return habit.largestTSS * largestShare
     }
 
-    /// An hour at the intensity the app assumes for the sport.
-    private static func hourTSS(_ family: SportFamily) -> Double { pow(TSSConstants.assumedIF(family), 2) * 100 }
+    /// An hour at the intensity the app assumes for the sport, of strength at its usual sets.
+    private static func hourTSS(_ family: SportFamily) -> Double {
+        family == .strength ? StrengthPoints.perHour : pow(TSSConstants.assumedIF(family), 2) * 100
+    }
 
-    /// How a session the app wrote for this week is stored. Endurance in a recovery week is
-    /// already sized to the lighter target, so `Deload` must not cut it again; strength has
-    /// no share of that target, is written in full and gets its one cut from `Deload`.
-    static func deload(_ family: SportFamily, inRecovery: Bool) -> Deload.State {
-        inRecovery && family != .strength ? .off : .season
+    /// How a session the app wrote for this week is stored. What is sized to a recovery
+    /// week's lighter goal must not be cut again by `Deload`; strength without a goal is
+    /// written in full and gets its one cut there.
+    static func deload(_ family: SportFamily, inRecovery: Bool, countsStrength: Bool) -> Deload.State {
+        inRecovery && (family != .strength || countsStrength) ? .off : .season
     }
 
     // MARK: Plan ids
@@ -197,7 +206,7 @@ nonisolated struct WeekLayout: Equatable, Sendable {
         // How much and how often, per sport.
         var need: [(family: SportFamily, tss: Double, count: Int)] = []
         var largest: [SportFamily: Double] = [:]
-        for family in SportFamily.triathlon {
+        for family in input.countsStrength ? SportFamily.selectable : SportFamily.triathlon {
             let target = input.targets[monday]?[family] ?? 0
             let left = target - fixed.filter { $0.family == family }.reduce(0) { $0 + $1.tss }
             guard left >= leastTSS else { continue }
@@ -209,7 +218,7 @@ nonisolated struct WeekLayout: Equatable, Sendable {
             need.append((family, load, count))
             largest[family] = min(cap(family, input.habits[family]), max(least, longShare * target / Double(max(1, usual))))
         }
-        if input.trainsStrength {
+        if input.trainsStrength, !input.countsStrength {
             let usual = Int((input.habits[.strength]?.sessionsPerWeek ?? 1).rounded()) - fixed.filter { $0.family == .strength }.count
             let count = Int((Double(usual) * share).rounded())
             if count > 0 { need.append((.strength, 0, count)) }
@@ -256,14 +265,15 @@ nonisolated struct WeekLayout: Equatable, Sendable {
             }.count
         }
         func place(_ family: SportFamily, _ kind: Kind, _ tss: Double, on date: Date) {
-            let slot = Slot(date: date, family: family, kind: kind, tss: tss.rounded(), minutes: minutes(family, kind, tss))
+            let load = family == .strength ? Double(StrengthPoints.sets(tss)) * StrengthPoints.perHardSet : tss.rounded()
+            let slot = Slot(date: date, family: family, kind: kind, tss: load, minutes: minutes(family, kind, tss))
             slots.append(slot)
             open.removeAll { $0 == date }
             if slot.isHard { hardDays.insert(date) }
         }
         let order: [Kind] = [.long, .quality, .strength, .easy]
         for (family, kind, tss) in order.flatMap({ kind in wanted.filter { $0.kind == kind } }) {
-            let isHard = kind == .quality || tss >= hardTSS
+            let isHard = kind == .quality || (kind != .strength && tss >= hardTSS)
             let possible = open.filter { !isHard || allowsHard($0, family) }
             switch kind {
             case .long:
@@ -283,7 +293,7 @@ nonisolated struct WeekLayout: Equatable, Sendable {
                 }
             case .strength:
                 // Never on the day before a hard one.
-                if let date = open.first(where: { !hardDays.contains(day(1, from: $0)) }) { place(family, .strength, 0, on: date) }
+                if let date = open.first(where: { !hardDays.contains(day(1, from: $0)) }) { place(family, .strength, tss, on: date) }
             case .easy:
                 if let date = open.min(by: { sameSportNearby($0, family) < sameSportNearby($1, family) }) {
                     place(family, .easy, isHard ? min(tss, hardTSS - 5) : tss, on: date)
@@ -294,9 +304,9 @@ nonisolated struct WeekLayout: Equatable, Sendable {
     }
 
     /// About how long a session of `tss` takes, at what the app assumes for the sport and
-    /// a little more for a hard one.
+    /// a little more for a hard one. Strength without a load gets a usual session's time.
     static func minutes(_ family: SportFamily, _ kind: Kind, _ tss: Double) -> Int {
-        guard kind != .strength else { return 40 }
+        if kind == .strength { return tss > 0 ? Int((tss / StrengthPoints.perHour * 60 / 5).rounded()) * 5 : 40 }
         let intensity = TSSConstants.assumedIF(family) + (kind == .quality ? 0.07 : 0)
         return Int((tss / (intensity * intensity * 100) * 60 / 5).rounded()) * 5
     }

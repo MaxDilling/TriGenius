@@ -159,7 +159,7 @@ struct CoachNotebookView: View {
     private var split: String {
         let ratio = week.effectiveRatio
         guard ratio.count > 1 else { return trainedSports.map(\.displayName).joined(separator: ", ") }
-        return SportFamily.triathlon.compactMap { family in
+        return SportFamily.selectable.compactMap { family in
             ratio[family].map { "\(family.displayName) \($0.formatted(.percent.precision(.fractionLength(0))))" }
         }.joined(separator: " · ")
     }

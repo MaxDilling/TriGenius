@@ -128,18 +128,60 @@ private func summary(_ layout: WeekLayout) -> [String] {
     #expect(summary(layout) == ["03 strength strength 0"])
 }
 
+// MARK: Strength with a weekly goal
+
+/// 90 points over the usual two sessions: 45 each, 15 hard sets in 50 minutes.
+@Test func weekLayout_strengthIsSizedInHardSets() {
+    let layout = WeekLayout(input {
+        $0.trainsStrength = true
+        $0.countsStrength = true
+        $0.targets = [monday: [.strength: 90]]
+        $0.habits = [.strength: .init(sessionsPerWeek: 2, largestTSS: 60)]
+    })
+    #expect(summary(layout) == ["01 strength strength 45", "02 strength strength 45"])
+    #expect(layout.slots.map(\.sets) == [15, 15])
+    #expect(layout.slots.map(\.minutes) == [50, 50])
+}
+
+/// What is done counts, sets are whole, and no session grows more than 10 % over the largest:
+/// 100 − 40 = 60, at most 1.1 × 45 = 49.5 → 17 sets = 51.
+@Test func weekLayout_strengthCountsWhatIsDoneAndStaysWithinItsStep() {
+    let layout = WeekLayout(input {
+        $0.trainsStrength = true
+        $0.countsStrength = true
+        $0.targets = [monday: [.strength: 100]]
+        $0.habits = [.strength: .init(sessionsPerWeek: 2, largestTSS: 45)]
+        $0.fixed = [.init(date: monday, family: .strength, tss: 40)]
+    })
+    #expect(summary(layout) == ["02 strength strength 51"])
+    #expect(layout.slots.first?.isHard == false)
+}
+
+@Test func weekLayout_noStrengthOnceItsGoalIsReached() {
+    let layout = WeekLayout(input {
+        $0.trainsStrength = true
+        $0.countsStrength = true
+        $0.targets = [monday: [.strength: 60]]
+        $0.fixed = [.init(date: monday, family: .strength, tss: 54)]
+    })
+    #expect(layout.slots.isEmpty)
+}
+
 // MARK: Recovery week
 
 // The endurance slots already hold the recovery target, so `Deload` leaves them; a strength
 // session is written in full and gets the app's one cut.
 @Test func weekLayout_recoveryWeekIsCutOnce() {
-    #expect(WeekLayout.deload(.run, inRecovery: true) == .off)
-    #expect(WeekLayout.deload(.strength, inRecovery: true) == .season)
-    #expect(WeekLayout.deload(.run, inRecovery: false) == .season)
+    #expect(WeekLayout.deload(.run, inRecovery: true, countsStrength: false) == .off)
+    #expect(WeekLayout.deload(.strength, inRecovery: true, countsStrength: false) == .season)
+    #expect(WeekLayout.deload(.run, inRecovery: false, countsStrength: false) == .season)
     func isCut(_ family: SportFamily) -> Bool {
-        Deload.isPending(WeekLayout.deload(family, inRecovery: true), family: family, date: monday, recovery: [monday], now: monday)
+        Deload.isPending(WeekLayout.deload(family, inRecovery: true, countsStrength: false), family: family, date: monday, recovery: [monday], now: monday)
     }
     #expect(!isCut(.run) && !isCut(.bike) && !isCut(.swim) && isCut(.strength))
+    // With a weekly goal strength is sized to the recovery week too.
+    #expect(WeekLayout.deload(.strength, inRecovery: true, countsStrength: true) == .off)
+    #expect(WeekLayout.deload(.strength, inRecovery: false, countsStrength: true) == .season)
 }
 
 @Test func weekLayout_recoveryWeekHasNoLongSession() {

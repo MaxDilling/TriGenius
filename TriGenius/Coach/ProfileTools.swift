@@ -26,7 +26,7 @@ final class ProfileToolHandler: CoachToolHandler {
                         "remove_goal": ["type": "string", "description": "Id ([xxxx] in the athlete context) of the goal to remove."],
                         "motivation": ["type": "string", "description": "The why behind the goals (e.g. \"first triathlon, racing with friends\"). Replaces the stored motivation."],
                         "max_weekly_hours": ["type": "integer", "description": "Maximum training hours per week."],
-                        "sports": ["type": "array", "items": ["type": "string", "enum": SportFamily.selectable.map(\.coachName)], "description": "EVERY sport the athlete trains, at least one. Replaces the stored list: to add or drop one sport, send the full new list. Weekly targets cover only the listed endurance sports; strength never gets a weekly load target. Only what the athlete said or confirmed."],
+                        "sports": ["type": "array", "items": ["type": "string", "enum": SportFamily.selectable.map(\.coachName)], "description": "EVERY sport the athlete trains, at least one. Replaces the stored list: to add or drop one sport, send the full new list. Each listed sport gets a weekly target, strength in hard sets; when a season plan exists already, strength joins it only once the athlete includes it in the app. Only what the athlete said or confirmed."],
                         "preferred_rest_day": ["type": "string", "description": "Preferred rest day."],
                         "long_run_day": Self.longDaySchema("run"),
                         "long_ride_day": Self.longDaySchema("ride"),
@@ -138,7 +138,7 @@ final class ProfileToolHandler: CoachToolHandler {
             let names = raw as? [String] ?? []
             let chosen = SportFamily.selectable.filter { names.contains($0.coachName) }
             if !chosen.isEmpty, chosen.count == Set(names).count {
-                memory.updateWeeklyStructure { $0.chooseSports(Set(chosen)) }
+                memory.chooseSports(Set(chosen))
                 updates.append(memory.sportsLine)
             } else {
                 errors.append("sports: a list with at least one of \(SportFamily.selectable.map(\.coachName).joined(separator: ", ")) — not saved")

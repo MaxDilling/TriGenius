@@ -12,121 +12,103 @@ private func day(_ week: Int, _ weekday: Int = 0) -> Date {
 }
 private let wednesday = day(0, 2)
 
-/// The first `done` of `planned` sessions of a week done, one a day from Monday.
-private func week(_ week: Int, _ done: Int, of planned: Int) -> [PlanStreak.Session] {
-    (0..<planned).compactMap { .init(day: day(week, $0), isDone: $0 < done) }
-}
-private func streak(_ sessions: [PlanStreak.Session], breaks: Set<Date> = [], isSynced: Bool = true,
-                    today: Date = wednesday) -> PlanStreak {
-    PlanStreak(sessions, breaks: breaks, isSynced: isSynced, today: today)
-}
+/// `points` done of `goal` in the week `week` weeks from the running one.
+private typealias Week = (week: Int, points: Double, goal: Double)
 
-@Test func aWeekNeedsFourFifthsOfItsSessions() {
-    #expect((0...10).map(PlanStreak.needed) == [0, 1, 2, 3, 4, 4, 5, 6, 7, 8, 8])
+private func streak(_ weeks: [Week], breaks: Set<Date> = [], ahead: Double = 0, isSynced: Bool = true,
+                    today: Date = wednesday) -> PlanStreak {
+    PlanStreak(goals: Dictionary(uniqueKeysWithValues: weeks.map { (day($0.week), $0.goal) }),
+               done: Dictionary(uniqueKeysWithValues: weeks.map { (day($0.week), $0.points) }),
+               breaks: breaks, ahead: ahead, isSynced: isSynced, today: today)
 }
 
 @Test func keptWeeksCountBackToTheLastMissedOne() {
-    // 4 of 5 = 80 % is kept, 3 of 4 = 75 % is not.
-    let s = streak(week(-5, 5, of: 5) + week(-4, 3, of: 4) + week(-3, 4, of: 5) + week(-2, 3, of: 3) + week(-1, 1, of: 1))
+    // 320 of 400 = 80 % is kept, 319 is not.
+    let s = streak([(-5, 500, 500), (-4, 319, 400), (-3, 320, 400), (-2, 900, 400), (-1, 80, 100)])
     #expect(s.weeks.map(\.state) == [.kept, .missed, .kept, .kept, .kept, .paused])
     #expect(s.count == 3)
 }
 
 @Test func aMissedLastWeekStartsOver() {
-    #expect(streak(week(-2, 4, of: 4) + week(-1, 0, of: 4)).count == 0)
+    #expect(streak([(-2, 400, 400), (-1, 0, 400)]).count == 0)
 }
 
 // MARK: The running week
 
 @Test func theRunningWeekIsNeverMissed() {
     for today in [day(0), wednesday, day(0, 6)] {
-        let s = streak(week(-1, 4, of: 4) + week(0, 0, of: 5), today: today)
+        let s = streak([(-1, 400, 400), (0, 0, 500)], today: today)
         #expect(s.current?.state == .open)
         #expect(s.count == 1)
     }
 }
 
 @Test func theRunningWeekCountsOnceEnoughIsDone() {
-    #expect(streak(week(-1, 4, of: 4) + week(0, 4, of: 5)).count == 2)
-    // Another session planned: 4 of 6 needs one more.
-    let more = streak(week(-1, 4, of: 4) + week(0, 4, of: 6))
+    #expect(streak([(-1, 400, 400), (0, 400, 500)]).count == 2)
+    // More planned: 80 % of 600 is 480.
+    let more = streak([(-1, 400, 400), (0, 400, 600)])
     #expect(more.count == 1)
-    #expect(more.current?.missing == 1)
+    #expect(more.current?.needed == 480)
+    #expect(more.current?.missing == 80)
 }
 
-/// 1 of 5 done needs 3 more: on Wednesday Wed, Thu and Fri are open, on Thursday two.
-@Test func whatIsMissingIsInReachWhileEnoughSessionsAreAhead() {
-    let sessions = week(0, 1, of: 5)
-    #expect(streak(sessions, today: wednesday).current?.missing == 3)
-    #expect(streak(sessions, today: wednesday).isInReach)
-    #expect(!streak(sessions, today: day(0, 3)).isInReach)
+@Test func whatIsMissingIsInReachWhileEnoughIsPlanned() {
+    #expect(streak([(0, 100, 500)], ahead: 300).isInReach)
+    #expect(!streak([(0, 100, 500)], ahead: 299).isInReach)
 }
 
 /// Sunday's session can still arrive on Monday.
 @Test func theLastWeekWaitsForItsSync() {
-    let sessions = week(-2, 4, of: 4) + week(-1, 3, of: 4)
-    let waiting = streak(sessions, isSynced: false)
+    let weeks: [Week] = [(-2, 400, 400), (-1, 300, 400)]
+    let waiting = streak(weeks, isSynced: false)
     #expect(waiting.weeks.map(\.state) == [.kept, .open, .paused])
     #expect(waiting.count == 1)
-    #expect(streak(sessions).count == 0)
+    #expect(streak(weeks).count == 0)
     // Only the last one waits.
-    #expect(streak(week(-3, 4, of: 4) + week(-2, 0, of: 4), isSynced: false).count == 0)
+    #expect(streak([(-3, 400, 400), (-2, 0, 400)], isSynced: false).count == 0)
 }
 
 // MARK: Weeks that pause
 
-@Test func aWeekWithoutPlannedSessionsPauses() {
-    let s = streak(week(-3, 4, of: 4) + week(-1, 4, of: 4))
+@Test func aWeekWithoutAGoalPauses() {
+    let s = streak([(-3, 400, 400), (-1, 400, 400)])
     #expect(s.weeks.map(\.state) == [.kept, .paused, .kept, .paused])
     #expect(s.count == 2)
 }
 
-/// A week pinned to 0 TSS neither ends the streak nor adds to it, whatever was done in it.
+/// A week pinned to 0 neither ends the streak nor adds to it, whatever was done in it.
 @Test func aBreakPauses() {
-    #expect(streak(week(-3, 4, of: 4) + week(-2, 0, of: 4) + week(-1, 4, of: 4), breaks: [day(-2)]).count == 2)
-    #expect(streak(week(-3, 4, of: 4) + week(-2, 4, of: 4) + week(-1, 4, of: 4), breaks: [day(-2)]).count == 2)
-    #expect(streak(week(0, 1, of: 5), breaks: [day(0)]).current?.state == .paused)
+    #expect(streak([(-3, 400, 400), (-2, 0, 400), (-1, 400, 400)], breaks: [day(-2)]).count == 2)
+    #expect(streak([(-3, 400, 400), (-2, 400, 400), (-1, 400, 400)], breaks: [day(-2)]).count == 2)
+    #expect(streak([(0, 100, 500)], breaks: [day(0)]).current?.state == .paused)
 }
 
-/// Before the first planned week there is no history to judge.
-@Test func theHistoryBeginsWithTheFirstPlannedWeek() {
+/// Before the first week with a goal there is no history to judge.
+@Test func theHistoryBeginsWithTheFirstGoal() {
     #expect(streak([]).weeks.map(\.state) == [.paused])
     #expect(streak([]).count == 0)
-    #expect(streak(week(-1, 2, of: 2)).weeks.map(\.start) == [day(-1), day(0)])
-    // Plans ahead of this week say nothing yet.
-    #expect(streak(week(1, 0, of: 4)).weeks.count == 1)
-}
-
-// MARK: Which sessions count
-
-@Test func aSuggestionCountsNeitherWay() {
-    #expect(PlanStreak.Session(day: monday, isDone: false, isSuggestion: true) == nil)
-    #expect(PlanStreak.Session(day: monday, isDone: true, isSuggestion: true) == nil)
-}
-
-@Test func aRaceCountsOnceItIsLinked() {
-    #expect(PlanStreak.Session(day: monday, isDone: false, isRace: true) == nil)
-    #expect(PlanStreak.Session(day: monday, isDone: true, isRace: true)?.isDone == true)
+    #expect(streak([(-1, 200, 200)]).weeks.map(\.start) == [day(-1), day(0)])
+    // Goals ahead of this week say nothing yet.
+    #expect(streak([(1, 0, 400)]).weeks.count == 1)
 }
 
 /// Both clock changes, in a zone that has them: no week is lost or counted twice.
 @Test func weeksSurviveTheClockChange() {
     var berlin = Calendar(identifier: .gregorian)
     berlin.timeZone = TimeZone(identifier: "Europe/Berlin")!
+    berlin.firstWeekday = 2
     let first = berlin.date(from: DateComponents(year: 2026, month: 3, day: 2))!
-    let sessions = (0..<40).compactMap { week in
-        PlanStreak.Session(day: berlin.date(byAdding: .day, value: week * 7 + 6, to: first)!, isDone: true)
-    }
+    let points = Dictionary(uniqueKeysWithValues: (0..<40).map { (berlin.date(byAdding: .day, value: $0 * 7, to: first)!, 100.0) })
     let today = berlin.date(byAdding: .day, value: 40 * 7, to: first)!
-    let s = PlanStreak(sessions, breaks: [], isSynced: true, today: today, calendar: berlin)
+    let s = PlanStreak(goals: points, done: points, breaks: [], ahead: 0, isSynced: true, today: today, calendar: berlin)
     #expect(s.count == 40)
     #expect(s.weeks.count == 41)
 }
 
 /// Three weeks kept with a break between them beat the two after the missed one.
 @Test func theLongestRunOfASeason() {
-    let s = streak(week(-7, 2, of: 2) + week(-6, 0, of: 3) + week(-5, 2, of: 2) + week(-4, 2, of: 2) + week(-3, 0, of: 2)
-                   + week(-2, 2, of: 2) + week(-1, 2, of: 2), breaks: [day(-6)])
+    let s = streak([(-7, 200, 200), (-6, 0, 300), (-5, 200, 200), (-4, 200, 200), (-3, 0, 200), (-2, 200, 200), (-1, 200, 200)],
+                   breaks: [day(-6)])
     #expect(s.count == 2)
     #expect(s.longest(in: Season(year: 2023, today: wednesday)) == 3)
     #expect(s.longest(in: Season(year: 2024, today: wednesday)) == 0)

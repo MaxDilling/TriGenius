@@ -117,16 +117,17 @@ enum ProactiveCoach {
     // week is projected to close meaningfully below its target — e.g. a session
     // was skipped and the remaining days can't make up the volume.
     private static let weeklyAtRiskFraction = 0.85   // projected < 85% of target
-    private static let weeklyAtRiskMinGap = 30.0     // and short by ≥ 30 TSS
+    private static let weeklyAtRiskMinGap = 30.0     // and short by ≥ 30 points
 
-    /// Flag disciplines whose weekly TSS target is at risk given the projected
+    /// Flag the counted `sports` whose weekly target is at risk given the projected
     /// close (completed + still-planned). One aggregate warning so the athlete
     /// isn't hit with a signal per discipline.
     static func weeklyTargetSignals(
         targets: [SportFamily: WeeklyTarget],
-        projection: [SportFamily: WeeklyProjection]
+        projection: [SportFamily: WeeklyProjection],
+        sports: [SportFamily] = SportFamily.triathlon
     ) -> [ProactiveSignal] {
-        let atRisk = SportFamily.triathlon.compactMap { family -> (SportFamily, Double)? in
+        let atRisk = sports.compactMap { family -> (SportFamily, Double)? in
             guard let target = targets[family]?.tss, target > 0 else { return nil }
             let projected = projection[family]?.projectedTSS ?? 0
             let gap = target - projected
@@ -136,13 +137,15 @@ enum ProactiveCoach {
         guard !atRisk.isEmpty else { return [] }
 
         let names = atRisk.map { $0.0.displayName.lowercased() }.joined(separator: ", ")
-        let totalGap = Int(atRisk.reduce(0) { $0 + $1.1 }.rounded())
+        let gap = atRisk.reduce(0) { $0 + $1.1 }
+        let short = atRisk.count == 1 ? WeeklyAmount(gap, of: atRisk[0].0).text
+            : "\(rounded(gap)) \(atRisk.contains { $0.0 == .strength } ? "points" : "TSS")"
         // Pre-fill a concrete, actionable prompt for the single discipline furthest
         // behind, so the tapped follow-up plans one workout rather than a vague ask.
         let worst = atRisk.max { $0.1 < $1.1 }!.0
         return [ProactiveSignal(
             severity: .warning,
-            message: "This week's \(names) target is at risk — even with everything still planned you're projected ~\(totalGap) TSS short. Add or extend a session in the remaining days to stay on track.",
+            message: "This week's \(names) target is at risk — even with everything still planned you're projected ~\(short) short. Add or extend a session in the remaining days to stay on track.",
             followUpPrompt: "Plan a \(worst.displayName.lowercased()) workout for me this week to get back on target."
         )]
     }
@@ -150,8 +153,9 @@ enum ProactiveCoach {
     /// The system-prompt section describing the current PMC state + any signals.
     /// Returns "" when there is no PMC data yet (keeps the prompt clean). Takes
     /// the full `PMCResult` so the week-over-week trend rides along and the
-    /// warm-up caveat renders only while the history is actually short.
-    static func promptSection(from result: PMCResult, tissue: TissueHint? = nil) -> String {
+    /// warm-up caveat renders only while the history is actually short. `countsStrength`
+    /// says whether the season plan and the weekly goals do.
+    static func promptSection(from result: PMCResult, tissue: TissueHint? = nil, countsStrength: Bool) -> String {
         guard let s = result.snapshot else { return "" }
         var state = "Fitness CTL \(rounded(s.ctl))"
         if let weekAgo = result.value(daysAgo: 7, \.ctl), abs(s.ctl - weekAgo) >= 0.5 {
@@ -162,7 +166,7 @@ enum ProactiveCoach {
             state += " (was \(rounded(weekAgo)))"
         }
         var lines = ["=== CURRENT TRAINING LOAD (PMC) ===", state]
-        if s.showsStrength { lines.append(contentsOf: strengthLines(s, result)) }
+        if s.showsStrength { lines.append(contentsOf: strengthLines(s, result, countsStrength: countsStrength)) }
         if result.points.count < Int(PMCEngine.ctlTimeConstant) {
             lines.append("Only \(result.points.count) days of training history — CTL hasn't finished its warm-up; treat it as approximate.")
         }
@@ -180,15 +184,17 @@ enum ProactiveCoach {
 
     /// The two parts behind the totals, what each may be compared with, and what holds
     /// them this week.
-    private static func strengthLines(_ s: PMCPoint, _ result: PMCResult) -> [String] {
+    private static func strengthLines(_ s: PMCPoint, _ result: PMCResult, countsStrength: Bool) -> [String] {
         func parts(_ metric: (PMCValues) -> Double) -> String {
             let shown = s.shown(metric)
             return "\(shown.total) = \(shown.endurance) endurance + \(shown.strength) strength"
         }
         var lines = [
             "These totals have two parts: Fitness \(parts(\.ctl)); Fatigue \(parts(\.atl)); Form \(parts(\.tsb)).",
-            "The endurance part comes from TSS. The strength part comes from strength points: \(rounded(StrengthPoints.perHardSet)) per hard set, warm-ups and stretches excluded. Strength points are not TSS: never call them TSS and never add the two up as TSS.",
-            "The season plan, target CTL, projected race-day CTL, weekly TSS targets and ramp rate count the endurance part only. Compare them with endurance \(s.shown(\.ctl).endurance), never with the total \(s.shown(\.ctl).total).",
+            "The endurance part comes from TSS. The strength part comes from strength points: \(rounded(StrengthPoints.perHardSet)) per hard set, warm-ups and stretches excluded. A sum of TSS and strength points is called points, never TSS.",
+            countsStrength
+                ? "The season plan, target CTL, weekly targets and ramp rate count both parts. Compare them with the total \(s.shown(\.ctl).total). Only what you say about a race day uses the endurance part."
+                : "Strength is not in the season plan yet: target CTL, weekly targets and ramp rate count the endurance part only. Compare them with endurance \(s.shown(\.ctl).endurance), never with the total \(s.shown(\.ctl).total). The athlete can include strength in Settings → Sports & Targets.",
         ]
         let fromHeartRate = result.strengthFromHeartRate
         if fromHeartRate > 0 {

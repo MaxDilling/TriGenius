@@ -9,8 +9,10 @@ import Foundation
 //   • weeklyTSS  — scaled so the season mean ≈ weeklyAverageTSS.
 //   • targetCTL  — level solved (closed form; CTL is linear in it) so the forward-
 //     simulated CTL reaches each event target. Ramp is reported, not enforced.
-// Endurance only: every CTL here is Fitness without its strength part, so squats never
-// improve a marathon forecast.
+// Every load here is in points, whatever its name says: TSS plus, once strength has a share
+// of the plan (`strengthShare`), strength points. The solvers know only their sum; the
+// daily curve keeps the two parts apart, because race day is told from endurance alone. A
+// plan without strength reads Fitness without its strength part.
 // CTL is daily (never on the weekly row); the table samples the curve at week-end.
 
 /// The races of an A event's week with their expected load (`RaceLoad`).
@@ -58,12 +60,18 @@ struct ATPPlan: Sendable {
     let planCurve: [PMCPoint]         // follow the ATP, anchored at (startDate, startingCTL)
     let detrainingCurve: [PMCPoint]   // if the athlete stops training (decay from today)
     let actualCurve: [PMCPoint]       // from completed activities
-    /// Completed TSS bucketed by week (Monday) — the "done" bars over the plan.
+    /// Completed load bucketed by week (Monday) — the "done" bars over the plan.
     let completedTSSByWeek: [Date: Double]
     let events: [ATPEventInput]
     /// The athlete's max CTL ramp per week — also the band either side of the plan
     /// within which actual fitness counts as on plan.
     let maxRampRate: Double
+    /// Strength's part of the planned load; nil when the plan doesn't count strength.
+    let strengthShare: Double?
+
+    var countsStrength: Bool { strengthShare != nil }
+    /// What the planned load is called: only a sum that can hold strength is in points.
+    var loadUnit: String { countsStrength ? "points" : "TSS" }
 
     /// The plan at the start of `event`'s day, before the race itself counts; nil when the
     /// plan starts later.
@@ -311,20 +319,25 @@ enum ATPEngine {
         return out
     }
 
-    /// Spread each week's planned TSS evenly across its 7 days, a race week's by its race
-    /// days — the input to the plan-CTL curve. Reconciled with reality the way `WeeklyTargets` does: where a
+    /// Spread each week's planned load evenly across its 7 days, a race week's by its race
+    /// days — the input to the plan-CTL curve. A race is endurance; of everything else
+    /// strength takes its share. Reconciled with reality the way `WeeklyTargets` does: where a
     /// week already has real scheduled/completed TSS beyond the ATP budget, the
     /// larger total wins (`max`), so the near-term forecast and the far-term plan
     /// agree instead of double-counting.
-    static func dailyPlannedTSS(weeks: [ATPWeekPlan], scheduled: [Date: Double] = [:]) -> [Date: Double] {
+    static func dailyPlannedLoad(weeks: [ATPWeekPlan], scheduled: [Date: Double] = [:],
+                                 strengthShare: Double = 0) -> [Date: TrainingLoad] {
         let cal = Calendar.current
-        var out: [Date: Double] = [:]
+        var out: [Date: TrainingLoad] = [:]
         for w in weeks {
             let days = (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: w.weekStart) }
             let weekSched = days.reduce(0.0) { $0 + (scheduled[cal.startOfDay(for: $1)] ?? 0) }
             let total = max(w.plannedTSS, weekSched)
             let loads = w.race?.daily(total) ?? [Double](repeating: total / 7, count: 7)
-            for (d, load) in zip(days, loads) { out[cal.startOfDay(for: d)] = load }
+            for (offset, (d, load)) in zip(days, loads).enumerated() {
+                let strength = w.race?.legsByDay[offset] == nil ? load * strengthShare : 0
+                out[cal.startOfDay(for: d)] = TrainingLoad(tss: load - strength, strengthPoints: strength)
+            }
         }
         return out
     }
@@ -333,6 +346,8 @@ enum ATPEngine {
 
     /// Compose the full plan: layout → solve (by methodology) → daily CTL curves.
     /// Pure. Returns nil when there's nothing to periodize toward (no A/B event).
+    /// `history` holds both parts of Fitness; without a `strengthShare` the plan starts from
+    /// and is compared with the endurance part. An explicit starting CTL is split by the share.
     static func build(
         params: ATPParams,
         events: [ATPEventInput],
@@ -342,23 +357,32 @@ enum ATPEngine {
         history: [PMCPoint],
         scheduled: [Date: Double] = [:],
         completedTSSByWeek: [Date: Double] = [:],
+        strengthShare: Double? = nil,
         today: Date = Date()
     ) -> ATPPlan? {
         let perf = Perf.begin("ATPEngine.build"); defer { Perf.end(perf) }
         let shells = ATPPeriodization.layout(params: params, events: events, today: today)
         guard !shells.isEmpty else { return nil }
+        let share = strengthShare ?? 0
+        let history = strengthShare == nil ? history.map(\.enduranceOnly) : history
 
-        // Resolve the seed CTL: explicit, else the actual CTL on the anchor day.
-        let resolved: ATPParams
-        if params.startingCTL == nil {
-            let anchorDay = TrainingVolume.weekStart(of: params.startDate)
-            let seed = history.last(where: { $0.date <= anchorDay })?.ctl ?? history.first?.ctl ?? 0
-            resolved = ATPParams(startDate: params.startDate, startingCTL: seed, methodology: params.methodology,
-                                 recoveryCycle: params.recoveryCycle, maxRampRate: params.maxRampRate,
-                                 weeklyAverageTSS: params.weeklyAverageTSS)
-        } else {
-            resolved = params
+        // The curve's anchor: the explicit seed CTL, else the actual fitness on the anchor day.
+        // Fatigue is the actual one there (else steady-state = CTL), so the plan's Form
+        // (TSB = CTL − ATL) starts realistic instead of at +startingCTL.
+        let anchorDay = TrainingVolume.weekStart(of: params.startDate)
+        let atAnchor = history.last(where: { $0.date <= anchorDay })
+        func seed(_ part: KeyPath<PMCPoint, PMCValues>, share: Double) -> PMCValues {
+            let ctl = params.startingCTL.map { $0 * share } ?? (atAnchor ?? history.first)?[keyPath: part].ctl ?? 0
+            return PMCValues(ctl: ctl, atl: atAnchor?[keyPath: part].atl ?? ctl)
         }
+        let anchor = PMCPoint(date: anchorDay, endurance: seed(\.endurance, share: 1 - share), strength: seed(\.strength, share: share))
+        // The weeks are solved from the endurance fitness and what the share adds to it, however
+        // much strength the athlete has done: a share they have yet to grow into must not raise
+        // their endurance weeks to make up for it.
+        let start = share < 1 ? anchor.endurance.ctl / (1 - share) : anchor.ctl
+        let resolved = ATPParams(startDate: params.startDate, startingCTL: params.startingCTL ?? start,
+                                 methodology: params.methodology, recoveryCycle: params.recoveryCycle,
+                                 maxRampRate: params.maxRampRate, weeklyAverageTSS: params.weeklyAverageTSS)
 
         let races = raceWeeks(shells: shells, events: events, thresholds: thresholds, bikeSpeed: bikeSpeed)
         let weeks: [ATPWeekPlan]
@@ -376,21 +400,19 @@ enum ATPEngine {
         let tailEnd = cal.date(byAdding: .weekOfYear, value: ATPConstants.chartTailWeeks, to: lastEventWeek) ?? lastWeek
         guard let horizon = cal.date(byAdding: .day, value: 6, to: max(tailEnd, lastWeek)) else { return nil }
 
-        let anchorDay = TrainingVolume.weekStart(of: resolved.startDate)
-        // Seed ATL from the actual fatigue at the anchor (else steady-state = CTL), so the
-        // plan's Form (TSB = CTL − ATL) starts realistic instead of at +startingCTL.
-        let seedATL = history.last(where: { $0.date <= anchorDay })?.atl ?? resolved.startingCTL ?? 0
         let planCurve = PMCEngine.simulate(
-            anchorDate: anchorDay, ctl0: resolved.startingCTL ?? 0, atl0: seedATL,
-            dailyTSS: dailyPlannedTSS(weeks: weeks, scheduled: scheduled), through: horizon)
+            from: anchor, dailyLoad: dailyPlannedLoad(weeks: weeks, scheduled: scheduled, strengthShare: share), through: horizon)
 
         let todayDay = cal.startOfDay(for: today)
-        let ctlNow = history.last(where: { $0.date <= todayDay })?.ctl ?? history.last?.ctl ?? 0
-        let detraining = PMCEngine.decay(fromDate: todayDay, ctl0: ctlNow, through: horizon)
+        let now = history.last(where: { $0.date <= todayDay }) ?? history.last
+        let detraining = PMCEngine.simulate(
+            from: PMCPoint(date: todayDay, endurance: PMCValues(ctl: now?.endurance.ctl ?? 0),
+                           strength: PMCValues(ctl: now?.strength.ctl ?? 0)),
+            dailyLoad: [:], through: horizon)
 
         return ATPPlan(weeks: weeks, planCurve: planCurve, detrainingCurve: detraining,
                        actualCurve: history, completedTSSByWeek: completedTSSByWeek, events: events,
-                       maxRampRate: params.maxRampRate)
+                       maxRampRate: params.maxRampRate, strengthShare: strengthShare)
     }
 
     /// Read the store + the actual PMC and build the current plan. Mirrors
@@ -401,15 +423,17 @@ enum ATPEngine {
         let store = store ?? .shared
         guard let params = store.atpParams() else { return nil }
         let pmc = pmc ?? PMCEngine.current(store: store, today: today, forecastDays: 0)
-        // Completed TSS per week, for the "done" bars over the plan.
+        let strengthShare = store.coachWeeklyStructure().strengthShare
+        // Completed load per week, for the "done" bars over the plan.
         var completed: [Date: Double] = [:]
         for d in pmc.dailyLoad {
-            completed[TrainingVolume.weekStart(of: d.date), default: 0] += d.load.tss
+            completed[TrainingVolume.weekStart(of: d.date), default: 0] += strengthShare == nil ? d.load.tss : d.load.total
         }
         let events = store.atpEvents()
         return build(params: params, events: events, overrides: store.atpOverrides(),
                      thresholds: store.latestSnapshot(), bikeSpeed: store.bikeRaceSpeed(for: events.flatMap(\.legs)),
-                     history: pmc.endurancePoints, completedTSSByWeek: completed, today: today)
+                     history: pmc.points, completedTSSByWeek: completed,
+                     strengthShare: strengthShare, today: today)
     }
 
     // MARK: Helpers
@@ -420,5 +444,21 @@ enum ATPEngine {
         let perHour = ATPConstants.startingCTLPerHour[sport.lowercased()]
             ?? ATPConstants.startingCTLPerHour["triathlete"]!
         return (weeklyHours * perHour).rounded()
+    }
+}
+
+extension PMCResult {
+    /// The part of Fitness `plan` counts, which everything set beside its curve or its ramp
+    /// limit has to be: endurance for a plan without strength. All of it without a plan.
+    func counted(by plan: ATPPlan?) -> PMCResult {
+        guard let plan, !plan.countsStrength else { return self }
+        return PMCResult(points: points.map(\.enduranceOnly), forecast: forecast.map(\.enduranceOnly),
+                         snapshot: snapshot?.enduranceOnly, dailyLoad: dailyLoad)
+    }
+
+    /// Fitness has a strength part that `plan` doesn't count, so a curve beside the plan is
+    /// named "endurance".
+    func hidesStrength(from plan: ATPPlan?) -> Bool {
+        plan.map { !$0.countsStrength } == true && snapshot?.showsStrength == true
     }
 }

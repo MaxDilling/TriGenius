@@ -237,33 +237,47 @@ extension TrainingDataStore {
     /// The weeks on plan (`PlanStreak`). A deleted or moved plan leaves no trace, so it
     /// counts where it stands now. Reads half a year, and everything only for a streak
     /// that reaches further back.
-    func planStreak(isSynced: Bool, today: Date = .now) -> PlanStreak {
+    func planStreak(atpPlan: ATPPlan?, isSynced: Bool, today: Date = .now) -> PlanStreak {
         let perf = Perf.begin("PlanStreak"); defer { Perf.end(perf) }
         let recent = planStreak(since: TrainingVolume.recentWeekStarts(weeks: 26, today: today).first ?? .distantPast,
-                                isSynced: isSynced, today: today)
+                                atpPlan: atpPlan, isSynced: isSynced, today: today)
         return recent.weeks.contains { $0.state == .missed } ? recent
-            : planStreak(since: .distantPast, isSynced: isSynced, today: today)
+            : planStreak(since: .distantPast, atpPlan: atpPlan, isSynced: isSynced, today: today)
     }
 
-    /// The weeks on plan with the sessions planned from `since` on.
-    func planStreak(since: Date, isSynced: Bool, today: Date = .now) -> PlanStreak {
-        var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate {
-            $0.isPlanned && ($0.plannedDate ?? $0.date) >= since
-        })
-        descriptor.propertiesToFetch = [\.date, \.plannedDate, \.isCompleted, \.isAdaptiveSuggestion, \.source]
-        let sessions = ((try? context.fetch(descriptor)) ?? []).compactMap {
-            PlanStreak.Session(day: $0.plannedDate ?? $0.date, isDone: $0.isCompleted,
-                               isSuggestion: $0.isAdaptiveSuggestion, isRace: $0.source == Self.raceSource)
+    /// The weeks on plan from `since`'s on, judged from the first workout on.
+    func planStreak(since: Date, atpPlan: ATPPlan?, isSynced: Bool, today: Date = .now) -> PlanStreak {
+        let cal = Calendar.current
+        func week(_ date: Date) -> Date { TrainingVolume.weekStart(of: date) }
+        let running = week(today)
+        let end = cal.date(byAdding: .day, value: 6, to: running) ?? running
+        guard let first = firstWorkoutDate else {
+            return PlanStreak(goals: [:], done: [:], breaks: planBreaks, ahead: 0, isSynced: isSynced, today: today)
         }
-        return PlanStreak(sessions, breaks: planBreaks, isSynced: isSynced, today: today)
+        let start = week(max(since, first))
+
+        let planned = asExpected(scheduledWorkouts(from: start, to: end).filter { !$0.isAdaptiveSuggestion })
+        let byWeek = Dictionary(grouping: planned) { week($0.date) }
+        let weeklyStructure = coachWeeklyStructure()
+        var goals: [Date: Double] = [:]
+        var monday = start
+        while monday <= running {
+            goals[monday] = WeeklyTargets.goal(scheduled: byWeek[monday] ?? [], weeklyStructure: weeklyStructure,
+                                               atpPlan: atpPlan, weekOf: monday)
+            monday = week(cal.date(byAdding: .weekOfYear, value: 1, to: monday) ?? .distantFuture)
+        }
+        let done = Dictionary(dailyLoad(from: start, to: today).map { (week($0.date), $0.load.total) }, uniquingKeysWith: +)
+        let ahead = (byWeek[running] ?? []).filter { !$0.isCompleted && $0.date >= cal.startOfDay(for: today) }
+            .reduce(0) { $0 + $1.plannedLoad.total }
+        return PlanStreak(goals: goals, done: done, breaks: planBreaks, ahead: ahead, isSynced: isSynced, today: today)
     }
 
-    /// The weeks pinned to 0 TSS in the season plan.
+    /// The weeks pinned to 0 in the season plan.
     private var planBreaks: Set<Date> {
         Set(atpOverrides().filter { $0.pinnedTSS == 0 }.map { TrainingVolume.weekStart(of: $0.weekStart) })
     }
 
-    /// Planned against done over the last half year (`PlanAdherence`); like the streak, a
+    /// Planned against done over the last half year (`PlanAdherence`); like in the streak, a
     /// deleted or moved plan counts where it stands now.
     func planAdherence(until: Date) -> PlanAdherence {
         let since = TrainingVolume.recentWeekStarts(weeks: 26, today: until).first ?? .distantPast
@@ -271,14 +285,13 @@ extension TrainingDataStore {
             $0.isPlanned && ($0.plannedDate ?? $0.date) >= since
         }))) ?? []
         let sessions = rows.compactMap { row -> PlanAdherence.Session? in
-            guard let slot = PlanStreak.Session(day: row.plannedDate ?? row.date, isDone: row.isCompleted,
-                                                isSuggestion: row.isAdaptiveSuggestion, isRace: row.source == Self.raceSource)
-            else { return nil }
             func amounts(_ minutes: Double, _ load: TrainingLoad) -> PlanAdherence.Amounts {
                 row.family == .strength ? .init(strengthMinutes: minutes, strengthPoints: load.strengthPoints)
                     : .init(minutes: minutes, tss: load.tss)
             }
-            return .init(slot: slot, planned: amounts(row.plannedDurationMinutes, row.plannedLoad),
+            return .init(day: row.plannedDate ?? row.date, isDone: row.isCompleted,
+                         isSuggestion: row.isAdaptiveSuggestion, isRace: row.source == Self.raceSource,
+                         planned: amounts(row.plannedDurationMinutes, row.plannedLoad),
                          actual: amounts(row.durationMinutes, row.trainingLoad))
         }
         return PlanAdherence(sessions, breaks: planBreaks, until: until)

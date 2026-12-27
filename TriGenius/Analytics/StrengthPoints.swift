@@ -8,9 +8,9 @@ import Foundation
 // measurement, and never called TSS. A session nobody recorded sets for has no points:
 // its heart-rate TSS stands in for them in the strength part, named as what it is.
 //
-// Both run through the same EWMA (`PMCEngine`), so Fitness = endurance + strength.
-// Whatever plans or forecasts endurance (the season plan, race day, weekly targets,
-// the ramp rate) reads the endurance part alone.
+// Both run through the same EWMA (`PMCEngine`), so Fitness = endurance + strength, and the
+// season plan and the weekly goals count their sum. Only what is said about a race reads
+// the endurance part alone: squats never improve a marathon forecast.
 
 /// What a session or a day adds to Fitness, its units kept apart.
 nonisolated struct TrainingLoad: Codable, Equatable, Sendable {
@@ -33,6 +33,11 @@ nonisolated struct TrainingLoad: Codable, Equatable, Sendable {
         a.enteredStrengthTSS += b.enteredStrengthTSS
     }
 
+    /// The one number of a sum over sports: "320 TSS", in points as soon as strength is in it.
+    func sumLabel(approximate: Bool = false) -> String {
+        "\(approximate ? "~" : "")\(Int(total.rounded())) \(strength > 0 ? "points" : "TSS")"
+    }
+
     /// "320 TSS · 54 points · 35 strength TSS (HR)", only what there is; nil without load.
     /// A plan's strength TSS doesn't come from heart rate; `approximate` marks its
     /// estimated TSS with "~".
@@ -50,6 +55,13 @@ nonisolated struct TrainingLoad: Codable, Equatable, Sendable {
 nonisolated enum StrengthPoints {
 
     static let perHardSet = 3.0
+    /// An hour of strength, at the ~18 hard sets above: what turns an hour budget into a
+    /// goal and a goal into a session's length.
+    static let perHour = 54.0
+
+    /// Points as hard sets, how a strength goal is shown.
+    static func sets(_ points: Double) -> Int { Int((points / perHardSet).rounded()) }
+
     /// A set below this share of the exercise's heaviest set of the session is a warm-up.
     static let warmUpShare = 0.6
 
@@ -101,7 +113,7 @@ nonisolated struct WeeklyHold: Equatable, Sendable {
         for day in result.dailyLoad where day.date >= weekStart { done += day.load }
     }
 
-    var doneSets: Int { Int((done.strengthPoints / StrengthPoints.perHardSet).rounded()) }
+    var doneSets: Int { StrengthPoints.sets(done.strengthPoints) }
     /// What the week's strength without recorded sets already covers needs no sets.
     var neededSets: Int {
         Int((max(0, needed.strength - done.strengthTSS - done.enteredStrengthTSS) / StrengthPoints.perHardSet).rounded(.up))

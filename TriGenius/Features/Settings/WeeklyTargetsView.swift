@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Sports & weekly targets
 //
 // Settings → Sports & Targets: the athlete's sports, how the week's training load
-// divides across the endurance ones, and how far surplus in one discipline counts
+// divides across them, and how far surplus in one discipline counts
 // toward the others. Writes `WeeklyStructure.sports` and `sportRatio`; every weekly
 // target reads both through `WeeklyStructure.effectiveRatio`.
 //
@@ -38,6 +38,10 @@ struct WeeklyTargetsView: View {
                 Text(sportsFooter)
             }
 
+            if memory.weeklyStructure.offersStrength {
+                Section { StrengthInPlanCard() }
+            }
+
             if let race = raceWithSwitchedOffSport {
                 Section {
                     Label {
@@ -64,6 +68,7 @@ struct WeeklyTargetsView: View {
                 Text("Lets surplus in one discipline partly fill the other weekly rings — 0 % keeps each discipline strict, 100 % treats load as fully interchangeable.")
             }
         }
+        .onChange(of: memory.weeklyStructure.effectiveRatio) { _, stored in withAnimation { ratio = stored } }
         .navigationTitle("Sports & Targets")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
@@ -103,11 +108,10 @@ struct WeeklyTargetsView: View {
     }
 
     private var sportsFooter: String {
-        if ratio.isEmpty {
-            return "Your coach plans for these sports. Strength gets no weekly load target, so there are no rings to fill."
-        }
+        if ratio.isEmpty { return "Your coach plans for these sports." }
         let split = ratio.count > 1 ? "; the percentages split the week's load" : ""
-        return "Your coach plans for these sports. Each endurance sport gets a weekly target\(split). Switched off, a sport keeps its share for later, and its workouts still count toward your fitness."
+        let sets = ratio[.strength] == nil ? "" : " Strength's target counts hard sets."
+        return "Your coach plans for these sports. Each \(memory.weeklyStructure.offersStrength ? "endurance " : "")sport gets a weekly target\(split).\(sets) Switched off, a sport keeps its share for later, and its workouts still count toward your fitness."
             + (sports.count == 1 ? " At least one sport stays on." : "")
     }
 
@@ -115,7 +119,7 @@ struct WeeklyTargetsView: View {
         var chosen = sports
         if on { chosen.insert(family) } else { chosen.remove(family) }
         withAnimation {
-            memory.updateWeeklyStructure { $0.chooseSports(chosen) }
+            memory.chooseSports(chosen)
             ratio = memory.weeklyStructure.effectiveRatio
         }
     }
@@ -136,7 +140,7 @@ struct WeeklyTargetsView: View {
 
     /// Set one discipline's share and take the difference out of the others, so they
     /// keep summing to 100 %. Run is the balance wheel: it absorbs the change first,
-    /// and only what run can't give (or take) spills to the third discipline
+    /// and only what run can't give (or take) spills to the others
     /// — dialling in swim, then bike, leaves each where the athlete put it.
     private func rebalance(_ family: SportFamily, to value: Double) {
         var delta = value - (ratio[family] ?? 0)
@@ -149,12 +153,13 @@ struct WeeklyTargetsView: View {
         }
     }
 
-    /// The other two disciplines in the order they give up (or take on) share.
+    /// The other sports in the order they give up (or take on) share.
     private static func absorbers(for family: SportFamily) -> [SportFamily] {
         switch family {
-        case .run:  return [.bike, .swim]
-        case .bike: return [.run, .swim]
-        default:    return [.run, .bike]
+        case .run:  return [.bike, .swim, .strength]
+        case .bike: return [.run, .swim, .strength]
+        case .swim: return [.run, .bike, .strength]
+        default:    return [.run, .bike, .swim]
         }
     }
 

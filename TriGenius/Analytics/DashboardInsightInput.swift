@@ -52,23 +52,24 @@ enum DashboardInsightInput {
         let lastWeek = weeklyBuckets.dropLast().last
 
         let weekFraction = fractionOfWeekElapsed(today: today)
-        let stage = weekStage(currentWeek: currentWeek, targets: targets)
+        let sports = weeklyStructure.countedSports
+        let stage = weekStage(sports, currentWeek: currentWeek, targets: targets)
 
         var lines: [String] = []
         lines.append(headerLine(atpPlan: atpPlan, stage: stage, today: today))
         if let race = goalRaceLine(atpPlan: atpPlan, today: today) { lines.append(race) }
-        lines.append(contentsOf: fitnessLines(pmc: pmc))
+        lines.append(contentsOf: fitnessLines(pmc: pmc, countsStrength: weeklyStructure.countsStrength))
         if let vo2 = vo2maxLine(store: store) { lines.append(vo2) }
 
         lines.append("")
         lines.append("LAST WEEK (completed) — done vs target:")
         let lwTargets = lastWeekTargets(store: store, weeklyStructure: weeklyStructure, atpPlan: atpPlan, today: today)
-        lines.append(contentsOf: lastWeekLines(lastWeek: lastWeek, targets: lwTargets))
+        lines.append(contentsOf: lastWeekLines(sports, lastWeek: lastWeek, targets: lwTargets))
 
         lines.append("")
         lines.append("THIS WEEK — pace vs where you should be by today, and what's planned:")
         lines.append(contentsOf: thisWeekLines(
-            store: store, currentWeek: currentWeek, targets: targets, projections: projections,
+            sports, store: store, currentWeek: currentWeek, targets: targets, projections: projections,
             stage: stage, weekFraction: weekFraction, today: today, calendar: cal
         ))
 
@@ -114,7 +115,7 @@ enum DashboardInsightInput {
 
     // MARK: Fitness (PMC) — pre-classified
 
-    private static func fitnessLines(pmc: PMCResult?) -> [String] {
+    private static func fitnessLines(pmc: PMCResult?, countsStrength: Bool) -> [String] {
         guard let s = pmc?.snapshot else { return [] }
         let ctlDelta = pmc?.delta(daysAgo: 7) { $0.ctl } ?? 0
         let trend = trendWord(ctlDelta)
@@ -124,7 +125,7 @@ enum DashboardInsightInput {
         ]
         if s.showsStrength {
             let shown = s.shown(\.ctl)
-            out.append("  Fitness \(shown.total) = \(shown.endurance) endurance + \(shown.strength) strength; weekly TSS targets are endurance only")
+            out.append("  Fitness \(shown.total) = \(shown.endurance) endurance + \(shown.strength) strength\(countsStrength ? "" : "; weekly targets are endurance only")")
         }
         let high = s.tsb <= -30
         out.append("  → \(formZone(tsb: s.tsb, ctl: s.ctl)); fatigue_flag = \(high ? "high" : "normal")")
@@ -178,13 +179,13 @@ enum DashboardInsightInput {
     }
 
     private static func lastWeekLines(
-        lastWeek: TrainingVolume.WeekBucket?, targets: [SportFamily: WeeklyTarget]
+        _ sports: [SportFamily], lastWeek: TrainingVolume.WeekBucket?, targets: [SportFamily: WeeklyTarget]
     ) -> [String] {
         var metCount = 0
         var targetedCount = 0
         var rows: [String] = []
-        for fam in SportFamily.triathlon {
-            let actual = lastWeek?.totals(for: fam).load.tss ?? 0
+        for fam in sports {
+            let actual = lastWeek?.totals(for: fam).load.total ?? 0
             let target = targets[fam]?.tss ?? 0
             guard target > 0 || actual > 0 else { continue }
             let label: String
@@ -196,7 +197,7 @@ enum DashboardInsightInput {
                 else if actual >= target * 0.9 { label = "on target"; metCount += 1 }
                 else { label = "under target" }
             }
-            rows.append("- \(fam.displayName): \(Int(actual.rounded()))/\(Int(target.rounded())) TSS · \(label)")
+            rows.append("- \(fam.displayName): \(progress(actual, of: target, fam)) · \(label)")
         }
         rows.append("→ overall: \(lastWeekVerdict(met: metCount, targeted: targetedCount))")
         return rows
@@ -212,6 +213,7 @@ enum DashboardInsightInput {
     // MARK: This week (pace + plan)
 
     private static func thisWeekLines(
+        _ sports: [SportFamily],
         store: TrainingDataStore,
         currentWeek: TrainingVolume.WeekBucket?,
         targets: [SportFamily: WeeklyTarget],
@@ -231,12 +233,12 @@ enum DashboardInsightInput {
         }
 
         var rows: [String] = []
-        for fam in SportFamily.triathlon {
-            let actual = currentWeek?.totals(for: fam).load.tss ?? 0
+        for fam in sports {
+            let actual = currentWeek?.totals(for: fam).load.total ?? 0
             let target = targets[fam]?.tss ?? 0
             guard target > 0 || actual > 0 || planned[fam] != nil else { continue }
             let rawPace = paceLabel(actual: actual, target: target, stage: stage, weekFraction: weekFraction)
-            let gap = gapAfterPlan(target: target, projection: projections[fam])
+            let gap = gapAfterPlan(fam, target: target, projection: projections[fam])
             // A session scheduled for later in the week reads "behind" against the
             // pro-rated pace every day until it's done. If the remaining plan already
             // covers the target the discipline isn't behind — it's on schedule with
@@ -245,11 +247,16 @@ enum DashboardInsightInput {
                 ? "on schedule (planned sessions still to come)"
                 : rawPace
             let plannedDesc = plannedSessionsDescription(planned[fam] ?? [])
-            rows.append("- \(fam.displayName): \(Int(actual.rounded()))/\(Int(target.rounded())) TSS · "
+            rows.append("- \(fam.displayName): \(progress(actual, of: target, fam)) · "
                 + "pace = \(pace) · gap_after_plan = \(gap) · planned: \(plannedDesc)")
         }
         if rows.isEmpty { rows.append("- no weekly targets") }
         return rows
+    }
+
+    /// "120/300 TSS", for strength "9/18 sets".
+    private static func progress(_ actual: Double, of target: Double, _ family: SportFamily) -> String {
+        "\(WeeklyAmount(actual, of: family).value)/\(WeeklyAmount(target, of: family).text)"
     }
 
     private static func paceLabel(actual: Double, target: Double, stage: WeekStage, weekFraction: Double) -> String {
@@ -260,12 +267,12 @@ enum DashboardInsightInput {
     }
 
     /// `none` when the remaining planned sessions (the projected week-close) already
-    /// meet the target, else the residual TSS still uncovered.
-    private static func gapAfterPlan(target: Double, projection: WeeklyProjection?) -> String {
+    /// meet the target, else the residual load still uncovered.
+    private static func gapAfterPlan(_ family: SportFamily, target: Double, projection: WeeklyProjection?) -> String {
         guard target > 0 else { return "none" }
         let projected = projection?.projectedTSS ?? 0
         let residual = target - projected
-        return residual <= gapEpsilon ? "none" : "\(Int(residual.rounded())) TSS"
+        return residual <= gapEpsilon ? "none" : WeeklyAmount(residual, of: family).text
     }
 
     /// "N sessions (\"Name\" 37 TSS, …)" — capped so the block stays compact.
@@ -281,13 +288,13 @@ enum DashboardInsightInput {
 
     // MARK: Week stage
 
-    /// Driven by cumulative completed vs. planned weekly volume (total TSS across
-    /// the disciplines with a target), NOT by weekday — a fresh Monday reads as "start".
+    /// Driven by cumulative completed vs. planned weekly volume (all points of
+    /// the sports with a target), NOT by weekday — a fresh Monday reads as "start".
     private static func weekStage(
-        currentWeek: TrainingVolume.WeekBucket?, targets: [SportFamily: WeeklyTarget]
+        _ all: [SportFamily], currentWeek: TrainingVolume.WeekBucket?, targets: [SportFamily: WeeklyTarget]
     ) -> WeekStage {
-        let sports = SportFamily.triathlon.filter { (targets[$0]?.tss ?? 0) > 0 }
-        let done = sports.reduce(0.0) { $0 + (currentWeek?.totals(for: $1).load.tss ?? 0) }
+        let sports = all.filter { (targets[$0]?.tss ?? 0) > 0 }
+        let done = sports.reduce(0.0) { $0 + (currentWeek?.totals(for: $1).load.total ?? 0) }
         let target = sports.reduce(0.0) { $0 + (targets[$1]?.tss ?? 0) }
         guard target > 0 else { return .start }
         let progress = done / target

@@ -5,7 +5,7 @@ import Foundation
 // The coach's window onto the Annual Training Plan (the deterministic season plan
 // in SwiftData). Composable: `set_atp` sets the methodology/volume config,
 // `set_atp_event`/`delete_atp_event` manage the season's races, and
-// `pin_atp_week`/`unpin_atp_week` hold a specific week's TSS. After any change the
+// `pin_atp_week`/`unpin_atp_week` hold a specific week's load. After any change the
 // engine re-periodizes; the coach supplies events + params, never weekly numbers.
 
 @MainActor
@@ -19,7 +19,7 @@ final class ATPToolHandler: CoachToolHandler {
         return [
             ToolDefinition(
                 name: "get_atp",
-                description: "Read the Annual Training Plan (ATP) as JSON: methodology, events (with ids), pinned weeks, the current period + this week's TSS target, and the next A race's projected fitness (CTL) and form (TSB) on race morning — enough to discuss or adjust the season plan. Every CTL and TSS in the plan is endurance only: strength training is not in it. Pass `detail: true` only when you need the full week-by-week upcoming schedule.",
+                description: "Read the Annual Training Plan (ATP) as JSON: methodology, events (with ids), pinned weeks, the current period + this week's TSS target, and the next A race's projected fitness (CTL) and form (TSB) on race morning — enough to discuss or adjust the season plan. `strength_in_plan: true` means every load and CTL of the plan counts strength too: `*_tss` values are then points (1 TSS = 1 point, 1 hard set = 3 points), `strength_share_percent` of them strength, and `week_target_hard_sets` is that part of this week as hard sets. `strength_in_plan: false` means they are endurance only. `projected_endurance_ctl` and `projected_form` are always endurance only, because only endurance decides a race; compare `target_ctl` with `projected_ctl`. Pass `detail: true` only when you need the full week-by-week upcoming schedule.",
                 parameters: [
                     "type": "object",
                     "properties": [
@@ -35,12 +35,12 @@ final class ATPToolHandler: CoachToolHandler {
                     "type": "object",
                     "properties": [
                         "methodology": ["type": "string", "enum": ["weekly_tss", "target_ctl"],
-                                        "description": "weekly_tss: spread a season weekly-average TSS across the plan. target_ctl: back-solve TSS so projected CTL reaches each A race's target_ctl."],
+                                        "description": "weekly_tss: spread a season weekly-average load across the plan. target_ctl: back-solve the load so projected CTL reaches each A race's target_ctl."],
                         "start_date": ["type": "string", "description": "Plan anchor date (YYYY-MM-DD). Defaults to today on first creation."],
                         "recovery_cycle": ["type": "integer", "description": "An easier recovery week every N weeks (3 or 4)."],
-                        "weekly_average_tss": ["type": "number", "description": "Season average weekly TSS (weekly_tss methodology)."],
+                        "weekly_average_tss": ["type": "number", "description": "Season average weekly load (weekly_tss methodology). With strength_in_plan it includes the strength points: endurance TSS / (1 - strength share)."],
                         "max_ramp_rate": ["type": "number", "description": "Max sustainable weekly CTL increase (target_ctl methodology)."],
-                        "starting_ctl": ["type": "number", "description": "Seed CTL at the start date, endurance part only. Omit to derive it from the athlete's actual fitness."]
+                        "starting_ctl": ["type": "number", "description": "Seed CTL at the start date; the total with strength_in_plan, else the endurance part. Omit to derive it from the athlete's actual fitness."]
                     ],
                     "required": []
                 ]
@@ -58,7 +58,7 @@ final class ATPToolHandler: CoachToolHandler {
                                        "description": "Discipline-scoped event type (e.g. marathon, tri_olympic, road_race)."],
                         "priority": ["type": "string", "enum": ["A", "B", "C"],
                                      "description": "A = goal race (anchors periodization + taper), B = secondary, C = training race (ignored by the engine). The engine doesn't validate A-race spacing — read_knowledge('trainingplan') before adding a second A event close to an existing one."],
-                        "target_ctl": ["type": "number", "description": "Target fitness (CTL) on race day (target_ctl methodology), endurance part only — without strength."],
+                        "target_ctl": ["type": "number", "description": "Target fitness (CTL) on race day (target_ctl methodology). With strength_in_plan it is the total: wanted endurance CTL / (1 - strength share). Without, the endurance part."],
                         "notes": ["type": "string", "description": "Optional free-text context for the coach."],
                         "start_time": ["type": "string", "description": "Race start time (HH:MM, 24 h)."],
                         "effort": ["type": "string", "enum": RaceEffort.allCases.map(\.rawValue),
@@ -88,19 +88,19 @@ final class ATPToolHandler: CoachToolHandler {
             ),
             ToolDefinition(
                 name: "pin_atp_week",
-                description: "Hold a specific week's TSS as a hard manual override the engine must honour (e.g. a known light week or a deliberate big block). tss 0 = a rest / vacation week. Overwrites any existing pin for that week.",
+                description: "Hold a specific week's load as a hard manual override the engine must honour (e.g. a known light week or a deliberate big block). tss 0 = a rest / vacation week. Overwrites any existing pin for that week.",
                 parameters: [
                     "type": "object",
                     "properties": [
                         "week": weekProp,
-                        "tss": ["type": "number", "description": "The weekly TSS to lock in (0 = rest/vacation)."]
+                        "tss": ["type": "number", "description": "The weekly load to lock in (0 = rest/vacation): points of all sports with strength_in_plan, else endurance TSS."]
                     ],
                     "required": ["week", "tss"]
                 ]
             ),
             ToolDefinition(
                 name: "unpin_atp_week",
-                description: "Remove a week's TSS pin so the engine solves that week freely again.",
+                description: "Remove a week's pin so the engine solves that week freely again.",
                 parameters: ["type": "object", "properties": ["week": weekProp], "required": ["week"]]
             )
         ]
@@ -259,7 +259,7 @@ final class ATPToolHandler: CoachToolHandler {
         guard let week = Self.parseDay(Coerce.string(args["week"])) else { return "Provide a valid week date (YYYY-MM-DD)." }
         guard let tss = Coerce.double(args["tss"]), tss >= 0 else { return "Provide a non-negative tss to pin." }
         store.setATPOverride(weekStart: week, pinnedTSS: tss.rounded())
-        return Self.reportJSON(message: "Week of \(Self.iso(TrainingVolume.weekStart(of: week))) pinned to \(Int(tss.rounded())) TSS.")
+        return Self.reportJSON(message: "Week of \(Self.iso(TrainingVolume.weekStart(of: week))) pinned to \(Int(tss.rounded())) \(store.coachWeeklyStructure().countsStrength ? "points" : "TSS").")
     }
 
     private func unpinWeek(_ args: [String: Any]) -> String {
@@ -274,7 +274,7 @@ final class ATPToolHandler: CoachToolHandler {
     /// the coach calls get_atp for ids + detail).
     static func promptSection() -> String {
         guard let params = TrainingDataStore.shared.atpParams() else {
-            return "=== ANNUAL TRAINING PLAN (ATP) ===\nNo ATP yet. Offer to build one: set_atp (methodology + volume) then set_atp_event for each race; the engine periodizes the weekly TSS and CTL."
+            return "=== ANNUAL TRAINING PLAN (ATP) ===\nNo ATP yet. Offer to build one: set_atp (methodology + volume) then set_atp_event for each race; the engine periodizes the weekly load and CTL."
         }
         guard let plan = ATPEngine.current() else {
             return "=== ANNUAL TRAINING PLAN (ATP) ===\nATP configured but not periodized — add at least one A/B race via set_atp_event."
@@ -310,6 +310,9 @@ final class ATPToolHandler: CoachToolHandler {
         root["recovery_cycle"] = params.recoveryCycle
         root["start_date"] = iso(params.startDate)
         if let ctl = params.startingCTL { root["starting_ctl"] = Int(ctl.rounded()) }
+        let strengthShare = store.coachWeeklyStructure().strengthShare
+        root["strength_in_plan"] = strengthShare != nil
+        if let strengthShare { root["strength_share_percent"] = Int((strengthShare * 100).rounded()) }
         switch params.methodology {
         case .weeklyTSS: root["weekly_average_tss"] = Int(params.weeklyAverageTSS)
         case .targetCTL: root["max_ramp_rate"] = Int(params.maxRampRate)
@@ -317,7 +320,9 @@ final class ATPToolHandler: CoachToolHandler {
 
         if let plan = ATPEngine.current() {
             if let cur = plan.weeks.first(where: { today >= $0.weekStart && today <= weekEnd($0.weekStart) }) {
-                root["current"] = ["period": cur.period.label, "period_week": cur.periodWeekIndex, "recovery_week": cur.isRecovery, "week_target_tss": Int(cur.plannedTSS)]
+                var d: [String: Any] = ["period": cur.period.label, "period_week": cur.periodWeekIndex, "recovery_week": cur.isRecovery, "week_target_tss": Int(cur.plannedTSS)]
+                d["week_target_hard_sets"] = hardSets(cur, plan)
+                root["current"] = d
             }
             if let a = events.first(where: { $0.priority == .a && $0.date >= today }) {
                 let wks = max(0, cal.dateComponents([.weekOfYear], from: today, to: a.date).weekOfYear ?? 0)
@@ -325,7 +330,8 @@ final class ATPToolHandler: CoachToolHandler {
                 if let t = a.targetCTL { d["target_ctl"] = Int(t) }
                 if let morning = plan.raceMorning(a) {
                     d["projected_ctl"] = Int(morning.ctl.rounded())
-                    d["projected_form"] = Int(morning.tsb.rounded())
+                    if plan.countsStrength { d["projected_endurance_ctl"] = Int(morning.endurance.ctl.rounded()) }
+                    d["projected_form"] = Int(morning.endurance.tsb.rounded())
                 }
                 root["next_a_race"] = d
             }
@@ -334,12 +340,19 @@ final class ATPToolHandler: CoachToolHandler {
             if detailed {
                 let upcoming = plan.weeks.filter { $0.weekStart >= (cal.date(byAdding: .weekOfYear, value: -1, to: today) ?? today) }.prefix(8)
                 root["upcoming_weeks"] = upcoming.map { w -> [String: Any] in
-                    ["week": iso(w.weekStart), "period": w.period.label, "recovery_week": w.isRecovery, "planned_tss": Int(w.plannedTSS),
-                     "delta_ctl": (w.rampRate * 10).rounded() / 10, "pinned": w.pinned, "ramp_exceeded": w.rampExceeded]
+                    var d: [String: Any] = ["week": iso(w.weekStart), "period": w.period.label, "recovery_week": w.isRecovery, "planned_tss": Int(w.plannedTSS),
+                                            "delta_ctl": (w.rampRate * 10).rounded() / 10, "pinned": w.pinned, "ramp_exceeded": w.rampExceeded]
+                    d["planned_hard_sets"] = hardSets(w, plan)
+                    return d
                 }
             }
         }
         return json(root)
+    }
+
+    /// Strength's part of a week's load; a race in it is endurance. Nil for a plan without strength.
+    private static func hardSets(_ week: ATPWeekPlan, _ plan: ATPPlan) -> Int? {
+        plan.strengthShare.map { StrengthPoints.sets(max(0, week.plannedTSS - (week.race?.tss ?? 0)) * $0) }
     }
 
     private static func eventDict(_ e: ATPEventInput) -> [String: Any] {
@@ -375,13 +388,16 @@ final class ATPToolHandler: CoachToolHandler {
         var lines = ["=== ANNUAL TRAINING PLAN (ATP) ==="]
 
         switch params.methodology {
-        case .weeklyTSS: lines.append("Methodology: Weekly TSS (season average \(Int(params.weeklyAverageTSS)) TSS/wk).")
+        case .weeklyTSS: lines.append("Methodology: weekly load (season average \(Int(params.weeklyAverageTSS)) \(plan.loadUnit)/wk).")
         case .targetCTL: lines.append("Methodology: Target CTL (max ramp \(Int(params.maxRampRate)) CTL/wk).")
+        }
+        if let share = plan.strengthShare {
+            lines.append("Every load and CTL here counts strength too (\(Int((share * 100).rounded())) % of the load), in points: 1 TSS = 1 point, 1 hard set = 3 points.")
         }
         lines.append("Recovery week every \(params.recoveryCycle) weeks.")
 
         if let cur = plan.weeks.first(where: { today >= $0.weekStart && today <= weekEnd($0.weekStart) }) {
-            lines.append("Current period: \(cur.period.label) (week \(cur.periodWeekIndex)) — this week's target \(Int(cur.plannedTSS)) TSS.")
+            lines.append("Current period: \(cur.period.label) (week \(cur.periodWeekIndex)) — this week's target \(Int(cur.plannedTSS)) \(plan.loadUnit)\(hardSets(cur, plan).map { ", of them \($0) hard sets of strength" } ?? "").")
         }
         if let a = events.filter({ $0.priority == .a && $0.date >= today }).sorted(by: { $0.date < $1.date }).first {
             let days = max(0, cal.dateComponents([.day], from: today, to: a.date).day ?? 0)
@@ -391,7 +407,7 @@ final class ATPToolHandler: CoachToolHandler {
             var s = "Next A race: \(a.name) on \(iso(a.date)) (\(countdown))"
             if let t = a.targetCTL { s += ", target CTL \(Int(t))" }
             if let morning = plan.raceMorning(a) {
-                s += ", projected on race morning: CTL \(Int(morning.ctl.rounded())), form (TSB) \(Int(morning.tsb.rounded()))"
+                s += ", projected on race morning: CTL \(Int(morning.ctl.rounded()))\(plan.countsStrength ? " (endurance \(Int(morning.endurance.ctl.rounded())))" : ""), \(plan.countsStrength ? "endurance " : "")form (TSB) \(Int(morning.endurance.tsb.rounded()))"
             }
             lines.append(s + ".")
         }

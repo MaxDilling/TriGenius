@@ -35,6 +35,11 @@ nonisolated enum PlanCheck {
         func ymd(_ date: Date) -> String { DateFormatter.ymd.string(from: date) }
         func day(_ offset: Int, from date: Date) -> Date { calendar.date(byAdding: .day, value: offset, to: date) ?? date }
         func tss(_ value: Double) -> Int { Int(value.rounded()) }
+        // Strength without a weekly goal has slots without a size, so its sets are not judged.
+        func isSized(_ family: SportFamily) -> Bool { family != .strength || layout.input.countsStrength }
+        func amount(_ value: Double, _ family: SportFamily) -> String {
+            family == .strength ? "\(StrengthPoints.sets(value)) hard sets" : "\(tss(value)) TSS"
+        }
 
         let open = Set(layout.slots.map(\.date))
         for (date, onDay) in Dictionary(grouping: sessions, by: \.date).sorted(by: { $0.key < $1.key }) {
@@ -51,8 +56,8 @@ nonisolated enum PlanCheck {
                     add([date], "\(ymd(date)): not allowed: \(session.refusedExercises.joined(separator: ", ")). Use only ids from EXERCISES.")
                 }
                 let cap = WeekLayout.cap(session.family, layout.input.habits[session.family])
-                if session.family != .strength, session.tss > cap * 1.02 {
-                    add([date], "\(ymd(date)): \(tss(session.tss)) TSS is too large a step for this athlete. At most \(tss(cap)).")
+                if isSized(session.family), session.tss > cap * 1.02 {
+                    add([date], "\(ymd(date)): \(amount(session.tss, session.family)) is too large a step for this athlete. At most \(session.family == .strength ? StrengthPoints.sets(cap) : tss(cap)).")
                 }
             }
         }
@@ -80,7 +85,8 @@ nonisolated enum PlanCheck {
             }
 
             let wanted = slots.reduce(0) { $0 + $1.tss }
-            let got = inWeek.filter { $0.family != .strength }.reduce(0) { $0 + $1.tss }
+            let sized = inWeek.filter { isSized($0.family) }.sorted { $0.date < $1.date }
+            let got = sized.reduce(0) { $0 + $1.tss }
             let tolerance = max(wanted * weekTolerance, leastTolerance)
             guard abs(got - wanted) > tolerance else { continue }
             // The session furthest above its place is the one to go.
@@ -88,10 +94,14 @@ nonisolated enum PlanCheck {
                 func excess(_ s: Session) -> Double { s.tss - (slots.first { $0.date == s.date }?.tss ?? 0) }
                 return excess(a) < excess(b)
             }
-            let perDay = inWeek.filter { $0.family != .strength }.sorted { $0.date < $1.date }
-                .map { s in "\(ymd(s.date)) has \(tss(s.tss)) of \(tss(slots.first { $0.date == s.date }?.tss ?? 0))" }.joined(separator: ", ")
+            let perDay = sized.map { s in
+                let slot = slots.first { $0.date == s.date }?.tss ?? 0
+                return s.family == .strength ? "\(ymd(s.date)) has \(StrengthPoints.sets(s.tss)) of \(amount(slot, .strength))"
+                    : "\(ymd(s.date)) has \(tss(s.tss)) of \(tss(slot))"
+            }.joined(separator: ", ")
+            let withSets = sized.contains { $0.family == .strength } || slots.contains { $0.sets != nil }
             add(got > wanted ? Set([above?.date].compactMap { $0 }) : [],
-                "Week of \(ymd(monday)): \(tss(got)) TSS, it needs \(tss(wanted)). \(perDay). Make the sessions \(got > wanted ? "shorter" : "longer").")
+                "Week of \(ymd(monday)): \(tss(got)) \(withSets ? "points (1 TSS = 1 point, 1 hard set = \(Int(StrengthPoints.perHardSet)) points)" : "TSS"), it needs \(tss(wanted)). \(perDay). Make the sessions \(got > wanted ? "shorter" : "longer")\(withSets ? ", a strength session by \(got > wanted ? "fewer" : "more") sets" : "").")
         }
         return problems
     }

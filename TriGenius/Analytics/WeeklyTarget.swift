@@ -15,14 +15,31 @@ import Foundation
 //
 // This keeps the rings honest: the goal is the plan, scheduling more commits to
 // more, and planning a single light session doesn't shrink the weekly target.
+//
+// Every goal is in points: TSS for an endurance sport, strength points for strength, whose
+// goal is shown in hard sets (`WeeklyAmount`). Strength has one from the moment it has a
+// share of the week (`WeeklyStructure.countsStrength`).
 
 struct WeeklyTarget: Sendable {
     /// Target training time for the week, in minutes.
     var durationMinutes: Double
-    /// Target TSS for the week (0 = not set yet).
+    /// Target points for the week (0 = not set yet).
     var tss: Double
     /// Target distance for the week, in km (0 = not applicable, e.g. strength).
     var distanceKm: Double = 0
+}
+
+/// A sport's points as its goal is shown: TSS, or hard sets for strength.
+struct WeeklyAmount {
+    let value: Int
+    let unit: String
+
+    init(_ points: Double, of family: SportFamily) {
+        value = family == .strength ? StrengthPoints.sets(points) : Int(points.rounded())
+        unit = family == .strength ? "sets" : "TSS"
+    }
+
+    var text: String { "\(value) \(unit)" }
 }
 
 /// How a discipline's week is expected to close: what's already completed plus
@@ -32,6 +49,8 @@ struct WeeklyTarget: Sendable {
 struct WeeklyProjection: Sendable {
     /// Completed so far this week.
     var actualTSS: Double = 0
+    /// Some of `actualTSS` is strength nobody recorded sets for, so its sets are a conversion.
+    var isSetsEstimated = false
     var actualKm: Double = 0
     /// Completed + still-planned for the remaining days (today excluded — today's
     /// load is already in `actual`, matching the PMC forecast which starts at
@@ -76,7 +95,8 @@ enum WeeklyTargets {
         let targets = targets(scheduled: store.asExpected(store.scheduledWorkouts(from: weekStart, to: weekEnd)),
                               weeklyStructure: weeklyStructure, atpPlan: atpPlan, referenceDate: today)
         var projections = projection(store: store, today: today)
-        applyCrossTrainingCredit(targets: targets, into: &projections, factor: creditFactor)
+        applyCrossTrainingCredit(targets: targets, into: &projections, factor: creditFactor,
+                                 families: weeklyStructure.countedSports)
         return WeekTargets(weekStart: weekStart, targets: targets, projections: projections,
                            visibleFamilies: visibleFamilies(sportRatio: weeklyStructure.effectiveRatio))
     }
@@ -91,6 +111,12 @@ enum WeeklyTargets {
     static func tssPerHour(_ family: SportFamily) -> Double {
         let f = PlannedTSS.assumedIF(family)
         return f * f * 100
+    }
+
+    /// What an hour of a sport adds to the week's points. A goal's hour of strength is one
+    /// of hard sets, not the duration-only estimate of a plan without any.
+    static func pointsPerHour(_ family: SportFamily) -> Double {
+        family == .strength ? StrengthPoints.perHour : tssPerHour(family)
     }
 
     /// Estimate TSS from a duration when no explicit value is available.
@@ -124,24 +150,20 @@ enum WeeklyTargets {
     /// Default weekly hours when the athlete hasn't set a budget yet.
     private static let defaultWeeklyHours = 8.0
 
-    /// `share` divides the time budget here, not TSS — the only weekly total without an ATP.
+    /// `share` divides the time budget here, not points — the only weekly total without an ATP.
     private static func heuristicTarget(for family: SportFamily, share: Double, weeklyStructure: WeeklyStructure) -> WeeklyTarget {
         let hours = Double(weeklyStructure.maxHours ?? Int(defaultWeeklyHours))
         let minutes = hours * 60 * heuristicVolumeFactor * share
         return WeeklyTarget(durationMinutes: minutes.rounded(),
-                            tss: estimatedTSS(family: family, minutes: minutes).rounded(),
+                            tss: (minutes / 60 * pointsPerHour(family)).rounded(),
                             distanceKm: estimatedDistanceKm(family: family, minutes: minutes).rounded())
     }
 
     // MARK: ATP-fed base goal
 
-    /// The week's base per-discipline goal, for the athlete's endurance sports only
-    /// (`effectiveRatio`). When the ATP sets a weekly TSS for the week, divide it by
-    /// that ratio + floors (`ATPSportSplit`) and back-estimate each discipline's
-    /// duration/distance from its TSS; otherwise fall back to the hour-budget
-    /// heuristic. Strength carries no base goal — it is not part of the TSS budget, and
-    /// a weekly strength volume nothing derives would be a made-up number; scheduling
-    /// sessions is what gives the week its strength target.
+    /// The week's base goal per sport with a share (`effectiveRatio`). When the ATP sets the
+    /// week's points, divide them by that ratio + floors (`ATPSportSplit`) and back-estimate
+    /// each sport's duration/distance; otherwise fall back to the hour-budget heuristic.
     /// A race's legs belong to their own sports, so only the training around it is divided.
     private static func baseTargets(weeklyStructure: WeeklyStructure, atpWeek: ATPWeekPlan?) -> [SportFamily: WeeklyTarget] {
         var out: [SportFamily: WeeklyTarget] = [.other: WeeklyTarget(durationMinutes: 0, tss: 0)]
@@ -149,16 +171,16 @@ enum WeeklyTargets {
         if let week = atpWeek, week.plannedTSS > 0 {
             let dist = ATPSportSplit.split(weeklyTSS: max(0, week.plannedTSS - (week.race?.tss ?? 0)), ratio: ratio,
                                            floors: weeklyStructure.sportFloors.filter { ratio[$0.key] != nil })
-            for family in SportFamily.triathlon {
+            for family in SportFamily.selectable {
                 let tss = dist[family] ?? 0
-                let minutes = (tss / tssPerHour(family) * 60).rounded()
+                let minutes = (tss / pointsPerHour(family) * 60).rounded()
                 let legs = ratio[family] == nil ? [] : week.race?.legs.filter { $0.sport == family } ?? []
                 let km = estimatedDistanceKm(family: family, minutes: minutes) + legs.reduce(0) { $0 + $1.distanceMeters / 1000 }
                 out[family] = WeeklyTarget(durationMinutes: legs.reduce(minutes) { $0 + $1.minutes }.rounded(),
                                            tss: legs.reduce(tss) { $0 + $1.tss }.rounded(), distanceKm: km.rounded())
             }
         } else {
-            for family in SportFamily.triathlon {
+            for family in SportFamily.selectable {
                 out[family] = heuristicTarget(for: family, share: ratio[family] ?? 0, weeklyStructure: weeklyStructure)
             }
         }
@@ -184,12 +206,14 @@ enum WeeklyTargets {
         referenceDate: Date = Date()
     ) -> [SportFamily: WeeklyTarget] {
         var planned: [SportFamily: WeeklyTarget] = [:]
-        for c in scheduled.flatMap(\.plannedContributions) {
-            var t = planned[c.family] ?? WeeklyTarget(durationMinutes: 0, tss: 0)
-            t.durationMinutes += c.durationMinutes
-            t.tss += c.tss
-            t.distanceKm += c.distanceKm
-            planned[c.family] = t
+        for record in scheduled {
+            for c in record.plannedContributions {
+                var t = planned[c.family] ?? WeeklyTarget(durationMinutes: 0, tss: 0)
+                t.durationMinutes += c.durationMinutes
+                t.tss += record.family == .strength ? record.plannedLoad.total : c.tss
+                t.distanceKm += c.distanceKm
+                planned[c.family] = t
+            }
         }
 
         let weekStart = TrainingVolume.weekStart(of: referenceDate)
@@ -214,6 +238,19 @@ enum WeeklyTargets {
             out[family] = WeeklyTarget(durationMinutes: minutes, tss: tss, distanceKm: km)
         }
         return out
+    }
+
+    /// The points the week of `date` has to reach, over all sports — `PlanStreak`'s goal. Nil
+    /// without one: no season plan week, no hour budget of the athlete's own and nothing
+    /// planned. The default budget behind the rings is no goal anyone set.
+    @MainActor
+    static func goal(scheduled: [WorkoutRecord], weeklyStructure: WeeklyStructure, atpPlan: ATPPlan?, weekOf date: Date) -> Double? {
+        let weekStart = TrainingVolume.weekStart(of: date)
+        let hasOwnGoal = weeklyStructure.maxHours != nil || atpPlan?.weeks.contains { $0.weekStart == weekStart } == true
+        let points = hasOwnGoal
+            ? targets(scheduled: scheduled, weeklyStructure: weeklyStructure, atpPlan: atpPlan, referenceDate: date).values.reduce(0) { $0 + $1.tss }
+            : scheduled.reduce(0) { $0 + $1.plannedLoad.total }
+        return points > 0 ? points : nil
     }
 
     // MARK: Projection (expected week close)
@@ -243,7 +280,9 @@ enum WeeklyTargets {
         for record in weekCompleted {
             for c in record.sportContributions {
                 var p = out[c.family] ?? WeeklyProjection()
-                p.actualTSS += c.tss
+                let load = record.family == .strength ? record.trainingLoad : TrainingLoad(tss: c.tss)
+                p.actualTSS += load.total
+                p.isSetsEstimated = p.isSetsEstimated || load.strength > load.strengthPoints
                 p.actualKm += c.distanceKm
                 out[c.family] = p
             }
@@ -256,7 +295,7 @@ enum WeeklyTargets {
         for w in stillPlanned where cal.startOfDay(for: w.date) >= todayStart {  // past: can't still be done
             for c in w.plannedContributions {
                 var p = out[c.family] ?? WeeklyProjection()
-                p.projectedTSS += c.tss
+                p.projectedTSS += w.family == .strength ? w.plannedLoad.total : c.tss
                 p.projectedKm += c.distanceKm
                 out[c.family] = p
             }
@@ -273,12 +312,11 @@ enum WeeklyTargets {
 
     // MARK: Ring visibility
 
-    /// The triathlon disciplines that currently have a training goal — those the
-    /// athlete's `effectiveRatio` gives positive weight. A discipline the plan
-    /// doesn't program (ratio 0 / absent) gets no ring, even if a one-off session
-    /// touched it. Gates the dashboard rings and the widget snapshot.
+    /// The sports that currently have a training goal — those the athlete's
+    /// `effectiveRatio` gives positive weight. A sport the plan doesn't program (ratio 0 /
+    /// absent) gets no ring, even if a one-off session touched it. Gates the dashboard rings and the widget snapshot.
     static func visibleFamilies(sportRatio: [SportFamily: Double]) -> [SportFamily] {
-        SportFamily.triathlon.filter { (sportRatio[$0] ?? 0) > 0 }
+        SportFamily.selectable.filter { (sportRatio[$0] ?? 0) > 0 }
     }
 
     // MARK: Cross-training credit
@@ -293,14 +331,15 @@ enum WeeklyTargets {
     /// Computed once on the completed actuals and once on the projected close so the
     /// solid credited arc and its projected continuation stay consistent. TSS only —
     /// distance can't transfer across sports (3 km swim ≠ 3 km run). Single pass: any
-    /// pool a capped discipline leaves unused is not redistributed (fine for three).
+    /// pool a capped discipline leaves unused is not redistributed (fine for four).
+    /// `families` are the sports the week's goals count.
     static func applyCrossTrainingCredit(
         targets: [SportFamily: WeeklyTarget],
         into projections: inout [SportFamily: WeeklyProjection],
-        factor: Double
+        factor: Double,
+        families: [SportFamily] = SportFamily.triathlon
     ) {
         guard factor > 0 else { return }
-        let families = SportFamily.triathlon
 
         func credits(_ value: (WeeklyProjection) -> Double) -> [SportFamily: Double] {
             var surplus = 0.0, totalDeficit = 0.0

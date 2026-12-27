@@ -52,7 +52,7 @@ struct CTLTrendChatCard: View {
         }
         .task {
             let pmc = PMCEngine.current()
-            model = CTLTrendModel.around(pmc: pmc, planCurve: ATPEngine.current(pmc: pmc)?.planCurve ?? [])
+            model = CTLTrendModel.around(pmc: pmc, plan: ATPEngine.current(pmc: pmc))
         }
     }
 }
@@ -78,7 +78,7 @@ struct RampRateChatCard: View {
             let pmc = PMCEngine.current()
             let plan = ATPEngine.current(pmc: pmc)
             model = RampRateModel(
-                weeks: RampRate.weeklySeries(points: pmc.endurancePoints, weeks: weeks),
+                weeks: RampRate.weeklySeries(points: pmc.counted(by: plan).points, weeks: weeks),
                 planned: RampRate.weeklySeries(points: plan?.planCurve ?? [], weeks: weeks),
                 maxRampRate: plan?.maxRampRate
             )

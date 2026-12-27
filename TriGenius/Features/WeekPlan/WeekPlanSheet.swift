@@ -247,7 +247,7 @@ private extension WeekLayout.Slot {
 
     var summary: String {
         let duration = "~\(durationHM(Double(minutes)))"
-        return tss > 0 ? "\(duration)  •  ~\(Int(tss)) TSS" : duration
+        return tss > 0 ? "\(duration)  •  ~\(WeeklyAmount(tss, of: family).text)" : duration
     }
 }
 

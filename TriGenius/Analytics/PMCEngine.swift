@@ -58,6 +58,8 @@ nonisolated struct PMCPoint: Identifiable, Sendable {
 }
 
 extension PMCPoint {
+    nonisolated var enduranceOnly: PMCPoint { PMCPoint(date: date, endurance: endurance) }
+
     /// A day of endurance alone.
     init(date: Date, ctl: Double, atl: Double, tsb: Double) {
         self.init(date: date, endurance: PMCValues(ctl: ctl, atl: atl, tsb: tsb))
@@ -78,11 +80,6 @@ struct PMCResult: Sendable {
     /// The daily load the curve was computed from, so a reader that needs both
     /// doesn't fetch it again.
     let dailyLoad: [DailyLoad]
-
-    /// `points` with their endurance part alone — what the season plan, its curves and
-    /// the ramp rate read.
-    var endurancePoints: [PMCPoint] { points.map { PMCPoint(date: $0.date, endurance: $0.endurance) } }
-    var enduranceForecast: [PMCPoint] { forecast.map { PMCPoint(date: $0.date, endurance: $0.endurance) } }
 
     /// How much of today's strength Fitness comes from heart rate, in whole points: the
     /// EWMA of the strength TSS alone, which the average of the sum contains.
@@ -224,30 +221,18 @@ enum PMCEngine {
 
     // MARK: - Seeded simulation (ATP)
 
-    /// EWMA forward from an explicit anchor (date + seed CTL/ATL) over a daily TSS
-    /// map, one point per day through `end` (inclusive) — endurance alone. Same EWMA
+    /// EWMA forward from an explicit anchor (fitness and fatigue of both parts on a day)
+    /// over a daily load map, one point per day through `end` (inclusive). Same EWMA
     /// core as `compute`/`project`, just seeded explicitly instead of from history — the ATP
-    /// draws its plan-CTL curve from `(startDate, startingCTL)` over the planned TSS.
-    static func simulate(
-        anchorDate: Date,
-        ctl0: Double,
-        atl0: Double = 0,
-        dailyTSS: [Date: Double],
-        through end: Date
-    ) -> [PMCPoint] {
+    /// draws its plan-CTL curve from its start over the planned load.
+    static func simulate(from anchor: PMCPoint, dailyLoad: [Date: TrainingLoad], through end: Date) -> [PMCPoint] {
         let cal = Calendar.current
-        let day = cal.startOfDay(for: anchorDate)
+        let day = cal.startOfDay(for: anchor.date)
         let endDay = cal.startOfDay(for: end)
         guard day <= endDay else { return [] }
-        let anchor = PMCPoint(date: day, ctl: ctl0, atl: atl0, tsb: ctl0 - atl0)
+        func seed(_ v: PMCValues) -> PMCValues { PMCValues(ctl: v.ctl, atl: v.atl, tsb: v.ctl - v.atl) }
+        let anchor = PMCPoint(date: day, endurance: seed(anchor.endurance), strength: seed(anchor.strength))
         guard let next = cal.date(byAdding: .day, value: 1, to: day) else { return [anchor] }
-        return [anchor] + run(from: anchor, start: next, through: endDay,
-                              load: dailyTSS.mapValues { TrainingLoad(tss: $0) })
-    }
-
-    /// Pure detraining decay from an anchor with zero TSS ("if the athlete stops
-    /// training") — `simulate` with an empty plan.
-    static func decay(fromDate: Date, ctl0: Double, atl0: Double = 0, through end: Date) -> [PMCPoint] {
-        simulate(anchorDate: fromDate, ctl0: ctl0, atl0: atl0, dailyTSS: [:], through: end)
+        return [anchor] + run(from: anchor, start: next, through: endDay, load: dailyLoad)
     }
 }

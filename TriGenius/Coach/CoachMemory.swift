@@ -138,6 +138,28 @@ final class CoachMemory: ObservableObject {
         store.saveCoachWeeklyStructure(structure)
     }
 
+    /// Replace the athlete's sports. Strength chosen before there is a season plan gets its
+    /// share at once; an existing plan's goals grow only when the athlete says so
+    /// (`includeStrength`).
+    func chooseSports(_ chosen: Set<SportFamily>) {
+        let isNew = !weeklyStructure.trains(.strength) && store.atpParams() == nil
+        updateWeeklyStructure {
+            $0.chooseSports(chosen)
+            if isNew, $0.offersStrength { $0.includeStrength(share: WeeklyStructure.startStrengthShare) }
+        }
+    }
+
+    /// Count strength in the season plan from now on, its goals raised by `share`.
+    func includeStrength(share: Double) {
+        var structure = store.coachWeeklyStructure()
+        // A share that came from another device in the meantime has raised the goals already.
+        if structure.offersStrength {
+            structure.includeStrength(share: share)
+            store.saveStrengthInPlan(structure)
+        }
+        weeklyStructure = structure
+    }
+
     func updatePreferences(_ update: (inout AthletePreferences) -> Void) {
         var stored = store.coachPreferences()
         update(&stored)
@@ -374,11 +396,13 @@ final class CoachMemory: ObservableObject {
         guard !needsSports else { return "Sports: not chosen yet" }
         let names = SportFamily.selectable.filter(weeklyStructure.sports.contains).map(\.coachName).joined(separator: ", ")
         let ratio = weeklyStructure.effectiveRatio
-        guard !ratio.isEmpty else { return "Sports: \(names) — no weekly load target" }
-        let split = SportFamily.triathlon.compactMap { family in
+        let notIncluded = weeklyStructure.offersStrength
+            ? "; strength is not in the season plan yet and has no weekly goal — only the athlete can include it, in Settings → Sports & Targets" : ""
+        guard !ratio.isEmpty else { return "Sports: \(names) — no weekly load target\(notIncluded)" }
+        let split = SportFamily.selectable.compactMap { family in
             ratio[family].map { "\(family.coachName) \(Int(($0 * 100).rounded())) %" }
         }.joined(separator: ", ")
-        return "Sports: \(names) — weekly load target split: \(split)"
+        return "Sports: \(names) — weekly load target split: \(split)\(notIncluded)"
     }
 }
 
@@ -458,9 +482,10 @@ struct WeeklyStructure: CoachMemorySection, Equatable {
     var preferredRestDay: String?
     var longRunDay: String?
     var longRideDay: String?
-    /// Per-discipline weekly-TSS weights for the ATP sport split (approach A) — the
-    /// only sport-aware input to the otherwise sport-agnostic ATP. Defaults to the
-    /// classic 20/50/30 swim/bike/run; keys are `SportFamily` raw values.
+    /// Per-sport weights of the week's points (approach A) — the only sport-aware input to
+    /// the otherwise sport-agnostic ATP. Defaults to the classic 20/50/30 swim/bike/run;
+    /// keys are `SportFamily` raw values. Strength has a weight only from
+    /// `includeStrength` on (see `countsStrength`).
     var sportRatio: [SportFamily: Double] = WeeklyStructure.defaultSportRatio
     /// Optional per-discipline minimum weekly TSS (e.g. a swim floor for a bike-heavy
     /// athlete who'd otherwise neglect it). Empty by default.
@@ -506,13 +531,40 @@ struct WeeklyStructure: CoachMemorySection, Equatable {
         sports.isEmpty ? (sportRatio[family] ?? 0) > 0 : sports.contains(family)
     }
 
-    /// The week's split over the athlete's endurance sports, summing to 1 — the one rule
-    /// behind every weekly target. Strength never has a share. Empty without an
-    /// endurance sport.
+    /// The week's split over the athlete's sports, summing to 1 — the one rule behind every
+    /// weekly target. Empty for an athlete whose only sport is strength without a share.
     var effectiveRatio: [SportFamily: Double] {
-        let shares = sportRatio.filter { SportFamily.triathlon.contains($0.key) && $0.value > 0 && trains($0.key) }
+        let shares = sportRatio.filter { SportFamily.selectable.contains($0.key) && $0.value > 0 && trains($0.key) }
         let total = shares.total
         return shares.mapValues { $0 / total }
+    }
+
+    /// Whether the season plan and the weekly goals count strength: once it was given a
+    /// share. Until then every goal is an endurance one, and none may change without the
+    /// athlete's say.
+    var countsStrength: Bool { (sportRatio[.strength] ?? 0) > 0 }
+
+    /// The sports the season plan and the weekly goals count.
+    var countedSports: [SportFamily] { countsStrength ? SportFamily.selectable : SportFamily.triathlon }
+
+    /// Strength's part of the season plan's load; nil while the plan doesn't count it.
+    var strengthShare: Double? { countsStrength ? effectiveRatio[.strength] ?? 0 : nil }
+
+    /// Whether strength is one of the sports and could still join the season plan.
+    var offersStrength: Bool { trains(.strength) && !countsStrength }
+
+    /// Strength's share for an athlete who starts out with it.
+    nonisolated static let startStrengthShare = 0.2
+
+    /// Give strength `share` of the week, the endurance sports keeping their proportions.
+    /// As the only sport it has the whole week; what is stored then is its share for the
+    /// day another sport joins.
+    mutating func includeStrength(share: Double) {
+        let endurance = sportRatio.filter { SportFamily.triathlon.contains($0.key) }
+        let trained = endurance.filter { trains($0.key) }.total
+        let whole = trained > 0 ? trained : endurance.total > 0 ? endurance.total : 1
+        let share = trained > 0 ? share : Self.startStrengthShare
+        sportRatio[.strength] = whole * share / (1 - share)
     }
 
     /// Replace the athlete's sports. An endurance sport without a share starts at its

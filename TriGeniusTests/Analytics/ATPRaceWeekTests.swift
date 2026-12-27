@@ -67,6 +67,31 @@ struct ATPRaceWeekTests {
         #expect(try plan(race(day: 6), .weeklyTSS, pin: 300).weeks[11].plannedTSS == 300)
     }
 
+    /// Race day is endurance; only the training before it is divided.
+    @Test func theRaceTakesNoStrength() throws {
+        let plan = try plan(race(day: 6), .weeklyTSS)
+        let load = ATPEngine.dailyPlannedLoad(weeks: plan.weeks, strengthShare: 0.25)
+        let raceDay = try #require(load[day(11, 6)]), before = try #require(load[day(11, 5)])
+        #expect(raceDay.strength == 0)
+        #expect(abs(raceDay.tss - raceTSS) < 1e-9)
+        #expect(abs(before.strength - 0.25 * before.total) < 1e-9)
+    }
+
+    /// The form a race is told from: ten more points of strength fitness and fatigue at the
+    /// start of a plan without strength leave it as it was.
+    @Test func strengthNeverMovesARaceForecastOfAPlanWithoutIt() throws {
+        func morning(strength: Double) throws -> PMCPoint {
+            let event = race(day: 6, targetCTL: 70)
+            let params = ATPParams(startDate: start, startingCTL: nil, methodology: .targetCTL, recoveryCycle: 4, maxRampRate: 5, weeklyAverageTSS: 0)
+            let history = [PMCPoint(date: start, endurance: .init(ctl: 50, atl: 50), strength: .init(ctl: strength, atl: strength))]
+            let plan = try #require(ATPEngine.build(params: params, events: [event], overrides: [], thresholds: thresholds,
+                                                    history: history, today: start))
+            return try #require(plan.raceMorning(event))
+        }
+        let with = try morning(strength: 10), without = try morning(strength: 0)
+        #expect(with.ctl == without.ctl && with.tsb == without.tsb)
+    }
+
     /// The run ring carries the race; the light training around it is divided as always.
     @MainActor @Test func theRaceCountsInItsOwnSport() throws {
         let plan = try plan(race(day: 6), .weeklyTSS)

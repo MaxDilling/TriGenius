@@ -99,6 +99,13 @@ private func record(_ sport: String, sets: [StrengthSets.SetRow] = [], tss: Doub
     #expect(TrainingLoad().label() == nil)
 }
 
+@Test func aSumIsInPointsOnceStrengthIsInIt() {
+    #expect(TrainingLoad(tss: 320.4).sumLabel() == "320 TSS")
+    #expect(TrainingLoad(tss: 320, strengthPoints: 54).sumLabel(approximate: true) == "~374 points")
+    #expect(StrengthPoints.sets(54) == 18)
+    #expect(StrengthPoints.sets(200) == 67)
+}
+
 // MARK: Holding it
 
 /// 20 weeks up to the Sunday before `monday`, 10 hard sets on their Mondays, then `thisWeek`.

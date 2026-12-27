@@ -63,26 +63,29 @@ struct WidgetRing: View {
 
             if showLabels {
                 VStack(spacing: 1) {
-                    Text("\(Int(actual.rounded())) TSS")
+                    Text(entry.actualSets ?? "\(Int(actual.rounded())) TSS")
                         .font(.caption2.weight(.semibold))
                     if target > 0 {
-                        Text("/ \(Int(target.rounded()))")
+                        Text("/ \(entry.targetSets ?? "\(Int(target.rounded()))")")
                             .font(.caption2)
                             .foregroundStyle(fallsShort ? .orange : .secondary)
                     }
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             }
         }
     }
 
     /// Maps a `SportFamily` raw value to its accent color — the extension's own
-    /// 3-case presentation map, matching `SportFamily.color` in the app
+    /// presentation map, matching `SportFamily.color` in the app
     /// (DashboardView.swift).
     static func sportColor(_ sport: String) -> Color {
         switch sport {
         case "swim": return .cyan
         case "bike": return .purple
         case "run":  return .orange
+        case "strength": return .gray
         default:     return .green
         }
     }

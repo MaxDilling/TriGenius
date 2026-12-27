@@ -143,6 +143,53 @@ final class CoachMemoryMergeTests {
         #expect(try lastUpdate(ATPEvent.self) == [\.priority])
     }
 
+    /// One tap raises every number of the plan, once: a second one, or a second device's, changes nothing.
+    @Test func strengthJoinsThePlanOnce() throws {
+        let memory = CoachMemory(store: store), monday = TrainingVolume.weekStart(of: .now)
+        store.saveATPParams(ATPParams(startDate: monday, startingCTL: 40, methodology: .targetCTL, recoveryCycle: 4,
+                                      maxRampRate: 5, weeklyAverageTSS: 450))
+        store.upsertATPEvent(ATPEventInput(id: "1", name: "Race", date: .now, eventType: .marathon, priority: .a, targetCTL: 60, notes: ""))
+        store.setATPOverride(weekStart: monday, pinnedTSS: 300)
+        // The question about sports alone leaves an existing plan as it is.
+        memory.chooseSports([.run, .strength])
+        #expect(memory.weeklyStructure.strengthShare == nil)
+        #expect(store.atpEvents().first?.targetCTL == 60)
+        for share in [0.25, 0.5] {
+            memory.includeStrength(share: share)
+            #expect(memory.weeklyStructure.strengthShare.map { abs($0 - 0.25) < 1e-9 } == true)
+            #expect(store.coachWeeklyStructure() == memory.weeklyStructure)
+            #expect(store.atpParams()?.startingCTL == 53)   // 53.3
+            #expect(store.atpParams()?.weeklyAverageTSS == 600)
+            #expect(store.atpParams()?.maxRampRate == 5)
+            #expect(store.atpEvents().first?.targetCTL == 80)
+            #expect(store.atpOverrides().map(\.pinnedTSS) == [400])
+        }
+    }
+
+    /// A run of 60 min at threshold pace is 100 TSS: of a race week pinned to 250 only the other 150 grow, to 200.
+    @Test func aPinnedRaceWeekGrowsByItsTrainingOnly() throws {
+        let memory = CoachMemory(store: store), monday = TrainingVolume.weekStart(of: .now)
+        let raceWeek = try #require(Calendar.current.date(byAdding: .weekOfYear, value: 10, to: monday))
+        let race = ATPEventInput(id: "1", name: "Race", date: try #require(Calendar.current.date(byAdding: .day, value: 6, to: raceWeek)),
+                                 eventType: .run5k10k, priority: .a, targetCTL: 60, notes: "",
+                                 legs: [RaceLeg(sport: .run, distanceMeters: 12_000, goalMinutes: 60)])
+        store.saveATPParams(ATPParams(startDate: monday, startingCTL: 40, methodology: .targetCTL, recoveryCycle: 4,
+                                      maxRampRate: 5, weeklyAverageTSS: 0))
+        store.setManualMetric(key: "lactate_threshold_speed", value: 1000.0 / 300, unit: "m/s", date: monday)
+        store.upsertATPEvent(race)
+        store.setATPOverride(weekStart: raceWeek, pinnedTSS: 250)
+        memory.chooseSports([.run, .strength])
+        #expect(abs(store.raceLoad(race).reduce(0) { $0 + $1.tss } - 100) < 0.5)
+        memory.includeStrength(share: 0.25)
+        #expect(store.atpOverrides().map(\.pinnedTSS) == [300])
+    }
+
+    @Test func aNewAthleteWithStrengthStartsWithAShare() {
+        let memory = CoachMemory(store: store)
+        memory.chooseSports([.bike, .strength])
+        #expect(memory.weeklyStructure.strengthShare.map { abs($0 - 0.2) < 1e-9 } == true)
+    }
+
     // MARK: Two rows for one athlete
 
     /// Both insertion orders: the result must not hang on which row a device holds first.

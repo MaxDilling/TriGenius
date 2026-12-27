@@ -22,6 +22,7 @@ enum WeeklyTargetSnapshotWriter {
         let entries: [WeeklyTargetSnapshot.Entry] = week.visibleFamilies.map { family in
             let target = week.target(for: family)
             let projection = week.projection(for: family)
+            let sets = family == .strength ? (WeeklyAmount(projection.actualTSS, of: family).text, WeeklyAmount(target.tss, of: family).value) : nil
             return WeeklyTargetSnapshot.Entry(
                 sport: family.rawValue,
                 displayName: family.displayName,
@@ -33,7 +34,9 @@ enum WeeklyTargetSnapshotWriter {
                 projectedTSS: projection.projectedTSS,
                 projectedKm: projection.projectedKm,
                 creditedTSS: projection.creditedTSS,
-                projectedCreditTSS: projection.projectedCreditTSS
+                projectedCreditTSS: projection.projectedCreditTSS,
+                actualSets: sets.map { (projection.isSetsEstimated ? "~" : "") + $0.0 },
+                targetSets: sets.map { "\($0.1)" }
             )
         }
 

@@ -37,6 +37,7 @@ struct TriGeniusApp: App {
                     applyBackend(to: brain)
                 }
                 .environmentObject(settings)
+                .environmentObject(memory)
             } else {
                 ProgressView("Initialisiere…")
                     .task { await setupBrain() }

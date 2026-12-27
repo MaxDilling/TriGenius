@@ -142,7 +142,7 @@ struct WorkoutListView: View {
             parts.append(sport.distanceLabel(t.distanceKm, decimals: 1))
         }
         let isEstimated = week.items.contains { $0.plan?.isEstimated == true }
-        parts.append(t.load.label(planned: week.id.isUpcoming, approximate: week.id.isUpcoming && isEstimated) ?? "0 TSS")
+        parts.append(t.load.sumLabel(approximate: week.id.isUpcoming && isEstimated))
         if filter != .all { parts.insert(filter.label, at: 0) }
         let line = parts.joined(separator: " · ")
         return week.id.isUpcoming ? "Planned \(line)" : isThisWeek(week) ? "Done \(line)" : line

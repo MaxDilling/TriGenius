@@ -83,3 +83,39 @@ private let good = [run(mon, 45, hard: true), run(wed, 40), run(sun, 70)]
     #expect(PlanCheck.passing(sessions, for: layout(), sports: [.run]) == [mon, sun])
     #expect(PlanCheck.passing(good, for: layout(), sports: [.run]) == [mon, wed, sun])
 }
+
+// MARK: Strength with a weekly goal
+
+/// Two gym days of 15 sets; the largest so far had 20, so a session may have 22.
+private let gymWeek = layout {
+    $0.trainsStrength = true
+    $0.countsStrength = true
+    $0.targets = [mon: [.strength: 90]]
+    $0.habits = [.strength: .init(sessionsPerWeek: 2, largestTSS: 60)]
+}
+
+private func gym(_ date: Date, sets: Int) -> PlanCheck.Session {
+    .init(date: date, family: .strength, tss: Double(sets) * 3, isHard: false)
+}
+
+@Test func planCheck_strengthIsJudgedInHardSets() {
+    #expect(problems([gym(mon, sets: 15), gym(tue, sets: 14)], gymWeek).isEmpty)
+    let tooLarge = problems([gym(mon, sets: 15), gym(tue, sets: 25)], gymWeek)
+    #expect(tooLarge.allSatisfy { $0.days == [tue] })
+    #expect(tooLarge.first?.text.contains("25 hard sets is too large a step for this athlete. At most 22.") == true)
+    let tooSmall = problems([gym(mon, sets: 15), gym(tue, sets: 8)], gymWeek)
+    #expect(tooSmall.map(\.days) == [[]])
+    #expect(tooSmall.first?.text.contains("8 of 15 hard sets") == true)
+    #expect(tooSmall.first?.text.contains("by more sets") == true)
+}
+
+/// Without a goal its slots have no size, so any number of sets passes.
+@Test func planCheck_strengthWithoutAGoalIsNotJudged() {
+    let unsized = layout {
+        $0.trainsStrength = true
+        $0.targets = [:]
+        $0.habits = [.strength: .init(sessionsPerWeek: 1, largestTSS: 30)]
+    }
+    #expect(unsized.slots.map(\.sets) == [nil])
+    #expect(problems([gym(unsized.slots[0].date, sets: 25)], unsized).isEmpty)
+}

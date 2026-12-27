@@ -3,10 +3,9 @@ import WidgetKit
 
 // MARK: - Weekly Target Widget View
 //
-// Renders the per-discipline weekly volume rings (swim/bike/run) from the latest
-// snapshot the app wrote. systemMedium shows the three rings with TSS labels;
-// systemSmall shows three compact rings to keep the at-a-glance parity with the
-// dashboard.
+// Renders the weekly rings per sport from the latest snapshot the app wrote.
+// systemMedium shows them with their figures; systemSmall shows compact rings, four as
+// two by two, to keep the at-a-glance parity with the dashboard.
 
 struct WeeklyTargetWidgetView: View {
     @Environment(\.widgetFamily) private var family
@@ -23,7 +22,7 @@ struct WeeklyTargetWidgetView: View {
         }
     }
 
-    // MARK: Medium — three labeled rings
+    // MARK: Medium — labeled rings
 
     private var mediumBody: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -38,21 +37,29 @@ struct WeeklyTargetWidgetView: View {
         }
     }
 
-    // MARK: Small — three compact rings
+    // MARK: Small — compact rings
 
     private var smallBody: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("This Week")
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.secondary)
-            HStack(spacing: 6) {
-                ForEach(disciplines, id: \.sport) { entry in
-                    WidgetRing(entry: entry, diameter: 34, lineWidth: 5, showLabels: false)
-                        .frame(maxWidth: .infinity)
+            Grid(horizontalSpacing: 6, verticalSpacing: 10) {
+                ForEach(rows, id: \.first?.sport) { row in
+                    GridRow {
+                        ForEach(row, id: \.sport) { entry in
+                            WidgetRing(entry: entry, diameter: disciplines.count > 3 ? 42 : 34, lineWidth: 5, showLabels: false)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
                 }
             }
             .frame(maxHeight: .infinity)
         }
+    }
+
+    private var rows: [[WeeklyTargetSnapshot.Entry]] {
+        disciplines.count > 3 ? [Array(disciplines.prefix(2)), Array(disciplines.dropFirst(2))] : [disciplines]
     }
 
     // MARK: Header

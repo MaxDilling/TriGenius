@@ -3,9 +3,9 @@ import Charts
 
 // MARK: - CTL trend chart
 //
-// Actual fitness (the endurance part of CTL, all the plan counts) against the ATP's
-// planned CTL around today: the planned curve is a solid grey background line spanning the whole window, the actual
-// line ends at today and continues dashed over the next week as the PMC's
+// Actual fitness (the part of CTL the plan counts) against the ATP's planned CTL around
+// today: the planned curve is a solid grey background line spanning the whole window, the
+// actual line ends at today and continues dashed over the next week as the PMC's
 // projection from the scheduled workouts. An empty `planned` (no ATP) or
 // `forecast` (nothing scheduled) simply drops that layer.
 
@@ -21,13 +21,14 @@ struct CTLTrendModel: Codable, Equatable {
     var actual: [CTLPoint]    // daily actual CTL, window start … today
     var planned: [CTLPoint]   // ATP plan curve across the full window
     var forecast: [CTLPoint] = []   // projected CTL, tomorrow … 7 days ahead
-    /// Fitness also has a strength part, so the curve is named for what it is.
+    /// Fitness also has a strength part the plan doesn't count, so the curve is named for
+    /// what it is.
     var namesEndurance = false
 
     /// Actual CTL from `start` (default: 15 days back) up to today, its projection
     /// over the next 7 days, the plan curve from `start` to 15 days ahead.
     @MainActor
-    static func around(pmc: PMCResult, planCurve: [PMCPoint],
+    static func around(pmc: PMCResult, plan: ATPPlan?,
                        from start: Date? = nil, today: Date = Date()) -> CTLTrendModel {
         let cal = Calendar.current
         let day = cal.startOfDay(for: today)
@@ -35,11 +36,12 @@ struct CTLTrendModel: Codable, Equatable {
         let end = cal.date(byAdding: .day, value: 15, to: day) ?? day
         let forecastEnd = cal.date(byAdding: .day, value: 7, to: day) ?? day
         func ctl(_ p: PMCPoint) -> CTLPoint { CTLPoint(date: p.date, ctl: p.ctl) }
+        let counted = pmc.counted(by: plan)
         return CTLTrendModel(
-            actual: pmc.endurancePoints.filter { $0.date >= start }.map(ctl),
-            planned: planCurve.filter { $0.date >= start && $0.date <= end }.map(ctl),
-            forecast: pmc.enduranceForecast.filter { $0.date <= forecastEnd }.map(ctl),
-            namesEndurance: pmc.snapshot?.showsStrength == true
+            actual: counted.points.filter { $0.date >= start }.map(ctl),
+            planned: (plan?.planCurve ?? []).filter { $0.date >= start && $0.date <= end }.map(ctl),
+            forecast: counted.forecast.filter { $0.date <= forecastEnd }.map(ctl),
+            namesEndurance: pmc.hidesStrength(from: plan)
         )
     }
 }

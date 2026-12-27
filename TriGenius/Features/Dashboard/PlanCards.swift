@@ -3,7 +3,7 @@ import SwiftUI
 // MARK: - Plan cards
 //
 // Where the athlete stands against the plan — fitness vs the ATP's planned CTL, and
-// this week's per-discipline rings. Shown in the dashboard's Pinned section, on
+// this week's rings per sport. Shown in the dashboard's Pinned section, on
 // Statistics and (fitness vs plan) in the coach chat; both lead to the Plan page.
 
 struct FitnessVsPlanCard: View {
@@ -26,7 +26,7 @@ struct WeeklyTargetCard: View {
 
     @State private var metric: VolumeMetric = .tss
 
-    /// Holds three rings with their figures.
+    /// Holds the rings with their figures.
     static let minWidth: CGFloat = 340
 
     init(week: WeekTargets) { self.week = week }
@@ -46,7 +46,11 @@ struct WeeklyTargetCard: View {
         // Centres the rings when a grid line is taller than the card.
         .frame(maxHeight: .infinity)
         .cardTitle("Weekly Target") {
-            SegmentedPicker("Metric", selection: $metric, options: VolumeMetric.allCases, label: \.label)
+            if week.visibleFamilies != [.strength] {
+                SegmentedPicker("Metric", selection: $metric, options: VolumeMetric.allCases) {
+                    $0 == .distance ? "km" : week.visibleFamilies.contains(.strength) ? "Load" : "TSS"
+                }
+            }
         }
         .contentCard()
     }
@@ -54,7 +58,7 @@ struct WeeklyTargetCard: View {
     private func rings(horizontal: Bool) -> some View {
         HStack(alignment: horizontal ? .center : .top, spacing: Theme.Spacing.s) {
             ForEach(week.visibleFamilies) { family in
-                VolumeRing(family: family, metric: metric, horizontal: horizontal,
+                VolumeRing(family: family, metric: family == .strength ? .tss : metric, horizontal: horizontal,
                            goal: week.target(for: family), projection: week.projection(for: family))
                 // Shares out the free width, not equal thirds: figures differ in length.
                 if horizontal { Spacer(minLength: 0) }
@@ -66,11 +70,9 @@ struct WeeklyTargetCard: View {
 // MARK: Volume metric (TSS vs. distance)
 
 /// Which metric the Weekly Target rings fill against and show on top. The other
-/// metric drops to the secondary line below.
+/// metric drops to the secondary line below. Strength has no distance and stays on its sets.
 private enum VolumeMetric: CaseIterable {
     case tss, distance
-
-    var label: String { self == .tss ? "TSS" : "km" }
 }
 
 // MARK: Volume ring
@@ -141,7 +143,8 @@ private struct VolumeRing: View {
             .frame(width: 60, height: 60)
 
             VStack(alignment: horizontal ? .leading : .center, spacing: 1) {
-                Text(label(metric, actual)).font(.subheadline.weight(.semibold))
+                Text((projection.isSetsEstimated && family == .strength ? "~" : "") + label(metric, actual))
+                    .font(.subheadline.weight(.semibold))
                 if target > 0 {
                     Text("/ \(label(metric, target))").font(.caption2).foregroundStyle(.secondary)
                 }
@@ -153,11 +156,15 @@ private struct VolumeRing: View {
                         .foregroundStyle(fallsShort ? Theme.Palette.warning : Color.secondary.opacity(0.6))
                         .padding(.top, 1)
                 }
-                
-                Text(label(secondaryMetric, secondaryActual))
-                    .font(.caption.weight(.semibold)).foregroundStyle(family.color)
-                    .padding(.top, 2)
+
+                if family != .strength {
+                    Text(label(secondaryMetric, secondaryActual))
+                        .font(.caption.weight(.semibold)).foregroundStyle(family.color)
+                        .padding(.top, 2)
+                }
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
         }
         .fixedSize(horizontal: horizontal, vertical: false)
         .frame(maxWidth: horizontal ? nil : .infinity)
@@ -169,7 +176,7 @@ private struct VolumeRing: View {
     private func label(_ m: VolumeMetric, _ value: Double) -> String {
         switch m {
         case .tss:
-            return "\(Int(value.rounded())) TSS"
+            return WeeklyAmount(value, of: family).text
         case .distance:
             return value >= 10
                 ? "\(Int(value.rounded())) km"

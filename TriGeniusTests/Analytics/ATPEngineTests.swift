@@ -30,7 +30,7 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
     let day = { (n: Int) in cal.date(byAdding: .day, value: n, to: s)! }
     let plan = ATPPlan(weeks: [], planCurve: (0..<10).map { PMCPoint(date: day($0), ctl: Double(40 + $0), atl: 0, tsb: 0) },
                        detrainingCurve: [], actualCurve: (0..<5).map { PMCPoint(date: day($0), ctl: 38, atl: 0, tsb: 0) },
-                       completedTSSByWeek: [:], events: [], maxRampRate: 7)
+                       completedTSSByWeek: [:], events: [], maxRampRate: 7, strengthShare: nil)
     #expect(plan.plannedCTL(on: day(-1)) == nil)
     #expect(plan.plannedCTL(on: day(6).addingTimeInterval(14 * 3600)) == 46)
     #expect(plan.fitnessGap(on: day(-1)) == nil)
@@ -46,7 +46,7 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
     }
     let plan = ATPPlan(weeks: [week(0, true), week(1, true), week(2, false), week(3, true)],
                        planCurve: [], detrainingCurve: [], actualCurve: [],
-                       completedTSSByWeek: [:], events: [], maxRampRate: 7)
+                       completedTSSByWeek: [:], events: [], maxRampRate: 7, strengthShare: nil)
     // Today is Sunday of week 1: week 0 is over, week 1 still current.
     let today = cal.date(byAdding: .day, value: 13, to: s)!
     #expect(plan.rampWarnings(asOf: today).map(\.weekStart) == [weeks(s, 1), weeks(s, 3)])
@@ -141,4 +141,63 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
     let weekEnd = cal.date(byAdding: .day, value: 6, to: TrainingVolume.weekStart(of: ev))!
     let pt = try! #require(plan.planCurve.last(where: { $0.date <= weekEnd }))
     #expect(abs(pt.ctl - 55) < 2)
+}
+
+// MARK: Strength in the plan
+
+@Test func dailyLoad_givesStrengthItsShare() {
+    let s = monday()
+    let week = ATPWeekPlan(weekStart: s, period: .base1, periodWeekIndex: 1, isRecovery: false, isTaper: false, plannedTSS: 700,
+                           rampRate: 0, rampExceeded: false, pinned: false, weeksToNextEvent: nil, nextEventID: nil)
+    let load = ATPEngine.dailyPlannedLoad(weeks: [week], strengthShare: 0.25)
+    #expect(load[cal.startOfDay(for: s)] == TrainingLoad(tss: 75, strengthPoints: 25))
+    #expect(ATPEngine.dailyPlannedLoad(weeks: [week])[cal.startOfDay(for: s)] == TrainingLoad(tss: 100))
+}
+
+/// A quarter of strength joins a plan of 450 TSS a week, or one from CTL 30 to 60: the
+/// numbers grow by a third, to 600 or 40 → 80, and three quarters of every week are what the week was.
+@Test(arguments: [ATPMethodology.weeklyTSS, .targetCTL]) func aShareKeepsTheEnduranceOfEveryWeek(method: ATPMethodology) throws {
+    let s = monday(), scale = StrengthInPlan.scale(share: 0.25)
+    #expect(scale(450) == 600 && scale(30) == 40 && scale(60) == 80)
+    func plan(_ scale: (Double) -> Double, share: Double?) throws -> ATPPlan {
+        try #require(ATPEngine.build(params: params(s, ctl: scale(30), method: method, avg: scale(450)),
+                                     events: [event(weeks(s, 16), .a, ctl: scale(60))],
+                                     overrides: [ATPWeekOverrideInput(weekStart: weeks(s, 5), pinnedTSS: scale(150), note: "")],
+                                     history: [], strengthShare: share, today: s))
+    }
+    let before = try plan({ $0 }, share: nil), after = try plan(scale, share: 0.25)
+    #expect(before.weeks.count == after.weeks.count)
+    for (a, b) in zip(before.weeks, after.weeks) { #expect(abs(b.plannedTSS * 0.75 - a.plannedTSS) < 1) }
+    for (a, b) in zip(before.planCurve, after.planCurve) {
+        #expect(abs(a.ctl - b.endurance.ctl) < 0.15)
+        #expect(abs(a.tsb - b.endurance.tsb) < 0.3)
+    }
+    #expect(after.loadUnit == "points")
+}
+
+/// The same from the athlete's own fitness, 30 of endurance and hardly any strength yet.
+@Test func aShareToGrowIntoKeepsTheEnduranceOfEveryWeek() throws {
+    let s = monday()
+    func plan(target: Double, share: Double?) throws -> [ATPWeekPlan] {
+        try #require(ATPEngine.build(params: params(s, method: .targetCTL), events: [event(weeks(s, 9), .a, ctl: target)], overrides: [],
+                                     history: [PMCPoint(date: s, endurance: .init(ctl: 30, atl: 30), strength: .init(ctl: 1, atl: 1))],
+                                     strengthShare: share, today: s)).weeks
+    }
+    for (a, b) in zip(try plan(target: 60, share: nil), try plan(target: 80, share: 0.25)) {
+        #expect(abs(b.plannedTSS * 0.75 - a.plannedTSS) < 1)
+    }
+}
+
+/// Actual fitness 40 + 10: a plan that counts strength starts from and is compared with 50.
+@Test func aPlanWithStrengthReadsBothPartsOfFitness() throws {
+    let s = monday()
+    let history = [PMCPoint(date: s, endurance: .init(ctl: 40, atl: 40), strength: .init(ctl: 10, atl: 10))]
+    func plan(_ share: Double?) throws -> ATPPlan {
+        try #require(ATPEngine.build(params: params(s, method: .targetCTL), events: [event(weeks(s, 10), .a, ctl: 60)], overrides: [],
+                                     history: history, strengthShare: share, today: s))
+    }
+    #expect(try plan(0.2).planCurve.first?.ctl == 50)
+    #expect(try plan(0.2).fitnessGap(on: s) == 0)
+    #expect(try plan(nil).planCurve.first?.ctl == 40)
+    #expect(try plan(nil).actualCurve.first?.ctl == 40)
 }

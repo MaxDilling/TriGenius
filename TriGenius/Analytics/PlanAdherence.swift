@@ -2,10 +2,10 @@ import Foundation
 
 // MARK: - Plan adherence
 //
-// Planned against done per training week, for the feedback export. What a session is,
-// when it is done and which week it belongs to is `PlanStreak`'s; this adds how much of
-// the planned time and load the done sessions came to. A measure compares only sessions
-// that have it on both sides, so a missing value never reads as zero.
+// Planned against done per training week, for the feedback export: how many of the planned
+// sessions were done, and how much of their planned time and load they came to. A session
+// belongs to the week it is planned for, whenever it was done. A measure compares only
+// sessions that have it on both sides, so a missing value never reads as zero.
 
 nonisolated struct PlanAdherence: Equatable, Sendable {
 
@@ -25,9 +25,23 @@ nonisolated struct PlanAdherence: Equatable, Sendable {
     }
 
     struct Session: Sendable {
-        let slot: PlanStreak.Session
+        /// The day it is planned for.
+        let day: Date
+        let isDone: Bool
         let planned: Amounts
         let actual: Amounts
+
+        /// Nil for a plan that is no commitment: a provider's adaptive suggestion is
+        /// re-planned daily around the athlete. A race counts once its activity is linked;
+        /// until then nobody knows whether it was raced, because only the athlete links it.
+        init?(day: Date, isDone: Bool, isSuggestion: Bool = false, isRace: Bool = false,
+              planned: Amounts = .init(), actual: Amounts = .init()) {
+            guard !isSuggestion, isDone || !isRace else { return nil }
+            self.day = day
+            self.isDone = isDone
+            self.planned = planned
+            self.actual = actual
+        }
     }
 
     struct Week: Equatable, Sendable {
@@ -47,13 +61,15 @@ nonisolated struct PlanAdherence: Equatable, Sendable {
     /// is not missed yet.
     init(_ sessions: [Session], breaks: Set<Date>, until: Date, calendar: Calendar = .current) {
         let until = calendar.startOfDay(for: until)
-        let judged = sessions.filter { $0.slot.isDone || $0.slot.day < until }
-        let done = Dictionary(grouping: judged.filter(\.slot.isDone)) { TrainingVolume.weekStart(of: $0.slot.day, calendar: calendar) }
-        weeks = PlanStreak(judged.map(\.slot), breaks: breaks, isSynced: true, today: until, calendar: calendar).weeks
-            .filter { $0.planned > 0 && !$0.isBreak }
-            .map { slots in
-                var week = Week(start: slots.start, planned: slots.planned, done: slots.done)
-                for session in done[slots.start] ?? [] {
+        func weekStart(_ date: Date) -> Date { TrainingVolume.weekStart(of: date, calendar: calendar) }
+        let judged = sessions.filter { ($0.isDone || $0.day < until) && weekStart($0.day) <= weekStart(until) }
+        weeks = Dictionary(grouping: judged) { weekStart($0.day) }
+            .filter { !breaks.contains($0.key) }
+            .sorted { $0.key < $1.key }
+            .map { start, sessions in
+                let done = sessions.filter(\.isDone)
+                var week = Week(start: start, planned: sessions.count, done: done.count)
+                for session in done {
                     for (_, measure) in Amounts.measures
                     where session.planned[keyPath: measure] > 0 && session.actual[keyPath: measure] > 0 {
                         week.plannedAmounts[keyPath: measure] += session.planned[keyPath: measure]

@@ -240,8 +240,8 @@ struct PMCTile: View {
     let card: StatCard
     let result: PMCResult
     let range: TimeRange
-    /// The season plan's max ramp rate; nil without a plan, and then the ramp tile has no status.
-    let maxRampRate: Double?
+    /// The season plan, whose max ramp rate gives the ramp tile its status.
+    let plan: ATPPlan?
 
     var body: some View {
         if let s = result.snapshot {
@@ -255,7 +255,7 @@ struct PMCTile: View {
             case .atl: tile(Theme.Palette.fatigue, s.atl, s.atl > s.ctl ? "High load" : "Moderate load") { $0.atl }
             case .tsb: tile(Theme.Palette.form, s.tsb, formStatus(tsb: s.tsb), zeroLine: true) { $0.tsb }
             default:
-                let ramp = RampRate.weeklySeries(points: result.endurancePoints, weeks: range.weeks(first: result.points.first?.date))
+                let ramp = RampRate.weeklySeries(points: result.counted(by: plan).points, weeks: range.weeks(first: result.points.first?.date))
                 if let week = ramp.last {
                     rampTile(week, series: ramp)
                 }
@@ -268,8 +268,8 @@ struct PMCTile: View {
         return NavigationLink { PMCDetailView(result: result, range: range) } label: {
             SummaryTile(title: card.title, color: Theme.Palette.fitness,
                         value: format(week.delta),
-                        unit: result.snapshot?.showsStrength == true ? "endurance/wk" : "CTL/wk",
-                        status: maxRampRate.map { week.delta > $0 ? "Above your max ramp" : "Within your max ramp" },
+                        unit: result.hidesStrength(from: plan) ? "endurance/wk" : "CTL/wk",
+                        status: (plan?.maxRampRate).map { week.delta > $0 ? "Above your max ramp" : "Within your max ramp" },
                         series: series.map { MetricPoint(date: $0.weekStart, value: $0.delta) },
                         zeroLine: true) { format($0.value) }
         }

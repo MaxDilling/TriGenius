@@ -83,6 +83,36 @@ extension TrainingDataStore {
         }
     }
 
+    /// `structure` has given strength its first share. The season plan's own numbers (fitness
+    /// goals, starting fitness, average load, pinned weeks) grow by what strength adds, so
+    /// endurance keeps the load it had; a pinned race week only by its training, because the
+    /// race is endurance. All in one save.
+    func saveStrengthInPlan(_ structure: WeeklyStructure) {
+        let stored = coachWeeklyStructure()
+        let scale = StrengthInPlan.scale(share: structure.strengthShare ?? 0)
+        let events = atpEvents()
+        let races = ATPEngine.raceWeeks(shells: seasonLayout(), events: events, thresholds: latestSnapshot(),
+                                        bikeSpeed: bikeRaceSpeed(for: events.flatMap(\.legs)))
+        let context = ModelContext(container)
+        context.author = Self.author
+        let row = (try? context.fetch(FetchDescriptor<WeeklyStructureRecord>()).first) ?? {
+            let row = WeeklyStructureRecord()
+            context.insert(row)
+            return row
+        }()
+        Self.apply(structure, to: row, over: stored)
+        for config in (try? context.fetch(FetchDescriptor<ATPConfig>())) ?? [] {
+            config.weeklyAverageTSS = scale(config.weeklyAverageTSS)
+            config.startingCTL = config.startingCTL.map(scale)
+        }
+        for event in (try? context.fetch(FetchDescriptor<ATPEvent>())) ?? [] { event.targetCTL = event.targetCTL.map(scale) }
+        for week in (try? context.fetch(FetchDescriptor<ATPWeekOverride>())) ?? [] {
+            let race = min(week.pinnedTSS, races[TrainingVolume.weekStart(of: week.weekStart)]?.tss ?? 0)
+            week.pinnedTSS = (race + scale(week.pinnedTSS - race)).rounded()
+        }
+        try? context.save(); markChanged(thresholdInputs: false)
+    }
+
     func saveCoachPreferences(_ p: AthletePreferences) {
         edit(FetchDescriptor<PreferencesRecord>(), new: PreferencesRecord.init) { r, _ in Self.apply(p, to: r) }
     }
@@ -174,7 +204,10 @@ extension TrainingDataStore {
             // The sports question is answered on its own, so the answer says nothing about
             // which row holds the athlete's settings; it joins them as if given there.
             var merged = kept.filling(from: other)
-            if kept.sports.isEmpty { merged.chooseSports(other.sports) }
+            if kept.sports.isEmpty {
+                merged.chooseSports(other.sports)
+                if let share = other.strengthShare, share > 0, !kept.countsStrength { merged.includeStrength(share: share) }
+            }
             return merged
         }
         merge(PreferencesRecord.self, make: Self.make, apply: { Self.apply($0, to: $1) })

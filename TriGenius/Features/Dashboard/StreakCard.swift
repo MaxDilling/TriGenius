@@ -75,7 +75,7 @@ private struct WeekStrip: View {
     }
 }
 
-/// One week: a full circle once it is kept, before that a ring filling with its sessions.
+/// One week: a full circle once it is kept, before that a ring filling up to what it needs.
 private struct WeekMark: View {
     let week: PlanStreak.Week
     var size: CGFloat = 28
@@ -89,7 +89,7 @@ private struct WeekMark: View {
             case .open:
                 ring
                 Circle().inset(by: 1.5)
-                    .trim(from: 0, to: Double(week.done) / Double(max(PlanStreak.needed(of: week.planned), 1)))
+                    .trim(from: 0, to: week.needed > 0 ? min(week.done / week.needed, 1) : 0)
                     .stroke(Theme.Palette.streak, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             case .missed:
@@ -112,19 +112,19 @@ extension PlanStreak {
     /// What the running week holds and, while it is in reach, what it still needs.
     var thisWeek: String {
         guard let week = current else { return "" }
-        let sessions = "\(week.done) of \(week.planned) \(week.planned == 1 ? "session" : "sessions") done"
+        let done = "\(Int(week.done.rounded())) of \(Int(week.goal.rounded())) points"
         switch week.state {
         case .paused where count == 0:
-            return week.isBreak ? "This week is a break." : "Plan your sessions, and your streak starts with this week."
+            return week.isBreak ? "This week is a break." : "Plan your sessions, and this week can start your streak."
         case .paused:
             return week.isBreak ? "This week is a break. Your streak waits for you."
-                : "Nothing planned this week. Your streak waits for you."
+                : "No goal this week. Your streak waits for you."
         case .kept:
-            return "This week counts: \(sessions)."
+            return "This week counts: \(done)."
         case .open where isInReach:
-            return "\(sessions) this week, \(week.missing) to go."
+            return "\(done) this week, \(Int(week.missing.rounded(.up))) to go."
         case .open, .missed:
-            return "\(sessions) this week."
+            return "\(done) this week."
         }
     }
 }
@@ -135,8 +135,8 @@ struct StreakDetailView: View {
     let streak: PlanStreak
 
     var body: some View {
-        // A week without a plan has nothing to tell, except the running one.
-        let weeks = streak.weeks.reversed().filter { $0.planned > 0 || $0.isBreak || $0 == streak.current }
+        // A week without a goal has nothing to tell, except the running one.
+        let weeks = streak.weeks.reversed().filter { $0.goal > 0 || $0.isBreak || $0 == streak.current }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 StreakReadout(streak: streak)
@@ -149,13 +149,13 @@ struct StreakDetailView: View {
                 .contentCard(padding: 0)
                 SectionHeading("About weeks on plan")
                 Text("""
-                    A week counts when you did at least 80 % of the sessions planned for it. With up to four sessions that is all of them, with five it is four. How long or how hard you went doesn't matter, and training more than planned adds nothing.
+                    A week counts when you reach at least 80 % of its goal in points. All your training adds up, whatever the sport: a TSS is a point, a hard set of strength is three. A longer ride makes up for a missed run.
 
-                    Rest days never cost you anything, and an easy week counts like any other. A week pinned to 0 TSS in the season plan, for an illness or a holiday, pauses the streak, and so does a week without planned sessions.
+                    The goal is your season plan's for the week, or comes from your weekly hours when there is no plan. Planning more than that raises it. A recovery week has a smaller goal, so an easy week counts like any other, and rest days never cost you anything.
 
-                    A session belongs to the week it is planned for, even if you did it a day later. Move it, and it counts in its new week. A session counts as done once its workout is linked to it. If that didn't happen by itself, open the workout and choose "Link to planned workout".
+                    Weeks before your season plan are measured by the weekly hours you have set now. A week pinned to 0 in the season plan, for an illness or a holiday, pauses the streak. So does a week without a season plan, weekly hours or planned sessions.
 
-                    A race counts once you have linked it. Suggestions from Garmin Coach don't count, because they change every day.
+                    Suggestions from Garmin Coach don't raise the goal, because they change every day.
                     """)
                     .font(.subheadline).foregroundStyle(.secondary)
                     .contentCard()
@@ -174,7 +174,7 @@ struct StreakDetailView: View {
             WeekMark(week: week)
             Text(week == streak.current ? "This week" : Self.range(week.start)).font(.subheadline.weight(.medium))
             Spacer(minLength: Theme.Spacing.s)
-            Text(week.isBreak ? "Break" : week.planned == 0 ? "Nothing planned" : "\(week.done) of \(week.planned)")
+            Text(week.isBreak ? "Break" : week.goal == 0 ? "No goal" : "\(Int(week.done.rounded())) of \(Int(week.goal.rounded()))")
                 .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
         }
         .padding(.horizontal, Theme.Spacing.l)

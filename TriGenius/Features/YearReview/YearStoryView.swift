@@ -21,7 +21,9 @@ extension YearReview {
         sources.pace = store.paceCurve(from: season.start, to: last)
         sources.previousPace = store.paceCurve(from: before.start, to: beforeEnd)
         sources.strength = store.performedStrength(from: season.start, to: last).values.map(\.sets)
-        if AppSettings.storedGamification() { sources.streak = store.planStreak(since: season.start, isSynced: false).longest(in: season) }
+        if AppSettings.storedGamification() {
+            sources.streak = store.planStreak(since: season.start, atpPlan: ATPEngine.current(store: store, today: today), isSynced: false).longest(in: season)
+        }
         sources.routes = await RouteCache.lines(since: season.start, before: season.end)
         sources.markers = await markers
         (sources.totals, sources.technique) = await details

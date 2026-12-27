@@ -25,10 +25,17 @@ struct ATPView: View {
     @State private var editingEvent: ATPEventInput?
     @State private var showingSetup = false
     @State private var loaded = false
+    @EnvironmentObject private var memory: CoachMemory
+    @AppStorage(StrengthInPlanCard.dismissedKey) private var strengthDismissed = false
+
+    private var strengthShare: Double? { memory.weeklyStructure.strengthShare }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                if openedParams != nil, memory.weeklyStructure.offersStrength, !strengthDismissed {
+                    StrengthInPlanCard { withAnimation { strengthDismissed = true } }.contentCard()
+                }
                 if let plan {
                     season(plan)
                 } else {
@@ -43,7 +50,7 @@ struct ATPView: View {
 
                     Each week's target becomes the weekly goal on your dashboard, and your coach plans your workouts around it. If a week will look different — a holiday, a work trip — pin its load, and the other weeks adjust to keep the season on track.
 
-                    The plan counts endurance only: strength training has a part of your Fitness of its own, which doesn't move these curves.
+                    \(aboutStrength)
                     """)
                     .font(.subheadline).foregroundStyle(.secondary)
                     .contentCard()
@@ -64,7 +71,7 @@ struct ATPView: View {
         .sheet(item: $editingEvent) { draft in
             let isExisting = events.contains { $0.id == draft.id }
             ATPEventEditSheet(
-                draft: draft, showTargetCTL: methodology == .targetCTL,
+                draft: draft, showTargetCTL: methodology == .targetCTL, strengthShare: strengthShare,
                 onSave: { persistEvent($0, opened: draft) },
                 onDelete: isExisting ? { deleteEvent(draft.id) } : nil)
         }
@@ -79,6 +86,13 @@ struct ATPView: View {
                 load()
             }
         }
+    }
+
+    private var aboutStrength: String {
+        strengthShare != nil
+            ? "The plan counts all your training, strength included: every load is in points, 1 for each TSS and 3 for each hard set. The fitness and form for race morning look at endurance alone, because strength work doesn't make you faster by itself."
+            : "The plan counts endurance only. Strength training has a part of your Fitness of its own, which doesn't move these curves"
+                + (memory.weeklyStructure.offersStrength ? ", until you include it in Settings → Sports & Targets." : ".")
     }
 
     // MARK: Setup sheet
@@ -108,7 +122,7 @@ struct ATPView: View {
     private var setupCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             Picker("Methodology", selection: $methodology) {
-                Text("Weekly TSS").tag(ATPMethodology.weeklyTSS)
+                Text(strengthShare == nil ? "Weekly TSS" : "Weekly points").tag(ATPMethodology.weeklyTSS)
                 Text("Target CTL").tag(ATPMethodology.targetCTL)
             }
             .pickerStyle(.segmented)
@@ -123,11 +137,10 @@ struct ATPView: View {
             }
 
             if methodology == .weeklyTSS {
-                numberRow("Weekly average TSS", value: $weeklyAverageTSS)
-                if let ev = targetEvent {
-                    let s = ATPConstants.suggestedVolume(for: ev.eventType)
+                numberRow("Weekly average \(strengthShare == nil ? "TSS" : "points")", value: $weeklyAverageTSS)
+                if let ev = targetEvent, let s = ATPConstants.suggestedVolume(for: ev.eventType, strengthShare: strengthShare ?? 0) {
                     suggestionHint(
-                        "Suggested for \(ev.eventType.label): \(Int(s.weeklyTSS.lowerBound))–\(Int(s.weeklyTSS.upperBound)) TSS",
+                        "Suggested for \(ev.eventType.label): \(Int(s.weeklyTSS.lowerBound))–\(Int(s.weeklyTSS.upperBound)) \(strengthShare == nil ? "TSS" : "points")",
                         apply: { weeklyAverageTSS = ((s.weeklyTSS.lowerBound + s.weeklyTSS.upperBound) / 2).rounded() })
                 }
             } else {
@@ -255,16 +268,18 @@ struct ATPView: View {
                   race.date.formatted(.dateTime.day().month(.abbreviated).year()),
                   weeks > 0 ? "in \(weeks) wk" : "this week"].joined(separator: " · "))
                 .font(.subheadline).foregroundStyle(.secondary)
-            Text(raceMorningLine(race, form: morning.tsb))
+            Text(raceMorningLine(race, morning: morning, countsStrength: plan.countsStrength))
                 .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
         }
     }
 
-    /// The form the taper leaves on race morning and what the race itself is expected to cost.
-    private func raceMorningLine(_ race: ATPEventInput, form: Double) -> String {
+    /// The form the taper leaves on race morning and what the race itself is expected to
+    /// cost. Both are about racing, so a plan with strength names its endurance part.
+    private func raceMorningLine(_ race: ATPEventInput, morning: PMCPoint, countsStrength: Bool) -> String {
         let legs = TrainingDataStore.shared.raceLoad(race)
         let tss = legs.reduce(0) { $0 + $1.tss }
-        let line = "Race morning form \(form.rounded().formatted(.number.sign(strategy: .always(includingZero: false)).precision(.fractionLength(0))))"
+        let line = (countsStrength ? "Race morning endurance \(Int(morning.endurance.ctl.rounded())), form" : "Race morning form")
+            + " \(morning.endurance.tsb.rounded().formatted(.number.sign(strategy: .always(includingZero: false)).precision(.fractionLength(0))))"
         guard tss > 0 else { return line }
         return line + " · race \(legs.contains(where: \.isEstimated) ? "~" : "")\(Int(tss.rounded())) TSS"
     }
@@ -348,6 +363,7 @@ struct ATPView: View {
 private struct ATPEventEditSheet: View {
     @State var draft: ATPEventInput
     let showTargetCTL: Bool
+    let strengthShare: Double?
     let onSave: (ATPEventInput) -> Void
     /// Non-nil only when editing an existing event (offers a Delete button).
     let onDelete: (() -> Void)?
@@ -404,13 +420,14 @@ private struct ATPEventEditSheet: View {
                     .pickerStyle(.segmented)
                     if showTargetCTL {
                         numberField("Target CTL", value: $draft.targetCTL, format: .number)
-                        let s = ATPConstants.suggestedVolume(for: draft.eventType)
-                        HStack {
-                            Text("Suggested: \(Int(s.targetCTL.lowerBound))–\(Int(s.targetCTL.upperBound)) CTL")
-                                .font(.caption2).foregroundStyle(.secondary)
-                            Spacer()
-                            Button("Apply") { draft.targetCTL = ((s.targetCTL.lowerBound + s.targetCTL.upperBound) / 2).rounded() }
-                                .font(.caption2).buttonStyle(.borderless)
+                        if let s = ATPConstants.suggestedVolume(for: draft.eventType, strengthShare: strengthShare ?? 0) {
+                            HStack {
+                                Text("Suggested: \(Int(s.targetCTL.lowerBound))–\(Int(s.targetCTL.upperBound)) CTL")
+                                    .font(.caption2).foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Apply") { draft.targetCTL = ((s.targetCTL.lowerBound + s.targetCTL.upperBound) / 2).rounded() }
+                                    .font(.caption2).buttonStyle(.borderless)
+                            }
                         }
                     }
                 } footer: {

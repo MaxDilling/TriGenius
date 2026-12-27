@@ -130,7 +130,7 @@ final class DashboardViewModel {
     }
 
     func loadStreak(context: DashboardContext) {
-        streak = context.streakEnabled ? TrainingDataStore.shared.planStreak(isSynced: Self.isLastWeekSynced(context)) : nil
+        streak = context.streakEnabled ? TrainingDataStore.shared.planStreak(atpPlan: stats.plan, isSynced: Self.isLastWeekSynced(context)) : nil
     }
 
     /// The last full week counts once every source was read after it ended.
@@ -184,7 +184,7 @@ final class DashboardViewModel {
             return
         }
         let targets = stats.week?.targets ?? [:]
-        let fallback = Self.heuristicInsight(targets: targets, currentWeek: currentWeek)
+        let fallback = Self.heuristicInsight(week: stats.week, currentWeek: currentWeek)
         let (summary, signature) = DashboardInsightInput.build(
             store: TrainingDataStore.shared,
             pmc: stats.pmc,
@@ -217,18 +217,18 @@ final class DashboardViewModel {
     /// Discipline furthest below its weekly target (by time) and its shortfall in
     /// minutes — the shared basis for the heuristic insight line and the tap-through
     /// follow-up prompt. nil when no discipline is meaningfully behind.
-    private static func worstGap(targets: [SportFamily: WeeklyTarget], currentWeek: TrainingVolume.WeekBucket?) -> (family: SportFamily, gapMinutes: Double)? {
-        let gaps: [(SportFamily, Double)] = SportFamily.triathlon.map { fam in
+    private static func worstGap(week: WeekTargets?, currentWeek: TrainingVolume.WeekBucket?) -> (family: SportFamily, gapMinutes: Double)? {
+        let gaps: [(SportFamily, Double)] = (week?.visibleFamilies ?? []).map { fam in
             let actual = currentWeek?.totals(for: fam).durationMinutes ?? 0
-            let target = (targets[fam]?.durationMinutes) ?? 0
+            let target = week?.target(for: fam).durationMinutes ?? 0
             return (fam, target - actual)
         }
         guard let worst = gaps.max(by: { $0.1 < $1.1 }), worst.1 > 15 else { return nil }
         return (worst.0, worst.1)
     }
 
-    private static func heuristicInsight(targets: [SportFamily: WeeklyTarget], currentWeek: TrainingVolume.WeekBucket?) -> String {
-        guard let worst = worstGap(targets: targets, currentWeek: currentWeek) else {
+    private static func heuristicInsight(week: WeekTargets?, currentWeek: TrainingVolume.WeekBucket?) -> String {
+        guard let worst = worstGap(week: week, currentWeek: currentWeek) else {
             return "Nicely balanced week so far — keep it up."
         }
         return "You're still short ~\(durationHM(worst.gapMinutes)) of \(worst.family.displayName.lowercased()) to hit this week's target."
@@ -237,7 +237,7 @@ final class DashboardViewModel {
     /// Deterministic chat prompt to pre-fill (unsent) when the athlete taps the AI
     /// insight card — mirrors the same worst-gap read the card itself is built on.
     var insightFollowUpPrompt: String {
-        if let worst = Self.worstGap(targets: stats.week?.targets ?? [:], currentWeek: currentWeek) {
+        if let worst = Self.worstGap(week: stats.week, currentWeek: currentWeek) {
             return "Plan a \(worst.family.displayName.lowercased()) workout for me this week."
         }
         return "Give me a quick review of my training week."

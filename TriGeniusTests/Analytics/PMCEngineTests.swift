@@ -61,19 +61,12 @@ private func daysAgo(_ n: Int) -> Date { cal.date(byAdding: .day, value: -n, to:
 
 @Test func simulate_seedsThenDecaysWithZeroTSS() {
     // Seed CTL 100 at the anchor, then one zero-TSS day: CTL = 100·e^(−1/42) ≈ 97.647.
-    let r = PMCEngine.simulate(anchorDate: today, ctl0: 100, dailyTSS: [:],
+    let r = PMCEngine.simulate(from: PMCPoint(date: today, ctl: 100, atl: 60, tsb: 0), dailyLoad: [:],
                                through: cal.date(byAdding: .day, value: 1, to: today)!)
     #expect(r.count == 2)
     #expect(r.first?.ctl == 100)
+    #expect(r.first?.tsb == 40)
     #expect(abs(r.last!.ctl - 97.647) < 0.01)
-}
-
-@Test func decay_matchesEmptySimulate() {
-    let end = cal.date(byAdding: .day, value: 10, to: today)!
-    let a = PMCEngine.decay(fromDate: today, ctl0: 80, through: end)
-    let b = PMCEngine.simulate(anchorDate: today, ctl0: 80, dailyTSS: [:], through: end)
-    #expect(a.count == b.count)
-    #expect(a.last!.ctl == b.last!.ctl)
 }
 
 // MARK: Endurance and strength
@@ -124,9 +117,9 @@ private func mixedLoad(strength: Bool = true) -> [DailyLoad] {
     // Bit-identical: strength changes neither the endurance part nor, absent, the total.
     let with = PMCEngine.compute(dailyLoad: mixedLoad(), today: today)
     let without = PMCEngine.compute(dailyLoad: mixedLoad(strength: false), today: today)
-    #expect(with.endurancePoints.map(\.ctl) == without.points.map(\.ctl))
-    #expect(with.endurancePoints.map(\.atl) == without.points.map(\.atl))
-    #expect(with.endurancePoints.map(\.tsb) == without.points.map(\.tsb))
+    #expect(with.points.map(\.enduranceOnly.ctl) == without.points.map(\.ctl))
+    #expect(with.points.map(\.enduranceOnly.atl) == without.points.map(\.atl))
+    #expect(with.points.map(\.enduranceOnly.tsb) == without.points.map(\.tsb))
     #expect(without.snapshot?.showsStrength == false)
 }
 
@@ -148,8 +141,18 @@ private func mixedLoad(strength: Bool = true) -> [DailyLoad] {
     #expect(abs(p.strength.ctl - (54 + (last.strength.ctl - 54) * exp(-1.0 / 42))) < 1e-9)
 }
 
+@Test func simulate_keepsThePartsApart() {
+    // One day of 54 strength points from CTL 20: 54 + (20 − 54)·e^(−1/42) = 20.800; endurance only decays.
+    let r = PMCEngine.simulate(from: PMCPoint(date: today, endurance: .init(ctl: 100), strength: .init(ctl: 20)),
+                               dailyLoad: [cal.date(byAdding: .day, value: 1, to: today)!: .init(strengthPoints: 54)],
+                               through: cal.date(byAdding: .day, value: 1, to: today)!)
+    #expect(abs(r.last!.strength.ctl - 20.800) < 0.001)
+    #expect(abs(r.last!.endurance.ctl - 97.647) < 0.001)
+}
+
+/// A plan that doesn't count strength is not moved by any of it, to the digit.
 @MainActor
-@Test func seasonPlan_isTheSameWithAndWithoutStrength() {
+@Test func seasonPlanWithoutAShare_isTheSameWithAndWithoutStrength() {
     func plan(_ load: [DailyLoad]) -> ATPPlan? {
         let race = ATPEventInput(id: "a", name: "A", date: cal.date(byAdding: .day, value: 90, to: today)!,
                                  eventType: .triOlympic, priority: .a, targetCTL: 60, notes: "")
@@ -157,10 +160,14 @@ private func mixedLoad(strength: Bool = true) -> [DailyLoad] {
         let params = ATPParams(startDate: TrainingVolume.weekStart(of: daysAgo(30)), startingCTL: nil,
                                methodology: .targetCTL, recoveryCycle: 4, maxRampRate: 7, weeklyAverageTSS: 0)
         return ATPEngine.build(params: params, events: [race], overrides: [],
-                               history: PMCEngine.compute(dailyLoad: load, today: today).endurancePoints, today: today)
+                               history: PMCEngine.compute(dailyLoad: load, today: today).points, today: today)
     }
     let with = plan(mixedLoad()), without = plan(mixedLoad(strength: false))
     #expect(with != nil)
     #expect(with?.weeks.map(\.plannedTSS) == without?.weeks.map(\.plannedTSS))
     #expect(with?.planCurve.map(\.ctl) == without?.planCurve.map(\.ctl))
+    #expect(with?.planCurve.map(\.tsb) == without?.planCurve.map(\.tsb))
+    #expect(with?.detrainingCurve.map(\.ctl) == without?.detrainingCurve.map(\.ctl))
+    #expect(with?.actualCurve.map(\.ctl) == without?.actualCurve.map(\.ctl))
+    #expect(with?.loadUnit == "TSS")
 }

@@ -96,7 +96,16 @@ enum ATPConstants {
 
     /// TP "Suggested Weekly TSS and Target CTL" per event type — pre-fills the wizard.
     /// `weeklyTSS` low…high, `targetCTL` low…high. (Weekly-TSS ÷ 7 ≈ Target CTL.)
-    static func suggestedVolume(for type: ATPEventType) -> (weeklyTSS: ClosedRange<Double>, targetCTL: ClosedRange<Double>) {
+    /// The figures are endurance, so a plan with strength needs its share on top; one for
+    /// strength alone has none.
+    static func suggestedVolume(for type: ATPEventType, strengthShare: Double) -> (weeklyTSS: ClosedRange<Double>, targetCTL: ClosedRange<Double>)? {
+        guard strengthShare < 1 else { return nil }
+        let endurance = enduranceVolume(for: type), scale = StrengthInPlan.scale(share: strengthShare)
+        return (scale(endurance.weeklyTSS.lowerBound)...scale(endurance.weeklyTSS.upperBound),
+                scale(endurance.targetCTL.lowerBound)...scale(endurance.targetCTL.upperBound))
+    }
+
+    private static func enduranceVolume(for type: ATPEventType) -> (weeklyTSS: ClosedRange<Double>, targetCTL: ClosedRange<Double>) {
         switch type {
         // Triathlon
         case .triSprint:   return (290...740,  40...105)

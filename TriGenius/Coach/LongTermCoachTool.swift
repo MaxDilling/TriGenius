@@ -55,7 +55,7 @@ final class LongTermCoachToolHandler: CoachToolHandler {
     /// The fields after the question, with the heading each gets in the request.
     private static let facts: [(key: String, heading: String, description: String)] = [
         ("goal", "GOAL", "The goal event with its date, distance, priority and target time, and how many weeks are left. Without an event: the goal in the athlete's words. From get_atp and the athlete context."),
-        ("current_form", "CURRENT FORM", "Endurance CTL, ATL and TSB, and the thresholds that matter for the question, each with its value 3 months ago, e.g. \"endurance CTL 52, ATL 60, TSB -8; FTP 245 W (was 243); LT pace 4:35/km (was 4:36)\"."),
+        ("current_form", "CURRENT FORM", "Endurance CTL, ATL and TSB (the total too when the season plan counts strength), and the thresholds that matter for the question, each with its value 3 months ago, e.g. \"endurance CTL 52, ATL 60, TSB -8; FTP 245 W (was 243); LT pace 4:35/km (was 4:36)\"."),
         ("recent_training", "RECENT TRAINING", "Hours, TSS and sessions per week and sport over the last 6 to 12 weeks, the longest sessions, how much of it was hard, and the hours available per week."),
         ("background", "BACKGROUND", "What makes this case special: since when there is no progress and what was already tried; or what the injury or illness was, how long the break lasted and what is possible now without pain; or the current ATP phase and weekly TSS."),
     ]

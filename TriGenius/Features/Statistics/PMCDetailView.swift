@@ -20,8 +20,17 @@ struct PMCDetailView: View {
     private static let aboutStrength = """
         Fitness adds up two parts. Endurance comes from TL. Strength comes from points, 3 for every hard set — a set that is neither a warm-up nor a stretch — so an hour of around 18 sets earns about 54. Points are a convention, not a measurement, and not TL: they replace a strength session's heart-rate TL, never add to it. A strength session without recorded sets has no points, so its heart-rate TL counts in the strength part instead.
 
-        A part holds when a week's training is seven times its value. The season plan, race-day fitness, your weekly targets and the ramp rate look at endurance alone, because strength work doesn't make you a faster marathoner by itself.
+        A part holds when a week's training is seven times its value. What the season plan says about a race looks at endurance alone, because strength work doesn't make you a faster marathoner by itself.
         """
+
+    private static let aboutPlanWithoutStrength = """
+        Your season plan doesn't include strength yet, so it is compared with your endurance part, and the ramp rate too. You can include it on the season plan's page.
+        """
+
+    private var aboutParts: String {
+        guard showsStrength else { return "" }
+        return Self.aboutStrength + "\n\n" + (result.hidesStrength(from: plan) ? Self.aboutPlanWithoutStrength + "\n\n" : "")
+    }
 
     var body: some View {
         let weeks = range.weeks(first: result.points.first?.date)
@@ -30,9 +39,9 @@ struct PMCDetailView: View {
                 PMCPanel(result: result, range: range)
                 if showsStrength { StrengthSourceNote(result: result) }
                 if showsStrength, let hold = WeeklyHold(result) { WeeklyHoldCard(hold: hold) }
-                SectionHeading(showsStrength ? "Endurance ramp rate" : "Ramp rate")
+                SectionHeading(result.hidesStrength(from: plan) ? "Endurance ramp rate" : "Ramp rate")
                 RampRateChart(model: RampRateModel(
-                    weeks: RampRate.weeklySeries(points: result.endurancePoints, weeks: weeks),
+                    weeks: RampRate.weeklySeries(points: result.counted(by: plan).points, weeks: weeks),
                     planned: RampRate.weeklySeries(points: plan?.planCurve ?? [], weeks: weeks),
                     maxRampRate: plan?.maxRampRate))
                 SectionHeading("About Fitness & Form")
@@ -45,7 +54,7 @@ struct PMCDetailView: View {
 
                     Form (TSB, training stress balance) is fitness minus fatigue. Negative form is normal while you build — you are tired, but getting fitter; positive form means you are fresh, which is what you want on race day. Dashed lines are projected from your planned workouts.
 
-                    \(showsStrength ? Self.aboutStrength + "\n\n" : "")The ramp rate is how much your fitness changes per week. With a season plan, the shaded band runs up to your plan's maximum ramp rate, and weeks above it turn red: building faster raises the risk of injury and overtraining.
+                    \(aboutParts)The ramp rate is how much your fitness changes per week. With a season plan, the shaded band runs up to your plan's maximum ramp rate, and weeks above it turn red: building faster raises the risk of injury and overtraining.
                     """)
                     .font(.subheadline).foregroundStyle(.secondary)
                     .contentCard()

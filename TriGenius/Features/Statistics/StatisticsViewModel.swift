@@ -77,7 +77,7 @@ final class StatisticsViewModel {
         let result = PMCEngine.current()
         pmc = result
         plan = ATPEngine.current(pmc: result)
-        ctlTrend = CTLTrendModel.around(pmc: result, planCurve: plan?.planCurve ?? [],
+        ctlTrend = CTLTrendModel.around(pmc: result, plan: plan,
                                         from: range.start(now: now) ?? result.points.first?.date, today: now)
         week = WeeklyTargets.thisWeek(weeklyStructure: weeklyStructure, atpPlan: plan,
                                       creditFactor: AppSettings.storedCreditFactor(), today: now)

@@ -111,10 +111,12 @@ final class BackgroundCoordinator {
         // this week's per-discipline target against the projected close (completed
         // + still-planned). The targets need the athlete's plan/structure; a fresh
         // CoachMemory reads the persisted coach_memory.json on init.
-        let week = WeeklyTargets.thisWeek(weeklyStructure: CoachMemory().weeklyStructure,
+        let weeklyStructure = CoachMemory().weeklyStructure
+        let week = WeeklyTargets.thisWeek(weeklyStructure: weeklyStructure,
                                           atpPlan: ATPEngine.current(pmc: pmc),
                                           creditFactor: AppSettings.storedCreditFactor())
-        signals += ProactiveCoach.weeklyTargetSignals(targets: week.targets, projection: week.projections)
+        signals += ProactiveCoach.weeklyTargetSignals(targets: week.targets, projection: week.projections,
+                                                      sports: weeklyStructure.countedSports)
 
         let sleep = ProactiveCoach.sleepSignal()
         if let sleep { signals.append(sleep) }

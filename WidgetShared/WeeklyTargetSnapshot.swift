@@ -16,11 +16,11 @@ import Foundation
 // Symbol) is carried inline in each `Entry`.
 
 struct WeeklyTargetSnapshot: Codable {
-    /// One triathlon discipline's week: completed (actual), the weekly goal
+    /// One sport's week: completed (actual), the weekly goal
     /// (target), and the expected close given what's still planned (projected).
     /// Mirrors the dashboard's `VolumeRing` inputs.
     struct Entry: Codable {
-        /// `SportFamily` raw value ("swim" / "bike" / "run") — the widget maps
+        /// `SportFamily` raw value ("swim" / "bike" / "run" / "strength") — the widget maps
         /// this to its accent color locally.
         var sport: String
         var displayName: String
@@ -36,6 +36,10 @@ struct WeeklyTargetSnapshot: Codable {
         /// snapshot (pre-credit) still decodes.
         var creditedTSS: Double = 0
         var projectedCreditTSS: Double = 0
+        /// Strength's figures as shown, "~12 sets" and "18"; nil for the sports shown in
+        /// TSS. Optional so a snapshot written before strength had a goal still decodes.
+        var actualSets: String?
+        var targetSets: String?
     }
 
     var generatedAt: Date

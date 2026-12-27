@@ -98,7 +98,7 @@ struct StatCardView: View {
             if let season = stats.season { SeasonCard(comparison: season) }
         case .ctl, .atl, .tsb, .ramp:
             if let pmc = stats.pmc {
-                PMCTile(card: card, result: pmc, range: stats.range, maxRampRate: stats.plan?.maxRampRate)
+                PMCTile(card: card, result: pmc, range: stats.range, plan: stats.plan)
             }
         case .fitnessPlan:
             if !stats.ctlTrend.actual.isEmpty { FitnessVsPlanCard(model: stats.ctlTrend) }

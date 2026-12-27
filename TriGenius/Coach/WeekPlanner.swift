@@ -72,7 +72,8 @@ final class WeekPlanner {
                 // Without a plan the average has to tell: at that intensity throughout.
                 let average = PlannedTSS.load(intensity: PlannedTSS.hardIF, seconds: part.durationMinutes * 60)
                 let isHard = part.family != .strength && part.durationMinutes > 0 && part.tss >= average
-                return .init(date: calendar.startOfDay(for: record.date), family: part.family, tss: part.tss,
+                return .init(date: calendar.startOfDay(for: record.date), family: part.family,
+                             tss: record.family == .strength ? record.trainingLoad.total : part.tss,
                              isHard: isHard || Self.isHard(steps: steps, family: part.family, tss: part.tss, store: store))
             }
             if calendar.isDate(record.date, inSameDayAs: today) { input.closed[today] = .done }
@@ -85,7 +86,7 @@ final class WeekPlanner {
             }
             let steps = WorkoutPayloadBuilder.parseSteps(plan.stepsJSON) ?? []
             let tss = plan.resolvedTargetTSS
-            input.fixed.append(.init(date: date, family: plan.family, tss: plan.family == .strength ? 0 : tss,
+            input.fixed.append(.init(date: date, family: plan.family, tss: plan.family == .strength ? plan.plannedLoad.total : tss,
                                      isHard: isHard(steps: steps, family: plan.family, tss: tss, store: store)))
         }
 
@@ -97,10 +98,14 @@ final class WeekPlanner {
                 if plan.isTaper || !plan.period.isBaseOrBuild { input.eased.insert(week) }
             }
         }
-        for (family, parts) in Dictionary(grouping: recent.flatMap(\.sportContributions), by: \.family) {
-            input.habits[family] = .init(sessionsPerWeek: Double(parts.count) / 4, largestTSS: parts.map(\.tss).max() ?? 0)
+        let parts = recent.flatMap { record in
+            record.sportContributions.map { ($0.family, points: record.family == .strength ? record.trainingLoad.total : $0.tss) }
+        }
+        for (family, parts) in Dictionary(grouping: parts, by: \.0) {
+            input.habits[family] = .init(sessionsPerWeek: Double(parts.count) / 4, largestTSS: parts.map(\.points).max() ?? 0)
         }
         input.trainsStrength = weeklyStructure.trains(.strength)
+        input.countsStrength = weeklyStructure.countsStrength
         input.restWeekday = WeekLayout.weekday(stored: weeklyStructure.preferredRestDay)
         input.longWeekdays[.run] = WeekLayout.weekday(stored: weeklyStructure.longRunDay)
         input.longWeekdays[.bike] = WeekLayout.weekday(stored: weeklyStructure.longRideDay)
@@ -235,11 +240,13 @@ final class WeekPlanner {
             }
             let family = SportFamily(sportKey: Coerce.token(data["sport"] as? String, default: "other"))
             let steps = data["steps"] as? [[String: Any]] ?? []
-            let tss = family == .strength ? 0 : PlannedTSS.estimate(compactSteps: steps, family: family, thresholds: thresholds) ?? 0
+            let tss = family == .strength ? StrengthPoints.load(tss: 0, strengthSets: StrengthSets.plannedSets(steps)).total
+                : PlannedTSS.estimate(compactSteps: steps, family: family, thresholds: thresholds) ?? 0
             proposals.append(Proposal(
                 date: date, workoutData: data, templateId: template?.id, reason: reason, family: family, tss: tss,
                 isHard: isHard(steps: steps, family: family, tss: tss, store: store),
-                deload: WeekLayout.deload(family, inRecovery: layout.input.recovery.contains(TrainingVolume.weekStart(of: date)))))
+                deload: WeekLayout.deload(family, inRecovery: layout.input.recovery.contains(TrainingVolume.weekStart(of: date)),
+                                          countsStrength: layout.input.countsStrength)))
         }
         problems += PlanCheck.problems(proposals.map(\.checked), for: layout, sports: sports).map(\.text)
         return (proposals.sorted { $0.date < $1.date }, problems)
@@ -350,7 +357,7 @@ extension WeekPlanner.Proposal {
 extension WeekPlanner {
 
     static let systemPrompt = """
-    You write training sessions for one endurance athlete. The app has already decided which days are free, which sport and kind each day gets and how much load (TSS) it needs. You decide what each session looks like and say why.
+    You write training sessions for one athlete. The app has already decided which days are free, which sport and kind each day gets and how much load it needs: TSS, or hard sets for strength. You decide what each session looks like and say why.
 
     Answer with ONE JSON object and nothing else, no text before or after it:
     {"sessions": [
@@ -365,14 +372,14 @@ extension WeekPlanner {
     ]}
 
     RULES
-    1. Write one session for every line in SESSIONS TO WRITE, on its date, in its sport, of its kind, with its TSS. Never use another date.
-    2. You may swap two lines between their two days when the athlete's context gives a reason, e.g. a preference for a day. Swap sport, kind and TSS together.
+    1. Write one session for every line in SESSIONS TO WRITE, on its date, in its sport, of its kind, with its TSS or hard sets. Never use another date.
+    2. You may swap two lines between their two days when the athlete's context gives a reason, e.g. a preference for a day. Swap sport, kind and load together.
     3. HARD LIMITS are binding. If a line would break one, write an easy session in another of the athlete's sports with the same TSS, or leave that day out.
     4. kind easy or long: give only `duration_minutes`, the minutes of the line. No `steps`, no targets.
     5. kind quality: give `steps`: warmup, one repeat block, cooldown. All steps together take about the minutes of the line. Set targets only as `target_percent` of the athlete's threshold: cycling `power`, running `pace`, swimming `pace` (a higher percent is faster). Work at 91 to 105 percent.
-    6. kind strength: 2 to 5 exercises, only ids from EXERCISES. Each step: {"type": "exercise", "exercise_id": "...", "load": "auto", "sets": [{"reps": 8, "rest_seconds": 90}]}, one entry per set. Write no weights: the app sets them.
+    6. kind strength: 2 to 5 exercises, only ids from EXERCISES. Each step: {"type": "exercise", "exercise_id": "...", "load": "auto", "sets": [{"reps": 8, "rest_seconds": 90}]}, one entry per set. When the line names hard sets, the sets of all exercises together come to that number; warm-up sets and stretches do not count. Write no weights: the app sets them.
     7. Build on LAST SESSIONS: change one thing, never two. Never build on a session marked `\(TrainingContext.lighterMark)`: build on the last one without that mark.
-    8. When a template fits the line's sport, kind and TSS, use its `template_id` instead of `workout_data`.
+    8. When a template fits the line's sport, kind and load, use its `template_id` instead of `workout_data`.
     9. A line marked `recovery week` already has the lower load. Do not shorten it further.
     10. `reason`: one short sentence to the athlete, at most 12 words, about why this session on this day. No numbers from the lines, and nothing about muscles or tendons: the app computes what a session loads.
     """
@@ -387,7 +394,7 @@ extension WeekPlanner {
             .availability(from: layout.input.today, to: layout.days.last?.date ?? layout.input.today).map { ($0.date, $0.busyMinutes) })
         let slots = layout.slots.map { slot in
             var parts = [day(slot.date), slot.family.coachName, slot.kind.rawValue]
-            if slot.kind != .strength { parts.append("\(Int(slot.tss)) TSS") }
+            if let sets = slot.sets { parts.append("\(sets) hard sets") } else if slot.kind != .strength { parts.append("\(Int(slot.tss)) TSS") }
             parts.append("about \(slot.minutes) min")
             if layout.input.recovery.contains(TrainingVolume.weekStart(of: slot.date)) { parts.append("recovery week") }
             if let minutes = busy[slot.date], minutes >= 60 { parts.append("calendar: \(minutes / 60) h of appointments") }
@@ -397,7 +404,9 @@ extension WeekPlanner {
             let steps = template.workoutData["steps"] as? [[String: Any]] ?? []
             let thresholds = store.latestSnapshot()
             var parts = [template.name, template.family.coachName]
-            if let tss = PlannedTSS.estimate(compactSteps: steps, family: template.family, thresholds: thresholds), template.family != .strength {
+            if template.family == .strength {
+                parts.append("\(StrengthPoints.hardSets(StrengthSets.plannedSets(steps)).count) hard sets")
+            } else if let tss = PlannedTSS.estimate(compactSteps: steps, family: template.family, thresholds: thresholds) {
                 parts.append("\(Int(tss)) TSS")
                 if isHard(steps: steps, family: template.family, tss: tss, store: store) { parts.append("hard") }
             }

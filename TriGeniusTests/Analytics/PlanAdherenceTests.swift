@@ -18,7 +18,7 @@ private func day(_ offset: Int) -> Date {
 
 private func session(_ offset: Int, done: Bool = true, planned: PlanAdherence.Amounts = .init(),
                      actual: PlanAdherence.Amounts = .init()) -> PlanAdherence.Session {
-    .init(slot: PlanStreak.Session(day: day(offset), isDone: done)!, planned: planned, actual: actual)
+    .init(day: day(offset), isDone: done, planned: planned, actual: actual)!
 }
 
 private func weeks(_ sessions: [PlanAdherence.Session], breaks: Set<Date> = [], until: Date) -> [PlanAdherence.Week] {
@@ -43,6 +43,16 @@ private func weeks(_ sessions: [PlanAdherence.Session], breaks: Set<Date> = [], 
     // Synced through Tuesday: that day's open session is not missed yet, one done ahead counts.
     let result = weeks([session(0, done: false), session(1, done: false), session(3)], until: day(1))
     #expect(result.map { [$0.planned, $0.done] } == [[2, 1]])
+}
+
+@Test func planAdherence_aSuggestionCountsNeitherWay() {
+    #expect(PlanAdherence.Session(day: day(0), isDone: false, isSuggestion: true) == nil)
+    #expect(PlanAdherence.Session(day: day(0), isDone: true, isSuggestion: true) == nil)
+}
+
+@Test func planAdherence_aRaceCountsOnceItIsLinked() {
+    #expect(PlanAdherence.Session(day: day(0), isDone: false, isRace: true) == nil)
+    #expect(PlanAdherence.Session(day: day(0), isDone: true, isRace: true)?.isDone == true)
 }
 
 @Test func planAdherence_leavesOutBreaksAndEmptyWeeks() {

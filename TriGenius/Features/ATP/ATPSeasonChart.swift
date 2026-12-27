@@ -382,8 +382,8 @@ struct ATPSeasonChart: View {
             .padding(.top, Theme.Spacing.l)
 
             HStack(spacing: Theme.Spacing.l) {
-                legend(Theme.Palette.plan.opacity(0.28), "Plan TSS")
-                legend(Theme.Palette.plan.opacity(0.7), "Completed TSS")
+                legend(Theme.Palette.plan.opacity(0.28), "Plan \(plan.loadUnit)")
+                legend(Theme.Palette.plan.opacity(0.7), "Completed \(plan.loadUnit)")
                 legend(Theme.Palette.fitness, "Fitness")
                 Button { showForm.toggle() } label: {
                     HStack(spacing: Theme.Spacing.xs) {
@@ -580,8 +580,8 @@ private struct HoverReadoutLayer: View {
                 .font(.caption.bold())
             row("Period", r.period)
             if let w = r.weeksToEvent { row("Weeks to event", "\(w)") }
-            row("Plan TSS", "\(Int(r.plannedTSS))")
-            row("Completed TSS", "\(Int(r.completedTSS))")
+            row("Plan \(plan.loadUnit)", "\(Int(r.plannedTSS))")
+            row("Completed \(plan.loadUnit)", "\(Int(r.completedTSS))")
             row("Plan Fitness", fmt(r.planCTL))
             row("Actual Fitness", fmt(r.actualCTL))
             row("Plan Form", fmt(r.planTSB))

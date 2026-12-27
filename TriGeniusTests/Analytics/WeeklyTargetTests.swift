@@ -127,7 +127,7 @@ private func plan(tss: Double) -> ATPPlan {
     ATPPlan(weeks: [ATPWeekPlan(weekStart: TrainingVolume.weekStart(of: Date()), period: .base1, periodWeekIndex: 1,
                                 isRecovery: false, isTaper: false, plannedTSS: tss, rampRate: 0, rampExceeded: false,
                                 pinned: false, weeksToNextEvent: nil, nextEventID: nil)],
-            planCurve: [], detrainingCurve: [], actualCurve: [], completedTSSByWeek: [:], events: [], maxRampRate: 7)
+            planCurve: [], detrainingCurve: [], actualCurve: [], completedTSSByWeek: [:], events: [], maxRampRate: 7, strengthShare: nil)
 }
 
 @MainActor
@@ -187,7 +187,7 @@ private func targets(_ w: WeeklyStructure, tss: Double? = nil, scheduled: [Worko
     #expect(t[.run]?.tss == 500)
 }
 
-@Test func sports_strengthOnlyHasNoTargets() {
+@Test func sports_strengthOnlyWithoutAShareHasNoTargets() {
     #expect(structure([.strength]).effectiveRatio.isEmpty)
 }
 
@@ -227,4 +227,90 @@ private func targets(_ w: WeeklyStructure, tss: Double? = nil, scheduled: [Worko
     #expect(structure([.bike, .run]).switchedOff(in: legs) == [.swim])
     #expect(structure([.swim, .bike, .run]).switchedOff(in: legs).isEmpty)
     #expect(structure([.run]).switchedOff(in: ATPEventType.marathon.defaultLegs).isEmpty)
+}
+
+// MARK: - Strength as a goal
+
+private func withStrength(_ share: Double, _ sports: Set<SportFamily> = [.bike, .run, .strength]) -> WeeklyStructure {
+    var w = structure(sports)
+    w.includeStrength(share: share)
+    return w
+}
+
+private func strengthPlan(tss: Double) -> WorkoutRecord {
+    WorkoutRecord(id: "test:gym", source: "test", date: Date(), sport: "strength_training", name: "Gym", isPlanned: true, targetTSS: tss)
+}
+
+/// A quarter of strength on 800 points: 200 = 67 sets. The 600 left are what a plan of
+/// 600 TSS gives bike and run, 5 : 3.
+@Test @MainActor func strength_takesItsShareAndLeavesTheOthersTheirs() {
+    let w = withStrength(0.25)
+    let t = targets(w, tss: 800), before = targets(structure([.bike, .run]), tss: 600)
+    #expect(t[.strength]?.tss == 200)
+    #expect(WeeklyAmount(200, of: .strength).text == "67 sets")
+    #expect(t[.bike]?.tss == 375 && before[.bike]?.tss == 375)
+    #expect(t[.run]?.tss == 225 && before[.run]?.tss == 225)
+    #expect(t[.strength]?.distanceKm == 0)
+    #expect(WeeklyTargets.visibleFamilies(sportRatio: w.effectiveRatio) == [.bike, .run, .strength])
+}
+
+@Test @MainActor func strength_withoutAPlanItsHoursAreOfHardSets() {
+    // 540 min: 135 of strength at 54 points an hour = 121.5; 9 h of it alone = 486 = 162 sets.
+    let t = targets(withStrength(0.25))
+    #expect(t[.strength]?.durationMinutes == 135)
+    #expect(abs((t[.strength]?.tss ?? 0) - 121.5) <= 0.5)
+    #expect(targets(withStrength(1, [.strength]))[.strength]?.tss == 486)
+}
+
+@Test @MainActor func strength_aloneHasTheWholeWeek() {
+    let w = withStrength(1, [.strength])
+    #expect(w.effectiveRatio == [.strength: 1])
+    #expect(w.strengthShare == 1)
+    #expect(targets(w, tss: 540)[.strength]?.tss == 540)
+    // A second sport later shares the week with it.
+    var both = w
+    both.chooseSports([.run, .strength])
+    #expect((both.strengthShare ?? 1) < 0.5)
+}
+
+@Test @MainActor func strength_plannedSetsOnlyRaiseItsGoal() {
+    #expect(targets(withStrength(0.25), tss: 800, scheduled: [strengthPlan(tss: 40)])[.strength]?.tss == 200)
+    #expect(targets(withStrength(0.25), tss: 800, scheduled: [strengthPlan(tss: 300)])[.strength]?.tss == 300)
+}
+
+@Test func strength_takesPartInTheCredit() {
+    // Bike 200 over its goal, pool 100, strength 150 short → 100, but only where it counts.
+    func credit(_ families: [SportFamily]) -> Double? {
+        var proj: [SportFamily: WeeklyProjection] = [.bike: WeeklyProjection(actualTSS: 400, projectedTSS: 400)]
+        WeeklyTargets.applyCrossTrainingCredit(targets: [.bike: target(200), .strength: target(150)], into: &proj, factor: 0.5, families: families)
+        return proj[.strength]?.creditedTSS
+    }
+    #expect(credit(SportFamily.selectable) == 100)
+    #expect(credit(SportFamily.triathlon) == nil)
+}
+
+@Test func strength_shareSurvivesTheMemoryFileAndTheEditor() {
+    var w = WeeklyStructure(from: withStrength(0.25).toDict())
+    #expect(abs((w.strengthShare ?? 0) - 0.25) < 1e-9)
+    w.setEffectiveRatio([.bike: 0.5, .run: 0.4, .strength: 0.1])
+    #expect(abs((w.strengthShare ?? 0) - 0.1) < 1e-9)
+    // Switched off it has no part of the week.
+    w.chooseSports([.bike, .run])
+    #expect(w.strengthShare == 0)
+    #expect(structure([.bike, .strength]).strengthShare == nil)
+}
+
+// MARK: - The streak's goal
+
+@Test @MainActor func goal_isThePlanTheOwnHoursOrWhatIsPlanned() {
+    func goal(_ w: WeeklyStructure, tss: Double? = nil, _ scheduled: [WorkoutRecord] = []) -> Double? {
+        WeeklyTargets.goal(scheduled: scheduled, weeklyStructure: w, atpPlan: tss.map(plan), weekOf: Date())
+    }
+    #expect(goal(structure([]), tss: 500) == 500)
+    #expect(goal(withStrength(0.25), tss: 800) == 800)
+    // 1.8 h of swimming at 81 TSS an hour, 4.5 of cycling at 50.41, 2.7 of running at 70.56: 146 + 227 + 191.
+    #expect(goal(structure([])) == 564)
+    let unset = WeeklyStructure()
+    #expect(goal(unset) == nil)
+    #expect(goal(unset, [strengthPlan(tss: 40)]) == 40)
 }
