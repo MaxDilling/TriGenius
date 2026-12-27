@@ -102,6 +102,12 @@ final class LiveStrengthController {
 
     /// Drop the session; the plan stays exactly as it was.
     func close() {
+        #if os(iOS)
+        // A save cut short may have left its workout in Apple Health already.
+        if isRestored, let start = session?.startedAt {
+            Task { await HealthKitService.shared.deleteLiveWorkout(startedAt: start) }
+        }
+        #endif
         end()
         deleteFile()
     }

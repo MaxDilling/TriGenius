@@ -107,6 +107,13 @@ final class HealthKitService {
         }
     }
 
+    /// Deletes that workout and the heart rate this app saved with it, which would outlive it.
+    func deleteLiveWorkout(startedAt start: Date) async {
+        guard let workout = await liveWorkout(startedAt: start) else { return }
+        _ = try? await store.deleteObjects(of: HKQuantityType(.heartRate), predicate: HKQuery.predicateForObjects(from: workout))
+        try? await store.delete(workout)
+    }
+
     /// Recent workouts as scored-ready DTOs. The store scores TSS and buckets the
     /// zone streams at ingest, against the thresholds current on each workout's date.
     func fetchActivities(count: Int = 10, since: Date? = nil,
