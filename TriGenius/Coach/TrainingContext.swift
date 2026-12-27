@@ -153,7 +153,8 @@ enum TrainingContext {
         return nil
     }
 
-    private static func day(_ date: Date) -> String {
+    /// "2026-12-27 Sun"
+    static func day(_ date: Date) -> String {
         "\(DateFormatter.ymd.string(from: date)) \(date.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(.abbreviated)))"
     }
 }

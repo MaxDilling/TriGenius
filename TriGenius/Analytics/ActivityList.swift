@@ -25,7 +25,7 @@ struct ActivityListItem: Identifiable, Sendable {
     let durationMinutes: Double
     let distanceKm: Double
     let load: TrainingLoad
-    let contributions: [(family: SportFamily, tss: Double, distanceKm: Double, durationMinutes: Double)]
+    let contributions: [SportContribution]
     let isMultisport: Bool
     /// Nil once the session is done.
     let plan: Plan?

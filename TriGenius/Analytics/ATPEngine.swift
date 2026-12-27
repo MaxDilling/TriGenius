@@ -44,6 +44,8 @@ struct ATPWeekPlan: ATPWeek, Sendable, Identifiable {
     let periodWeekIndex: Int
     let isRecovery: Bool
     let isTaper: Bool
+    /// Below the usual load without being a recovery week: taper, peak, race or transition.
+    var isEased: Bool { isTaper || !period.isBaseOrBuild }
     let plannedTSS: Double
     let rampRate: Double          // ΔCTL vs the previous week (from the plan curve)
     let rampExceeded: Bool        // ramp climbs faster than params.maxRampRate (TP's unsustainable-ramp flag)

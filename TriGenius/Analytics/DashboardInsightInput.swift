@@ -79,20 +79,9 @@ enum DashboardInsightInput {
 
     // MARK: Header & race
 
-    /// The ATP week containing `today`, if the plan covers it.
-    private static func currentATPWeek(_ atpPlan: ATPPlan?, today: Date) -> ATPWeekPlan? {
-        guard let atpPlan else { return nil }
-        let cal = Calendar.current
-        let day = cal.startOfDay(for: today)
-        return atpPlan.weeks.first { wk in
-            let end = cal.date(byAdding: .day, value: 6, to: wk.weekStart) ?? wk.weekStart
-            return day >= wk.weekStart && day <= end
-        }
-    }
-
     private static func headerLine(atpPlan: ATPPlan?, stage: WeekStage, today: Date) -> String {
         var parts = ["Date: \(DateFormatter.insightHeader.string(from: today))"]
-        if let wk = currentATPWeek(atpPlan, today: today) {
+        if let wk = atpPlan?.weeks.week(of: today) {
             parts.append("\(wk.period.label), week \(wk.periodWeekIndex)")
         }
         parts.append("week_stage = \(stage.rawValue)")

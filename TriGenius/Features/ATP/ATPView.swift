@@ -274,7 +274,7 @@ struct ATPView: View {
                 .font(.caption.bold()).foregroundStyle(e.priority.tint)
                 .frame(width: 18)
             VStack(alignment: .leading, spacing: 0) {
-                Text(e.name.isEmpty ? "Unnamed event" : e.name)
+                Text(e.displayName)
                 Text("\(e.eventType.discipline.label) · \(e.eventType.label) · "
                      + e.date.formatted(date: .abbreviated, time: .omitted))
                     .font(.caption2).foregroundStyle(.secondary)
@@ -315,7 +315,7 @@ struct ATPView: View {
     @ViewBuilder
     private func season(_ plan: ATPPlan) -> some View {
         let today = Calendar.current.startOfDay(for: Date())
-        if let race = plan.events.filter({ $0.priority == .a && $0.date >= today }).min(by: { $0.date < $1.date }),
+        if let race = plan.events.nextARace(),
            let morning = plan.raceMorning(race) {
             readout(race, morning: morning, today: today, plan: plan)
         }
@@ -328,7 +328,7 @@ struct ATPView: View {
                 TrainingDataStore.shared.clearATPOverride(weekStart: week)
             })
         ForEach(plan.missedTargets, id: \.event.id) { missed in
-            Label("\(missed.event.name.isEmpty ? "Unnamed event" : missed.event.name): the target of \(Int(missed.event.targetCTL ?? 0)) CTL needs more time than your max ramp rate allows. The plan gets you to \(Int(missed.ctl.rounded())).",
+            Label("\(missed.event.displayName): the target of \(Int(missed.event.targetCTL ?? 0)) CTL needs more time than your max ramp rate allows. The plan gets you to \(Int(missed.ctl.rounded())).",
                   systemImage: "exclamationmark.triangle.fill")
                 .font(.caption).foregroundStyle(Theme.Palette.warning)
                 .fixedSize(horizontal: false, vertical: true)
@@ -347,7 +347,7 @@ struct ATPView: View {
                 Text("CTL").font(.subheadline).foregroundStyle(.secondary)
                 if let gap { PlanGapLabel(gap: gap, band: plan.maxRampRate).padding(.leading, Theme.Spacing.s) }
             }
-            Text([race.name.isEmpty ? "Unnamed event" : race.name, "A race",
+            Text([race.displayName, "A race",
                   race.date.formatted(.dateTime.day().month(.abbreviated).year()),
                   weeks > 0 ? "in \(weeks) wk" : "this week"].joined(separator: " · "))
                 .font(.subheadline).foregroundStyle(.secondary)

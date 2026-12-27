@@ -82,12 +82,12 @@ nonisolated enum SwimLengthCleaner {
     /// The full-length reference stats: `tRef` = median duration, `sRef` = median
     /// stroke count over the plausibly-full (not impossibly-fast) lengths.
     private static func reference(_ lengths: [SwimLength], poolLengthMeters: Double) -> (tRef: Double, sRef: Double) {
-        let tRef = median(lengths.map(\.durationSeconds))
+        let tRef = lengths.map(\.durationSeconds).median ?? 0
         let fullStrokes = lengths
             .filter { $0.durationSeconds > 0 && poolLengthMeters / $0.durationSeconds <= TSSConstants.swimSpeedCeilingMPS }
             .map { Double($0.strokes) }
             .filter { $0 > 0 }
-        let sRef = fullStrokes.isEmpty ? 0 : median(fullStrokes)
+        let sRef = fullStrokes.median ?? 0
         return (tRef, sRef)
     }
 
@@ -163,12 +163,5 @@ nonisolated enum SwimLengthCleaner {
             : true
         guard timeIsLong && strokesAgree else { return nil }
         return max(2, Int((time / tRef).rounded()))
-    }
-
-    private static func median(_ values: [Double]) -> Double {
-        guard !values.isEmpty else { return 0 }
-        let sorted = values.sorted()
-        let mid = sorted.count / 2
-        return sorted.count % 2 == 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid]
     }
 }

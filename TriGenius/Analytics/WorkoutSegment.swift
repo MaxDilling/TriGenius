@@ -106,11 +106,24 @@ extension WorkoutRecord {
     /// What this record contributes to each sport — itself for a single-sport
     /// row, one entry per leg for a multisport session. **The** entry point for
     /// any per-sport aggregation, so every reader stays a single loop.
-    var sportContributions: [(family: SportFamily, tss: Double, distanceKm: Double, durationMinutes: Double)] {
+    var sportContributions: [SportContribution] {
         let legs = segments
         guard !legs.isEmpty else {
-            return [(SportFamily(sportKey: sport), tss ?? 0, distanceKm, durationMinutes)]
+            return [.init(family: SportFamily(sportKey: sport), tss: tss ?? 0, distanceKm: distanceKm, durationMinutes: durationMinutes)]
         }
-        return legs.map { ($0.family, $0.tss ?? 0, $0.distanceKm, $0.durationMinutes) }
+        return legs.map { .init(family: $0.family, tss: $0.tss ?? 0, distanceKm: $0.distanceKm, durationMinutes: $0.durationMinutes) }
     }
+
+    /// What `part` of the completed session adds to Fitness.
+    func load(of part: SportContribution) -> TrainingLoad {
+        family == .strength ? trainingLoad : TrainingLoad(tss: part.tss)
+    }
+}
+
+/// A session's share in one sport.
+nonisolated struct SportContribution: Sendable {
+    let family: SportFamily
+    let tss: Double
+    let distanceKm: Double
+    let durationMinutes: Double
 }

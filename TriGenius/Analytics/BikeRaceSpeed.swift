@@ -103,11 +103,9 @@ struct BikeRaceSpeed: Equatable, Sendable {
                 $0.isRoadRide && $0.minutes >= rideMinMinutes && ($0.elevationGain ?? 0) > 0
                     && isRecent($0, days: rideMaxAgeDays)
             }
-            .compactMap(fromPower).sorted()
-        guard long.count >= minRides else { return typical }
-        let mid = long.count / 2
-        return BikeRaceSpeed(source: .longRides(long.count),
-                             atThreshold: long.count.isMultiple(of: 2) ? (long[mid - 1] + long[mid]) / 2 : long[mid])
+            .compactMap(fromPower)
+        guard long.count >= minRides, let median = long.median else { return typical }
+        return BikeRaceSpeed(source: .longRides(long.count), atThreshold: median)
     }
 
     /// The ride that was the race whose bike leg measures `legKm`, among a day's rides:

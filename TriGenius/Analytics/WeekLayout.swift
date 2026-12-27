@@ -112,13 +112,8 @@ nonisolated struct WeekLayout: Equatable, Sendable {
     /// The largest session of a sport: 10 % above the athlete's largest, or an hour in a
     /// sport without one.
     static func cap(_ family: SportFamily, _ habit: Habit?) -> Double {
-        guard let habit, habit.largestTSS > 0 else { return hourTSS(family) }
+        guard let habit, habit.largestTSS > 0 else { return WeeklyTargets.pointsPerHour(family) }
         return habit.largestTSS * largestShare
-    }
-
-    /// An hour at the intensity the app assumes for the sport, of strength at its usual sets.
-    private static func hourTSS(_ family: SportFamily) -> Double {
-        family == .strength ? StrengthPoints.perHour : pow(TSSConstants.assumedIF(family), 2) * 100
     }
 
     /// How a session the app wrote for this week is stored. What is sized to a recovery
@@ -210,7 +205,7 @@ nonisolated struct WeekLayout: Equatable, Sendable {
             let target = input.targets[monday]?[family] ?? 0
             let left = target - fixed.filter { $0.family == family }.reduce(0) { $0 + $1.tss }
             guard left >= leastTSS else { continue }
-            let least = hourTSS(family) * leastHours
+            let least = WeeklyTargets.pointsPerHour(family) * leastHours
             let usual = Int((input.habits[family]?.sessionsPerWeek ?? 0).rounded())
             let missing = Double(usual - fixed.filter { $0.family == family }.count) * share
             let load = min(left, max(left * share, least))
@@ -308,6 +303,6 @@ nonisolated struct WeekLayout: Equatable, Sendable {
     static func minutes(_ family: SportFamily, _ kind: Kind, _ tss: Double) -> Int {
         if kind == .strength { return tss > 0 ? Int((tss / StrengthPoints.perHour * 60 / 5).rounded()) * 5 : 40 }
         let intensity = TSSConstants.assumedIF(family) + (kind == .quality ? 0.07 : 0)
-        return Int((tss / (intensity * intensity * 100) * 60 / 5).rounded()) * 5
+        return Int((tss / PlannedTSS.load(intensity: intensity, seconds: 60) / 5).rounded()) * 5
     }
 }

@@ -492,7 +492,7 @@ struct ATPSeasonChart: View {
         guard onPinWeek != nil else { return }
         if dragWeek == nil {
             guard let date = proxy.value(atX: startX, as: Date.self),
-                  let wk = plan.weeks.first(where: { date >= $0.weekStart && date <= weekEnd($0.weekStart) }),
+                  let wk = plan.weeks.week(of: date),
                   canPin(wk)
             else { return }
             dragWeek = wk.weekStart
@@ -516,7 +516,7 @@ struct ATPSeasonChart: View {
             .onEnded { value in
                 guard onUnpinWeek != nil,
                       let date = proxy.value(atX: value.location.x, as: Date.self),
-                      let wk = plan.weeks.first(where: { date >= $0.weekStart && date <= weekEnd($0.weekStart) }),
+                      let wk = plan.weeks.week(of: date),
                       wk.pinned, canPin(wk)
                 else { return }
                 onUnpinWeek?(wk.weekStart)
@@ -573,7 +573,7 @@ private struct HoverReadoutLayer: View {
     }
 
     private func readout(on day: Date) -> DayReadout {
-        let week = plan.weeks.first { day >= $0.weekStart && day <= weekEnd($0.weekStart) }
+        let week = plan.weeks.week(of: day)
         let planPt = plan.planCurve.last { $0.date <= day }
         let isPast = day <= cal.startOfDay(for: Date())
         let actPt = isPast ? plan.actualCurve.last { $0.date <= day } : nil

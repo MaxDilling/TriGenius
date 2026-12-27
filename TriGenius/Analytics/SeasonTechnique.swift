@@ -79,8 +79,7 @@ nonisolated struct SeasonTechnique: Equatable, Sendable {
 
         let running = Self.largest(sorted.compactMap { workout in Self.run(workout).map { (workout.provider, $0) } })
         runs = running.flatMap { _, all in
-            let speeds = all.compactMap(\.speed).sorted()
-            guard let median = speeds.isEmpty ? nil : speeds[speeds.count / 2] else { return nil }
+            guard let median = all.compactMap(\.speed).median else { return nil }
             let band = median * (1 - Self.speedBand)...median * (1 + Self.speedBand)
             return Self.group(all.filter { $0.speed.map(band.contains) ?? false }, basis: band,
                               figures: [.metresPerBeat, .groundContact, .verticalRatio, .strideLength], calendar: calendar)

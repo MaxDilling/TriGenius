@@ -319,7 +319,7 @@ final class ATPToolHandler: CoachToolHandler {
         root["events"] = events.map(eventDict)
         if !pins.isEmpty {
             root["pinned_weeks"] = pins.map { p -> [String: Any] in
-                ["week": iso(TrainingVolume.weekStart(of: p.weekStart)), "tss": Int(p.pinnedTSS), "rest": p.pinnedTSS == 0]
+                ["week": iso(TrainingVolume.weekStart(of: p.weekStart)), "tss": Int(p.pinnedTSS.rounded()), "rest": p.pinnedTSS == 0]
             }
         }
 
@@ -338,17 +338,17 @@ final class ATPToolHandler: CoachToolHandler {
         root["strength_in_plan"] = strengthShare != nil
         if let strengthShare { root["strength_share_percent"] = Int((strengthShare * 100).rounded()) }
         switch params.methodology {
-        case .weeklyTSS: root["weekly_average_tss"] = Int(params.weeklyAverageTSS)
+        case .weeklyTSS: root["weekly_average_tss"] = Int(params.weeklyAverageTSS.rounded())
         case .targetCTL: root["max_ramp_rate"] = Int(params.maxRampRate)
         }
 
         if let plan = ATPEngine.current() {
-            if let cur = plan.weeks.first(where: { today >= $0.weekStart && today <= weekEnd($0.weekStart) }) {
-                var d: [String: Any] = ["period": cur.period.label, "period_week": cur.periodWeekIndex, "recovery_week": cur.isRecovery, "week_target_tss": Int(cur.plannedTSS)]
+            if let cur = plan.weeks.week(of: today) {
+                var d: [String: Any] = ["period": cur.period.label, "period_week": cur.periodWeekIndex, "recovery_week": cur.isRecovery, "week_target_tss": Int(cur.plannedTSS.rounded())]
                 d["week_target_hard_sets"] = hardSets(cur, plan)
                 root["current"] = d
             }
-            if let a = events.first(where: { $0.priority == .a && $0.date >= today }) {
+            if let a = events.nextARace() {
                 let wks = max(0, cal.dateComponents([.weekOfYear], from: today, to: a.date).weekOfYear ?? 0)
                 var d: [String: Any] = ["event_id": a.id, "name": a.name, "date": iso(a.date), "weeks_out": wks]
                 if let t = a.targetCTL { d["target_ctl"] = Int(t) }
@@ -370,7 +370,7 @@ final class ATPToolHandler: CoachToolHandler {
             if detailed {
                 let upcoming = plan.weeks.filter { $0.weekStart >= (cal.date(byAdding: .weekOfYear, value: -1, to: today) ?? today) }.prefix(8)
                 root["upcoming_weeks"] = upcoming.map { w -> [String: Any] in
-                    var d: [String: Any] = ["week": iso(w.weekStart), "period": w.period.label, "recovery_week": w.isRecovery, "planned_tss": Int(w.plannedTSS),
+                    var d: [String: Any] = ["week": iso(w.weekStart), "period": w.period.label, "recovery_week": w.isRecovery, "planned_tss": Int(w.plannedTSS.rounded()),
                                             "delta_ctl": (w.rampRate * 10).rounded() / 10, "pinned": w.pinned, "ramp_exceeded": w.rampExceeded]
                     d["planned_hard_sets"] = hardSets(w, plan)
                     return d
@@ -418,7 +418,7 @@ final class ATPToolHandler: CoachToolHandler {
         var lines = ["=== ANNUAL TRAINING PLAN (ATP) ==="]
 
         switch params.methodology {
-        case .weeklyTSS: lines.append("Methodology: weekly load (season average \(Int(params.weeklyAverageTSS)) \(plan.loadUnit)/wk).")
+        case .weeklyTSS: lines.append("Methodology: weekly load (season average \(Int(params.weeklyAverageTSS.rounded())) \(plan.loadUnit)/wk).")
         case .targetCTL: lines.append("Methodology: Target CTL (max ramp \(Int(params.maxRampRate)) CTL/wk).")
         }
         if let share = plan.strengthShare {
@@ -426,10 +426,10 @@ final class ATPToolHandler: CoachToolHandler {
         }
         lines.append("Recovery week every \(params.recoveryCycle) weeks.")
 
-        if let cur = plan.weeks.first(where: { today >= $0.weekStart && today <= weekEnd($0.weekStart) }) {
-            lines.append("Current period: \(cur.period.label) (week \(cur.periodWeekIndex)) — this week's target \(Int(cur.plannedTSS)) \(plan.loadUnit)\(hardSets(cur, plan).map { ", of them \($0) hard sets of strength" } ?? "").")
+        if let cur = plan.weeks.week(of: today) {
+            lines.append("Current period: \(cur.period.label) (week \(cur.periodWeekIndex)) — this week's target \(Int(cur.plannedTSS.rounded())) \(plan.loadUnit)\(hardSets(cur, plan).map { ", of them \($0) hard sets of strength" } ?? "").")
         }
-        if let a = events.filter({ $0.priority == .a && $0.date >= today }).sorted(by: { $0.date < $1.date }).first {
+        if let a = events.nextARace() {
             let days = max(0, cal.dateComponents([.day], from: today, to: a.date).day ?? 0)
             let countdown = days < 14
                 ? "\(days) day\(days == 1 ? "" : "s") out"
@@ -468,15 +468,10 @@ final class ATPToolHandler: CoachToolHandler {
     /// or peak/race/transition) — the training-load prompt section uses this to
     /// frame low week-to-date numbers as intentional.
     static func reducedVolumePlanned() -> Bool {
-        guard let plan = ATPEngine.current() else { return false }
-        let today = Calendar.current.startOfDay(for: Date())
-        guard let cur = plan.weeks.first(where: { today >= $0.weekStart && today <= weekEnd($0.weekStart) }) else { return false }
-        return cur.isRecovery || cur.isTaper || !cur.period.isBaseOrBuild
+        guard let week = ATPEngine.current()?.weeks.week(of: Date()) else { return false }
+        return week.isRecovery || week.isEased
     }
 
-    private static func weekEnd(_ weekStart: Date) -> Date {
-        Calendar.current.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
-    }
     private static func iso(_ date: Date) -> String { DateFormatter.ymd.string(from: date) }
     private static func parseDay(_ s: String?) -> Date? {
         guard let s, let d = DateFormatter.ymd.date(from: s) else { return nil }

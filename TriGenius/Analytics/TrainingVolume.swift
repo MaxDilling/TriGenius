@@ -75,7 +75,7 @@ enum TrainingVolume {
             // brick counts as one bike *and* one run session.
             for c in record.sportContributions {
                 var totals = acc[ws]?[c.family] ?? VolumeTotals()
-                totals.load += record.family == .strength ? record.trainingLoad : TrainingLoad(tss: c.tss)
+                totals.load += record.load(of: c)
                 totals.distanceKm += c.distanceKm
                 totals.durationMinutes += c.durationMinutes
                 totals.sessions += 1

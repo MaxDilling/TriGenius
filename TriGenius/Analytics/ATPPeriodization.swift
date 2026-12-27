@@ -27,12 +27,21 @@ protocol ATPWeek {
 extension Sequence where Element: ATPWeek {
     /// The week whose Mon–Sun span contains `today`, else the first upcoming one.
     func current(today: Date = Date()) -> Element? {
-        let cal = Calendar.current
-        let today = cal.startOfDay(for: today)
-        return first {
-            let end = cal.date(byAdding: .day, value: 6, to: $0.weekStart) ?? $0.weekStart
-            return today >= $0.weekStart && today <= end
-        } ?? first { ($0.weeksToNextEvent ?? -1) >= 0 }
+        week(of: today) ?? first { ($0.weeksToNextEvent ?? -1) >= 0 }
+    }
+
+    /// The week `date` lies in.
+    func week(of date: Date) -> Element? {
+        let monday = TrainingVolume.weekStart(of: date)
+        return first { $0.weekStart == monday }
+    }
+}
+
+extension Collection where Element == ATPEventInput {
+    /// The next A race, from today on.
+    func nextARace(today: Date = Date()) -> ATPEventInput? {
+        let today = Calendar.current.startOfDay(for: today)
+        return filter { $0.priority == .a && $0.date >= today }.min { $0.date < $1.date }
     }
 }
 

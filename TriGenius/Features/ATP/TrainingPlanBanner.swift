@@ -13,9 +13,7 @@ struct TrainingPlanBanner: View {
 
     /// The next upcoming A event (else the last A on the plan), the taper anchor.
     private var targetEvent: ATPEventInput? {
-        let today = Calendar.current.startOfDay(for: Date())
-        let aEvents = plan.events.filter { $0.priority == .a }
-        return aEvents.first { $0.date >= today } ?? aEvents.last
+        plan.events.nextARace() ?? plan.events.last { $0.priority == .a }
     }
 
     private var daysUntilEvent: Int? {

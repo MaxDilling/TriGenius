@@ -272,7 +272,7 @@ enum PlannedTSS {
     }
 
     /// TSS of `seconds` held at `intensity` — 1 h at threshold ⇒ 100.
-    static func load(intensity: Double, seconds: Double) -> Double {
+    nonisolated static func load(intensity: Double, seconds: Double) -> Double {
         intensity * intensity * (seconds / 3600.0) * 100.0
     }
 

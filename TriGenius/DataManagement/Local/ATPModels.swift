@@ -356,6 +356,8 @@ struct ATPEventInput: Sendable, Identifiable, Hashable {
     var effort: RaceEffort = .race
     var legs: [RaceLeg] = []
 
+    var displayName: String { name.isEmpty ? "Unnamed event" : name }
+
     /// `stored` with only what this edited copy changed since `opened`. Type and legs
     /// travel together: the type decides which legs there are.
     func changes(since opened: Self, onto stored: Self) -> Self {

@@ -107,15 +107,14 @@ enum WeeklyTargets {
     /// when a planned workout only specifies a duration (no structured steps for an
     /// intensity-based estimate — see `PlannedTSS`), or for the heuristic fallback.
     /// Derived from the same assumed intensity model so the flat fallback and the
-    /// structured estimate stay consistent: 1 h at IF ⇒ IF² × 100 TSS.
-    static func tssPerHour(_ family: SportFamily) -> Double {
-        let f = PlannedTSS.assumedIF(family)
-        return f * f * 100
+    /// structured estimate stay consistent.
+    nonisolated static func tssPerHour(_ family: SportFamily) -> Double {
+        PlannedTSS.load(intensity: TSSConstants.assumedIF(family), seconds: 3600)
     }
 
     /// What an hour of a sport adds to the week's points. A goal's hour of strength is one
     /// of hard sets, not the duration-only estimate of a plan without any.
-    static func pointsPerHour(_ family: SportFamily) -> Double {
+    nonisolated static func pointsPerHour(_ family: SportFamily) -> Double {
         family == .strength ? StrengthPoints.perHour : tssPerHour(family)
     }
 
@@ -216,15 +215,13 @@ enum WeeklyTargets {
             for c in record.plannedContributions {
                 var t = planned[c.family] ?? WeeklyTarget(durationMinutes: 0, tss: 0)
                 t.durationMinutes += c.durationMinutes
-                t.tss += record.family == .strength ? record.plannedLoad.total : c.tss
+                t.tss += record.plannedLoad(of: c).total
                 t.distanceKm += c.distanceKm
                 planned[c.family] = t
             }
         }
 
-        let weekStart = TrainingVolume.weekStart(of: referenceDate)
-        let atpWeek = atpPlan?.weeks.first { $0.weekStart == weekStart }
-        let base = baseTargets(weeklyStructure: weeklyStructure, atpWeek: atpWeek)
+        let base = baseTargets(weeklyStructure: weeklyStructure, atpWeek: atpPlan?.weeks.week(of: referenceDate))
 
         var out: [SportFamily: WeeklyTarget] = [:]
         for family in SportFamily.allCases {
@@ -286,7 +283,7 @@ enum WeeklyTargets {
         for record in weekCompleted {
             for c in record.sportContributions {
                 var p = out[c.family] ?? WeeklyProjection()
-                let load = record.family == .strength ? record.trainingLoad : TrainingLoad(tss: c.tss)
+                let load = record.load(of: c)
                 p.actualTSS += load.total
                 p.isSetsEstimated = p.isSetsEstimated || load.strength > load.strengthPoints
                 p.actualKm += c.distanceKm
@@ -301,7 +298,7 @@ enum WeeklyTargets {
         for w in stillPlanned where cal.startOfDay(for: w.date) >= todayStart {  // past: can't still be done
             for c in w.plannedContributions {
                 var p = out[c.family] ?? WeeklyProjection()
-                p.projectedTSS += w.family == .strength ? w.plannedLoad.total : c.tss
+                p.projectedTSS += w.plannedLoad(of: c).total
                 p.projectedKm += c.distanceKm
                 out[c.family] = p
             }

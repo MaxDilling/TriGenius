@@ -73,7 +73,7 @@ final class WeekPlanner {
                 let average = PlannedTSS.load(intensity: PlannedTSS.hardIF, seconds: part.durationMinutes * 60)
                 let isHard = part.family != .strength && part.durationMinutes > 0 && part.tss >= average
                 return .init(date: calendar.startOfDay(for: record.date), family: part.family,
-                             tss: record.family == .strength ? record.trainingLoad.total : part.tss,
+                             tss: record.load(of: part).total,
                              isHard: isHard || Self.isHard(steps: steps, family: part.family, tss: part.tss, store: store))
             }
             if calendar.isDate(record.date, inSameDayAs: today) { input.closed[today] = .done }
@@ -86,21 +86,19 @@ final class WeekPlanner {
             }
             let steps = WorkoutPayloadBuilder.parseSteps(plan.stepsJSON) ?? []
             let tss = plan.resolvedTargetTSS
-            input.fixed.append(.init(date: date, family: plan.family, tss: plan.family == .strength ? plan.plannedLoad.total : tss,
+            input.fixed.append(.init(date: date, family: plan.family, tss: plan.plannedLoad.total,
                                      isHard: isHard(steps: steps, family: plan.family, tss: tss, store: store)))
         }
 
         for week in weeks {
             input.targets[week] = WeeklyTargets.targets(scheduled: [], weeklyStructure: weeklyStructure, atpPlan: atpPlan, referenceDate: week)
                 .mapValues(\.tss)
-            if let plan = atpPlan?.weeks.first(where: { $0.weekStart == week }) {
+            if let plan = atpPlan?.weeks.week(of: week) {
                 if plan.isRecovery { input.recovery.insert(week) }
-                if plan.isTaper || !plan.period.isBaseOrBuild { input.eased.insert(week) }
+                if plan.isEased { input.eased.insert(week) }
             }
         }
-        let parts = recent.flatMap { record in
-            record.sportContributions.map { ($0.family, points: record.family == .strength ? record.trainingLoad.total : $0.tss) }
-        }
+        let parts = recent.flatMap { record in record.sportContributions.map { ($0.family, points: record.load(of: $0).total) } }
         for (family, parts) in Dictionary(grouping: parts, by: \.0) {
             input.habits[family] = .init(sessionsPerWeek: Double(parts.count) / 4, largestTSS: parts.map(\.points).max() ?? 0)
         }
@@ -386,15 +384,12 @@ extension WeekPlanner {
 
     /// Everything the model needs for `layout`, once.
     static func message(for layout: WeekLayout, memory: CoachMemory, store: TrainingDataStore = .shared, now: Date = .now) -> String {
-        func day(_ date: Date) -> String {
-            "\(DateFormatter.ymd.string(from: date)) \(date.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(.abbreviated)))"
-        }
         let families = SportFamily.selectable.filter { family in layout.slots.contains { $0.family == family } }
         let busy = Dictionary(uniqueKeysWithValues: CalendarService.shared
             .availability(from: layout.input.today, to: layout.days.last?.date ?? layout.input.today).map { ($0.date, $0.busyMinutes) })
         let slots = layout.slots.map { slot in
-            var parts = [day(slot.date), slot.family.coachName, slot.kind.rawValue]
-            if let sets = slot.sets { parts.append("\(sets) hard sets") } else if slot.kind != .strength { parts.append("\(Int(slot.tss)) TSS") }
+            var parts = [TrainingContext.day(slot.date), slot.family.coachName, slot.kind.rawValue]
+            if let sets = slot.sets { parts.append("\(sets) hard sets") } else if slot.kind != .strength { parts.append("\(Int(slot.tss.rounded())) TSS") }
             parts.append("about \(slot.minutes) min")
             if layout.input.recovery.contains(TrainingVolume.weekStart(of: slot.date)) { parts.append("recovery week") }
             if let minutes = busy[slot.date], minutes >= 60 { parts.append("calendar: \(minutes / 60) h of appointments") }
@@ -407,7 +402,7 @@ extension WeekPlanner {
             if template.family == .strength {
                 parts.append("\(StrengthPoints.hardSets(StrengthSets.plannedSets(steps)).count) hard sets")
             } else if let tss = PlannedTSS.estimate(compactSteps: steps, family: template.family, thresholds: thresholds) {
-                parts.append("\(Int(tss)) TSS")
+                parts.append("\(Int(tss.rounded())) TSS")
                 if isHard(steps: steps, family: template.family, tss: tss, store: store) { parts.append("hard") }
             }
             return "\(template.id) — " + parts.joined(separator: " · ")
@@ -428,7 +423,7 @@ extension WeekPlanner {
             parts.append("=== EXERCISES ===\n" + WorkoutSchedulingToolHandler.exerciseCatalog(group: nil, equipment: nil, profile: .stored))
         }
         let language = Locale(identifier: "en").localizedString(forLanguageCode: Locale.preferredLanguages.first ?? "en") ?? "English"
-        parts.append("Today is \(day(now)). Write `name` and `reason` in \(language).")
+        parts.append("Today is \(TrainingContext.day(now)). Write `name` and `reason` in \(language).")
         parts.append("=== SESSIONS TO WRITE: date · sport · kind · load · duration ===\n" + slots.joined(separator: "\n"))
         return parts.joined(separator: "\n\n")
     }

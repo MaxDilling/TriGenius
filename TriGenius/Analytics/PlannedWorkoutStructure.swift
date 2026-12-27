@@ -423,9 +423,14 @@ extension WorkoutRecord {
 
     /// What this plan contributes to each sport — itself, or one entry per race leg.
     /// The planned counterpart of `sportContributions`.
-    @MainActor var plannedContributions: [(family: SportFamily, tss: Double, distanceKm: Double, durationMinutes: Double)] {
-        if let legs = raceLoad { return legs.map { ($0.sport, $0.tss, $0.distanceMeters / 1000, $0.minutes) } }
-        return [(family, resolvedTargetTSS, (plannedDistance?.meters ?? 0) / 1000, plannedDurationMinutes)]
+    @MainActor var plannedContributions: [SportContribution] {
+        if let legs = raceLoad { return legs.map { .init(family: $0.sport, tss: $0.tss, distanceKm: $0.distanceMeters / 1000, durationMinutes: $0.minutes) } }
+        return [.init(family: family, tss: resolvedTargetTSS, distanceKm: (plannedDistance?.meters ?? 0) / 1000, durationMinutes: plannedDurationMinutes)]
+    }
+
+    /// What `part` of the plan adds to Fitness once done.
+    @MainActor func plannedLoad(of part: SportContribution) -> TrainingLoad {
+        family == .strength ? plannedLoad : TrainingLoad(tss: part.tss)
     }
 
     /// Best planned duration in minutes. Prefers the structure-derived estimate,

@@ -353,10 +353,8 @@ nonisolated struct PerformanceHistory: Sendable {
     private func restingHR(asOf date: Date) -> Double? {
         guard let entries = byKey["resting_hr"] else { return nil }
         let cutoff = date.addingTimeInterval(-Self.restingHRBaselineDays * 86_400)
-        let window = entries.filter { $0.date > cutoff && $0.date <= date }.map(\.value).sorted()
-        guard !window.isEmpty else { return value("resting_hr", asOf: date) }
-        let mid = window.count / 2
-        return window.count.isMultiple(of: 2) ? (window[mid - 1] + window[mid]) / 2 : window[mid]
+        let window = entries.filter { $0.date > cutoff && $0.date <= date }.map(\.value)
+        return window.median ?? value("resting_hr", asOf: date)
     }
 
     private func isManual(_ key: String, asOf date: Date) -> Bool {

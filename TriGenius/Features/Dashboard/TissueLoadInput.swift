@@ -29,9 +29,7 @@ extension TissueCardModel.Input {
                           dose: plan.tissueDose)
         }
 
-        let period = atpPlan?.weeks.first { week in
-            week.weekStart <= start && start < (calendar.date(byAdding: .day, value: 7, to: week.weekStart) ?? week.weekStart)
-        }?.period
+        let period = atpPlan?.weeks.week(of: start)?.period
         return model(completed + planned, period: period, today: start, calendar: calendar)
     }
 
