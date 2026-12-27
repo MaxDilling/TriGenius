@@ -17,7 +17,7 @@ struct DashboardLayoutView: View {
             if addsOnly { hiddenSections } else { layout }
 
             ForEach(StatCard.groups, id: \.title) { group in
-                let unpinned = group.cards.filter { !settings.pinnedCards.contains($0) }
+                let unpinned = group.cards.filter { $0.isPinnable && !settings.pinnedCards.contains($0) }
                 if !unpinned.isEmpty {
                     Section(group.title) {
                         // Another identity than a pinned row, or a card just pinned gets no drag handle.
@@ -36,7 +36,7 @@ struct DashboardLayoutView: View {
     }
 
     @ViewBuilder private var hiddenSections: some View {
-        let hidden = settings.dashboardLayout.filter { !$0.isVisible && settings.isOffered($0.section) }
+        let hidden = settings.dashboardLayout.filter { !$0.isVisible }
         if !hidden.isEmpty {
             Section("Sections") {
                 ForEach(hidden) { item in
@@ -50,19 +50,14 @@ struct DashboardLayoutView: View {
     }
 
     private var layout: some View {
-        let sections = $settings.dashboardLayout.filter { settings.isOffered($0.wrappedValue.section) }
-        return Group {
+        Group {
             Section {
-                ForEach(sections) { $item in
+                ForEach($settings.dashboardLayout) { $item in
                     Toggle(isOn: $item.isVisible) {
                         Label(item.section.displayName, systemImage: item.section.icon)
                     }
                 }
-                .onMove { source, target in
-                    settings.dashboardLayout.move(source.map { sections[$0].id },
-                                                  before: target < sections.count ? sections[target].id : nil,
-                                                  isShown: { settings.isOffered($0.section) })
-                }
+                .onMove { settings.dashboardLayout.move(fromOffsets: $0, toOffset: $1) }
             } header: {
                 Text("Sections")
             } footer: {

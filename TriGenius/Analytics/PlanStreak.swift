@@ -46,6 +46,10 @@ nonisolated struct PlanStreak: Equatable, Sendable {
     let count: Int
     /// Whether the sessions planned for today and the rest of the week are enough to keep it.
     let isInReach: Bool
+    /// Strength is part of the weeks, so their sums are in points; without it they are TSS.
+    let hasStrength: Bool
+
+    var unit: String { hasStrength ? "points" : "TSS" }
 
     /// The running week.
     var current: Week? { weeks.last }
@@ -63,8 +67,8 @@ nonisolated struct PlanStreak: Equatable, Sendable {
     /// `goals` and `done` are points by the week's Monday, `breaks` the weeks pinned to 0,
     /// `ahead` the points still planned from today to the week's end, `isSynced` whether
     /// every source was read after the last week ended.
-    init(goals: [Date: Double], done: [Date: Double], breaks: Set<Date>, ahead: Double, isSynced: Bool, today: Date,
-         calendar: Calendar = .current) {
+    init(goals: [Date: Double], done: [Date: Double], breaks: Set<Date>, ahead: Double, isSynced: Bool,
+         hasStrength: Bool = false, today: Date, calendar: Calendar = .current) {
         func week(_ date: Date, plus weeks: Int = 0) -> Date {
             let start = TrainingVolume.weekStart(of: date, calendar: calendar)
             return calendar.date(byAdding: .weekOfYear, value: weeks, to: start) ?? start
@@ -83,6 +87,7 @@ nonisolated struct PlanStreak: Equatable, Sendable {
             start = week(start, plus: 1)
         }
         self.weeks = weeks
+        self.hasStrength = hasStrength
         count = weeks.reversed().prefix { $0.state != .missed }.count { $0.state == .kept }
         isInReach = weeks.last.map { $0.missing <= ahead } ?? false
     }

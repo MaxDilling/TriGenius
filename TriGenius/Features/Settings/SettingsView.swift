@@ -88,7 +88,7 @@ struct SettingsView: View {
             } header: {
                 Text("App")
             } footer: {
-                Text("Gamification counts your weeks on plan, as a streak on the dashboard. Rest days and breaks never cost you anything.")
+                Text("Gamification counts your weeks on plan in a row, with a squirrel on the dashboard. Rest days and breaks never cost you anything.")
             }
 
             Section {

@@ -68,6 +68,12 @@ final class DataSyncCoordinator {
         return t > 0 ? Date(timeIntervalSince1970: t) : nil
     }
 
+    /// Whether every source was read after the last full week ended, so that it is complete.
+    func isLastWeekSynced(_ sources: Set<DataSource>) -> Bool {
+        let thisWeek = TrainingVolume.weekStart(of: .now)
+        return !sources.isEmpty && sources.allSatisfy { lastSync(for: $0).map { $0 >= thisWeek } ?? false }
+    }
+
     private func markSynced(_ source: DataSource, at date: Date = Date()) {
         let isFirstThisWeek = lastSync(for: source).map { $0 < TrainingVolume.weekStart(of: date) } ?? true
         UserDefaults.standard.set(date.timeIntervalSince1970, forKey: lastSyncKey(source))

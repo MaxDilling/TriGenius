@@ -24,3 +24,27 @@ import Testing
         try await backend.complete(systemPrompt: "", turns: [.user("Hi")], tools: [])
     }
 }
+
+/// This Week stands where the first of the two cards it replaced was, once.
+@Test @MainActor func aLayoutOfAnOlderVersionGetsOneWeekCard() {
+    func layout(_ sections: String?, pinned: String?, gamification: Bool = true) -> [String] {
+        AppSettings.dashboardLayout(sections: sections, pinned: pinned, gamification: gamification)
+            .map { ($0.isVisible ? "" : "-") + "\($0.section)" }.filter { !["trends", "-tissueLoad", "-aiInsight"].contains($0) }
+    }
+    let rest = ",trends,-tissue_load,-ai_insight"
+    #expect(layout(nil, pinned: nil) == ["upNext", "thisWeek", "pinned"])
+    // Both: the streak first, then the pinned card first.
+    #expect(layout("up_next,streak,pinned" + rest, pinned: "ctl,weekly_target") == ["upNext", "thisWeek", "pinned"])
+    #expect(layout("up_next,pinned,streak" + rest, pinned: "weekly_target,ctl") == ["upNext", "thisWeek", "pinned"])
+    #expect(layout("up_next,pinned,streak" + rest, pinned: "ctl,weekly_target") == ["upNext", "pinned", "thisWeek"])
+    // Only the pinned card: the streak taken off, off with gamification, or not known yet.
+    #expect(layout("-streak,up_next,pinned" + rest, pinned: "ctl,weekly_target") == ["upNext", "pinned", "thisWeek"])
+    #expect(layout("streak,up_next,pinned" + rest, pinned: "weekly_target", gamification: false) == ["upNext", "thisWeek", "pinned"])
+    #expect(layout("pinned,up_next" + rest, pinned: "weekly_target") == ["thisWeek", "pinned", "upNext"])
+    // Pins never changed held the weekly target last.
+    #expect(layout("pinned,-streak,up_next" + rest, pinned: nil) == ["pinned", "thisWeek", "upNext"])
+    // Only the streak, or neither.
+    #expect(layout("up_next,streak,pinned" + rest, pinned: "ctl") == ["upNext", "thisWeek", "pinned"])
+    #expect(layout("up_next,-streak,pinned" + rest, pinned: "ctl") == ["upNext", "-thisWeek", "pinned"])
+    #expect(layout("up_next,-streak,-pinned" + rest, pinned: "weekly_target") == ["upNext", "-thisWeek", "-pinned"])
+}

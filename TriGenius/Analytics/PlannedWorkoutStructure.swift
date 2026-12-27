@@ -414,6 +414,13 @@ extension WorkoutRecord {
         return TrainingDataStore.shared.raceLoad(event)
     }
 
+    /// "Bike and Run"
+    @MainActor var sportNames: String {
+        let families = Set(plannedContributions.map(\.family))
+        return families.isEmpty ? family.displayName
+            : SportFamily.allCases.filter(families.contains).map(\.displayName).formatted(.list(type: .and))
+    }
+
     /// What this plan contributes to each sport — itself, or one entry per race leg.
     /// The planned counterpart of `sportContributions`.
     @MainActor var plannedContributions: [(family: SportFamily, tss: Double, distanceKm: Double, durationMinutes: Double)] {

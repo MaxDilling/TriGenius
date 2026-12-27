@@ -7,8 +7,8 @@ import SwiftUI
 /// order is the default display order.
 enum DashboardSection: String, CaseIterable, Identifiable {
     case upNext = "up_next"
-    /// Only with `AppSettings.gamification`.
-    case streak = "streak"
+    /// Stored as "streak", which older versions on the athlete's other devices know it as.
+    case thisWeek = "streak"
     case pinned = "pinned"
     case trends = "trends"
     case tissueLoad = "tissue_load"
@@ -18,7 +18,7 @@ enum DashboardSection: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .upNext: return "Up Next"
-        case .streak: return "Weeks on Plan"
+        case .thisWeek: return "This Week"
         case .pinned: return "Pinned"
         case .trends: return "Trends"
         case .tissueLoad: return "Tissue Load"
@@ -28,7 +28,7 @@ enum DashboardSection: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .upNext: return "calendar.day.timeline.left"
-        case .streak: return "flame"
+        case .thisWeek: return "target"
         case .pinned: return "pin"
         case .trends: return "chart.line.uptrend.xyaxis"
         case .tissueLoad: return "figure.strengthtraining.traditional"
@@ -141,24 +141,13 @@ final class AppSettings: ObservableObject {
     /// order-preserving CSV under `dashboard_sections`, hidden sections prefixed `-`.
     /// Hiding the AI summary also skips its LLM call (the card is off by default — it
     /// costs a call per load).
-    @Published var dashboardLayout: [DashboardLayoutItem] {
-        didSet {
-            UserDefaults.standard.set(Self.encode(dashboardLayout), forKey: Self.dashboardSectionsKey)
-            AthleteSettingsSync.layoutDidChange(Self.dashboardSectionsKey)
-        }
-    }
+    @Published var dashboardLayout: [DashboardLayoutItem] { didSet { saveDashboard() } }
     static let dashboardSectionsKey = "dashboard_sections"
-    /// The playful layer: the streak of weeks on plan. While off, nothing of it is
-    /// computed or shown.
+    /// The playful layer: the streak of weeks on plan and the squirrel.
     @Published var gamification: Bool {
         didSet {
             UserDefaults.standard.set(gamification, forKey: Self.gamificationKey)
             AthleteSettingsSync.layoutDidChange(Self.gamificationKey)
-            // Switched on, the card is there, even if it was once taken off the dashboard.
-            if gamification, !oldValue, !isVisible(.streak),
-               let index = dashboardLayout.firstIndex(where: { $0.section == .streak }) {
-                dashboardLayout[index].isVisible = true
-            }
         }
     }
     static let gamificationKey = "gamification"
@@ -167,12 +156,7 @@ final class AppSettings: ObservableObject {
         defaults.object(forKey: gamificationKey) as? Bool ?? true
     }
     /// The cards of the dashboard's Pinned section, in order — a CSV of `StatCard` ids.
-    @Published var pinnedCards: [StatCard] {
-        didSet {
-            UserDefaults.standard.set(pinnedCards.map(\.id).joined(separator: ","), forKey: Self.dashboardPinnedKey)
-            AthleteSettingsSync.layoutDidChange(Self.dashboardPinnedKey)
-        }
-    }
+    @Published var pinnedCards: [StatCard] { didSet { saveDashboard() } }
     static let dashboardPinnedKey = "dashboard_pinned"
     /// The phone's tab bar left to right, before More — a CSV of `AppArea` ids.
     @Published var tabBar: [AppArea] {
@@ -389,9 +373,11 @@ final class AppSettings: ObservableObject {
 
     /// Re-read the layouts another device changed (`AthleteSettingsSync`).
     func reloadLayout() {
-        assign(\.dashboardLayout, Self.loadDashboardLayout())
+        // Read before the first is assigned, which saves both.
+        let (layout, cards) = (Self.loadDashboardLayout(), Self.loadPinnedCards())
+        assign(\.dashboardLayout, layout)
+        assign(\.pinnedCards, cards)
         assign(\.gamification, Self.storedGamification())
-        assign(\.pinnedCards, Self.loadPinnedCards())
         assign(\.tabBar, Self.loadTabBar())
     }
 
@@ -405,11 +391,8 @@ final class AppSettings: ObservableObject {
 
     /// Whether a dashboard section is currently shown.
     func isVisible(_ section: DashboardSection) -> Bool {
-        isOffered(section) && dashboardLayout.first { $0.section == section }?.isVisible ?? false
+        dashboardLayout.first { $0.section == section }?.isVisible ?? false
     }
-
-    /// Whether the athlete's other settings leave a section to arrange at all.
-    func isOffered(_ section: DashboardSection) -> Bool { section != .streak || gamification }
 
     /// The cross-training credit factor, defaulting to 0.5 when never set (a bare
     /// `double(forKey:)` returns 0, which would silently disable the feature).
@@ -425,34 +408,60 @@ final class AppSettings: ObservableObject {
         layout.map { ($0.isVisible ? "" : "-") + $0.section.rawValue }.joined(separator: ",")
     }
 
+    /// Both together: where This Week comes from a layout of an older version, its place is
+    /// read from both.
+    private func saveDashboard() {
+        for (key, value) in [(Self.dashboardSectionsKey, Self.encode(dashboardLayout)),
+                             (Self.dashboardPinnedKey, pinnedCards.map(\.id).joined(separator: ","))]
+        where UserDefaults.standard.string(forKey: key) != value {
+            UserDefaults.standard.set(value, forKey: key)
+            AthleteSettingsSync.layoutDidChange(key)
+        }
+    }
+
     private static func loadDashboardLayout() -> [DashboardLayoutItem] {
-        var items: [DashboardLayoutItem] = []
-        if let csv = UserDefaults.standard.string(forKey: dashboardSectionsKey), !csv.isEmpty {
-            for token in csv.split(separator: ",") {
-                let hidden = token.hasPrefix("-")
-                guard let section = DashboardSection(rawValue: String(hidden ? token.dropFirst() : token)) else { continue }
-                items.append(DashboardLayoutItem(section: section, isVisible: !hidden))
-            }
-        } else {
+        dashboardLayout(sections: UserDefaults.standard.string(forKey: dashboardSectionsKey),
+                        pinned: UserDefaults.standard.string(forKey: dashboardPinnedKey), gamification: storedGamification())
+    }
+
+    /// The stored layout. This Week stands for two cards of older versions, the streak and a
+    /// pinned Weekly Target: a layout that shows either has it once, where the first one was.
+    static func dashboardLayout(sections: String?, pinned: String?, gamification: Bool) -> [DashboardLayoutItem] {
+        guard let sections, !sections.isEmpty else {
             // First run: Tissue Load and the AI summary are opt-in.
-            items = DashboardSection.allCases.map {
-                DashboardLayoutItem(section: $0, isVisible: [.upNext, .streak, .pinned, .trends].contains($0))
+            return DashboardSection.allCases.map {
+                DashboardLayoutItem(section: $0, isVisible: [.upNext, .thisWeek, .pinned, .trends].contains($0))
             }
         }
-        // Sections the app gained after the layout was stored surface at the end.
-        // The streak takes its default place instead.
-        if !items.contains(where: { $0.section == .streak }) {
+        var items = sections.split(separator: ",").compactMap { token -> DashboardLayoutItem? in
+            let hidden = token.hasPrefix("-")
+            return DashboardSection(rawValue: String(hidden ? token.dropFirst() : token)).map { .init(section: $0, isVisible: !hidden) }
+        }
+        // Sections the app gained after the layout was stored surface at the end; This Week
+        // takes its default place instead.
+        if !items.contains(where: { $0.section == .thisWeek }) {
             let place = items.firstIndex { $0.section == .upNext }.map { $0 + 1 } ?? 0
-            items.insert(DashboardLayoutItem(section: .streak, isVisible: true), at: place)
+            items.insert(DashboardLayoutItem(section: .thisWeek, isVisible: true), at: place)
         }
         let known = Set(items.map(\.section))
         items += DashboardSection.allCases.filter { !known.contains($0) }.map { DashboardLayoutItem(section: $0, isVisible: true) }
+
+        // Never changed, the older versions' pins ended with the Weekly Target.
+        let cards = pinned?.split(separator: ",").map(String.init) ?? ["", StatCard.weeklyTarget.id]
+        if let target = cards.firstIndex(of: StatCard.weeklyTarget.id),
+           let pins = items.firstIndex(where: { $0.section == .pinned && $0.isVisible }),
+           let week = items.firstIndex(where: { $0.section == .thisWeek }),
+           week > pins || !items[week].isVisible || !gamification {
+            items.remove(at: week)
+            items.insert(DashboardLayoutItem(section: .thisWeek, isVisible: true),
+                         at: pins - (week < pins ? 1 : 0) + (target == 0 ? 0 : 1))
+        }
         return items
     }
 
     private static func loadPinnedCards() -> [StatCard] {
         guard let csv = UserDefaults.standard.string(forKey: dashboardPinnedKey) else { return StatCard.defaultPinned }
-        return csv.split(separator: ",").compactMap { StatCard(stored: String($0)) }
+        return csv.split(separator: ",").compactMap { StatCard(stored: String($0)) }.filter(\.isPinnable)
     }
 
     private static func loadTabBar() -> [AppArea] {

@@ -15,7 +15,7 @@ struct DashboardContext {
     /// Whether the athlete opted into the AI insight card (Settings → Dashboard).
     let aiInsightEnabled: Bool
     let trendsEnabled: Bool
-    let streakEnabled: Bool
+    let thisWeekEnabled: Bool
     /// The Pinned section's cards — the only ones `stats` loads for.
     var pinnedCards: [StatCard] = []
 }
@@ -46,8 +46,8 @@ final class DashboardViewModel {
     /// The free days of the coming week, for the offer to plan them.
     var freeDays: WeekLayout?
     private(set) var trends: [Trend] = []
-    /// Nil while the athlete has it switched off.
-    private(set) var streak: PlanStreak?
+    /// Nil while its card is hidden.
+    private(set) var thisWeek: (streak: PlanStreak, message: ThisWeek.Message)?
     /// Set when last night was too short for today's hard session.
     var sleepSignal: ProactiveSignal?
     var tissueHint: TissueHint?
@@ -115,7 +115,7 @@ final class DashboardViewModel {
         sleepSignal = ProactiveCoach.sleepSignal()
         tissueHint = ProactiveCoach.tissueHint(tissue.input, shortNight: sleepSignal != nil)
         loadTrends(context: context)
-        loadStreak(context: context)
+        loadThisWeek(context: context)
 
         hasLoaded = true
         isLoading = false
@@ -126,19 +126,19 @@ final class DashboardViewModel {
     }
 
     func loadTrends(context: DashboardContext) {
-        trends = context.trendsEnabled ? Trend.current(isSynced: Self.isLastWeekSynced(context)) : []
+        trends = context.trendsEnabled ? Trend.current(isSynced: DataSyncCoordinator.shared.isLastWeekSynced(context.readSources)) : []
     }
 
-    func loadStreak(context: DashboardContext) {
-        streak = context.streakEnabled ? TrainingDataStore.shared.planStreak(atpPlan: stats.plan, isSynced: Self.isLastWeekSynced(context)) : nil
-    }
-
-    /// The last full week counts once every source was read after it ended.
-    private static func isLastWeekSynced(_ context: DashboardContext) -> Bool {
-        let thisWeek = TrainingVolume.weekStart(of: .now)
-        return !context.readSources.isEmpty && context.readSources.allSatisfy {
-            DataSyncCoordinator.shared.lastSync(for: $0).map { $0 >= thisWeek } ?? false
+    func loadThisWeek(context: DashboardContext) {
+        guard context.thisWeekEnabled else {
+            thisWeek = nil
+            return
         }
+        let store = TrainingDataStore.shared
+        let streak = store.planStreak(atpPlan: stats.plan, isSynced: DataSyncCoordinator.shared.isLastWeekSynced(context.readSources))
+        let slots = (freeDays?.slots ?? []).filter { TrainingVolume.weekStart(of: $0.date) == streak.current?.start }.map(\.family)
+        thisWeek = (streak, ThisWeek.message(week: streak.current, isInReach: streak.isInReach, open: store.openSessions(),
+                                             unplanned: stats.week.map { ThisWeek.unplanned($0, slots: slots) } ?? []))
     }
 
     /// A newly pinned card needs its data; nothing else on the dashboard moved.

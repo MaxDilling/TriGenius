@@ -94,7 +94,7 @@ struct WorkoutListView: View {
 
     private func row(_ item: ActivityListItem) -> some View {
         Button { onOpen(.workout(id: item.id)) } label: {
-            WorkoutRow(date: item.start, family: item.family, title: item.name, summary: summary(item),
+            WorkoutRow(date: item.start, family: item.family, title: item.name, summary: item.summary,
                        isFilled: item.plan == nil, isLighter: item.plan?.isLighter == true,
                        repeats: item.plan?.repeats == true)
         }
@@ -146,19 +146,6 @@ struct WorkoutListView: View {
         if filter != .all { parts.insert(filter.label, at: 0) }
         let line = parts.joined(separator: " · ")
         return week.id.isUpcoming ? "Planned \(line)" : isThisWeek(week) ? "Done \(line)" : line
-    }
-
-    private func summary(_ item: ActivityListItem) -> String {
-        var parts: [String] = []
-        if let load = item.load.label(planned: item.plan != nil, approximate: item.plan?.isEstimated == true) {
-            parts.append(load)
-        }
-        if item.plan == nil || item.durationMinutes > 0 { parts.append(durationHM(item.durationMinutes)) }
-        // As on a plan's page, an estimated distance only where it is the session's measure.
-        if item.distanceKm > 0, item.plan?.isDistanceEstimated != true || item.family == .run || item.family == .swim {
-            parts.append((item.plan?.isDistanceEstimated == true ? "~" : "") + item.family.distanceLabel(item.distanceKm))
-        }
-        return parts.joined(separator: " · ")
     }
 
     // MARK: Empty

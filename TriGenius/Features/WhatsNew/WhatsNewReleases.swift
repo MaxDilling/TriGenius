@@ -19,8 +19,8 @@ extension WhatsNew {
                   text: "Your fastest time for each distance, in Statistics."),
             .init(icon: "rectangle.grid.1x2", title: "Your dashboard, your order",
                   text: "Hold a card to move or remove it. New Trends cards show what has changed."),
-            .init(icon: "flame", title: "Weeks on plan",
-                  text: "A squirrel on your dashboard keeps count. You can switch it off in Settings."),
+            .init(icon: "target", title: "Your week at a glance",
+                  text: "One card shows what is done and what is missing. A squirrel counts your weeks on plan."),
         ]),
     ]
 

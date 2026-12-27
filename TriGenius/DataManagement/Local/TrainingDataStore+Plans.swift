@@ -266,10 +266,43 @@ extension TrainingDataStore {
                                                atpPlan: atpPlan, weekOf: monday)
             monday = week(cal.date(byAdding: .weekOfYear, value: 1, to: monday) ?? .distantFuture)
         }
-        let done = Dictionary(dailyLoad(from: start, to: today).map { (week($0.date), $0.load.total) }, uniquingKeysWith: +)
+        let load = dailyLoad(from: start, to: today)
+        let done = Dictionary(load.map { (week($0.date), $0.load.total) }, uniquingKeysWith: +)
         let ahead = (byWeek[running] ?? []).filter { !$0.isCompleted && $0.date >= cal.startOfDay(for: today) }
             .reduce(0) { $0 + $1.plannedLoad.total }
-        return PlanStreak(goals: goals, done: done, breaks: planBreaks, ahead: ahead, isSynced: isSynced, today: today)
+        let hasStrength = weeklyStructure.countsStrength || load.contains { $0.load.strength > 0 }
+            || planned.contains { $0.family == .strength }
+        return PlanStreak(goals: goals, done: done, breaks: planBreaks, ahead: ahead, isSynced: isSynced,
+                          hasStrength: hasStrength, today: today)
+    }
+
+    /// What is still planned from `today` to the week's end, for `ThisWeek.message`. A
+    /// suggestion of the watch is no commitment.
+    func openSessions(today: Date = .now) -> [ThisWeek.Session] {
+        let end = Calendar.current.date(byAdding: .day, value: 6, to: TrainingVolume.weekStart(of: today)) ?? today
+        return openScheduledWorkouts(from: today, to: end).filter { !$0.isAdaptiveSuggestion }
+            .map { ThisWeek.Session(date: $0.date, name: $0.source == Self.raceSource ? "Race" : $0.sportNames) }
+    }
+
+    /// The sessions of the week of `date` as they went, by day.
+    func weekSessions(of date: Date, today: Date = .now) -> [ThisWeek.Entry] {
+        let start = TrainingVolume.weekStart(of: date)
+        let end = Calendar.current.date(byAdding: .day, value: 6, to: start) ?? start
+        let recovery = recoveryWeeks(), thresholds = latestSnapshot()
+        let plans = openScheduledWorkouts(from: start, to: end).compactMap { plan in
+            ThisWeek.state(ofOpen: plan.date, isSuggestion: plan.isAdaptiveSuggestion, isRace: plan.source == Self.raceSource, today: today)
+                .map { ThisWeek.Entry(item: ActivityListItem(plan: plan, recovery: recovery, thresholds: thresholds), state: $0) }
+        }
+        let done = activityListItems(since: start).filter { TrainingVolume.weekStart(of: $0.start) == start }
+        return (plans + done.map { .init(item: $0, state: .done) }).sorted { $0.item.start < $1.item.start }
+    }
+
+    /// The sessions that were planned and not done, by the Monday of their week.
+    func missedSessions(today: Date = .now) -> [Date: [ThisWeek.Session]] {
+        let missed = openScheduledWorkouts(from: .distantPast, to: today).filter {
+            ThisWeek.state(ofOpen: $0.date, isSuggestion: $0.isAdaptiveSuggestion, isRace: $0.source == Self.raceSource, today: today) == .missed
+        }
+        return Dictionary(grouping: missed.map { ThisWeek.Session(date: $0.date, name: $0.sportNames) }) { TrainingVolume.weekStart(of: $0.date) }
     }
 
     /// The weeks pinned to 0 in the season plan.

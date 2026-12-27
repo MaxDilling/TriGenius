@@ -9,7 +9,8 @@ import Combine
 // athlete's configured order/visibility (`AppSettings.dashboardLayout`):
 //   • Up Next: the next four workouts — today's completed, then upcoming
 //     planned — one row per workout → its detail screen.
-//   • Weeks on Plan: the streak (`PlanStreak`), only with `AppSettings.gamification`.
+//   • This Week: the rings and what is missing in one sentence, with `AppSettings.gamification`
+//     the streak and the squirrel → ThisWeekView, or the planner when nothing is planned.
 //   • Pinned: the athlete's pick of `StatCard`s (`AppSettings.pinnedCards`), each
 //     opening its own detail; the heading's "All Stats" → StatisticsView.
 //   • Trends: what has left its usual level (`Trend`) → the marker's page or the calendar's list.
@@ -57,7 +58,7 @@ struct DashboardView: View {
             makeBackend: makeBackend,
             aiInsightEnabled: settings.isVisible(.aiInsight),
             trendsEnabled: settings.isVisible(.trends),
-            streakEnabled: settings.isVisible(.streak),
+            thisWeekEnabled: settings.isVisible(.thisWeek),
             pinnedCards: settings.pinnedCards
         )
     }
@@ -124,10 +125,11 @@ struct DashboardView: View {
             Task { await viewModel.load(context: context) }
         }
         .onChange(of: settings.isVisible(.trends)) { viewModel.loadTrends(context: context) }
-        .onChange(of: settings.isVisible(.streak)) { viewModel.loadStreak(context: context) }
+        .onChange(of: settings.isVisible(.thisWeek)) { viewModel.loadThisWeek(context: context) }
         .onChange(of: settings.pinnedCards) { old, new in
             if !Set(new).isSubset(of: old) { Task { await viewModel.loadPinned(context: context) } }
         }
+        .sheet(isPresented: $showsWeekPlan) { WeekPlanSheet() }
         .sheet(isPresented: $showsLayout) {
             NavigationStack {
                 DashboardLayoutView(settings: settings, addsOnly: true)
@@ -228,7 +230,7 @@ struct DashboardView: View {
     private func isShown(_ section: DashboardSection) -> Bool {
         guard settings.isVisible(section) else { return false }
         return switch section {
-        case .streak: viewModel.streak != nil
+        case .thisWeek: viewModel.thisWeek != nil
         case .trends: !viewModel.trends.isEmpty
         case .tissueLoad: viewModel.tissueCard != nil
         case .aiInsight: viewModel.insight?.isEmpty == false
@@ -307,7 +309,7 @@ struct DashboardView: View {
     @ViewBuilder private func sectionView(_ section: DashboardSection) -> some View {
         switch section {
         case .upNext: upNext.modifier(sectionHandle(section))
-        case .streak: streak.modifier(sectionHandle(section))
+        case .thisWeek: thisWeek.modifier(sectionHandle(section))
         case .pinned: pinned
         case .trends: trends.modifier(sectionHandle(section))
         case .tissueLoad: tissueLoad.modifier(sectionHandle(section))
@@ -445,15 +447,15 @@ struct DashboardView: View {
         }
     }
 
-    // MARK: Streak
+    // MARK: This Week
 
-    @ViewBuilder private var streak: some View {
-        if let streak = viewModel.streak {
+    @ViewBuilder private var thisWeek: some View {
+        if let (streak, message) = viewModel.thisWeek {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                if isEditing { heading(.streak) }
-                NavigationLink { StreakDetailView(streak: streak) } label: { StreakCard(streak: streak) }
-                    .buttonStyle(.plain)
-                    .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.streak) }
+                if isEditing { heading(.thisWeek) }
+                ThisWeekCard(week: viewModel.stats.week, streak: streak, message: message, isPlayful: settings.gamification,
+                             onPlan: settings.canCoachAnswer ? { showsWeekPlan = true } : nil)
+                    .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.thisWeek) }
             }
         }
     }
@@ -573,7 +575,6 @@ struct DashboardView: View {
                 freeDaysRow
             }
             .contentCard(padding: 0)
-            .sheet(isPresented: $showsWeekPlan) { WeekPlanSheet() }
             .editableCard(isEditing, editingHeight: Self.editingHeight) { hide(.upNext) }
         }
     }

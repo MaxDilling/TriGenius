@@ -37,7 +37,7 @@ struct StatCard: Hashable, Identifiable {
     static let pmcTiles: [StatCard] = [.ctl, .atl, .tsb, .ramp]
     /// The cards built from the range's workouts, which the others never fetch.
     static let workoutCards: [StatCard] = [.sportShare, .timeInZone, .powerCurve]
-    static let defaultPinned = pmcTiles + [.fitnessPlan, .weeklyTarget]
+    static let defaultPinned = pmcTiles + [.fitnessPlan]
 
     /// Every card, as the layout editor lists them: by the Statistics view it is on.
     static let groups: [(title: String, cards: [StatCard])] = [
@@ -59,13 +59,15 @@ struct StatCard: Hashable, Identifiable {
         id.hasPrefix(Self.metricPrefix) ? PerformanceMetric.metric(for: String(id.dropFirst(Self.metricPrefix.count))) : nil
     }
 
+    /// The dashboard has This Week for the weekly target.
+    var isPinnable: Bool { self != .weeklyTarget }
+
     var title: String { Self.fixedTitles[self] ?? metric?.title ?? id }
 
     /// The least width a card needs in a `SpanGrid`: a column for a `SummaryTile`, the
     /// whole line for a chart.
     func gridWidth(fitnessParts: Bool) -> CGFloat {
         if self == .ctl, fitnessParts { return FitnessCard.minWidth }
-        if self == .weeklyTarget { return WeeklyTargetCard.minWidth }
         return metric != nil || Self.pmcTiles.contains(self) ? SummaryTile.compactMinWidth : SpanGrid.fullWidth
     }
 }
@@ -226,7 +228,11 @@ struct PinMenu: ViewModifier {
     let card: StatCard
     @EnvironmentObject private var settings: AppSettings
 
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
+        if card.isPinnable { withMenu(content) } else { content }
+    }
+
+    private func withMenu(_ content: Content) -> some View {
         content
             #if os(iOS)
             .contentShape(.contextMenuPreview, .rect(cornerRadius: Theme.Radius.l, style: .continuous))

@@ -59,7 +59,7 @@ struct DeveloperView: View {
                             makeBackend: settings.makeSummaryBackend,
                             aiInsightEnabled: settings.isVisible(.aiInsight),
                             trendsEnabled: false,
-                            streakEnabled: false
+                            thisWeekEnabled: false
                         ))
                     }
                 } label: {

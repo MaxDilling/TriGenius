@@ -83,6 +83,18 @@ struct ActivityListItem: Identifiable, Sendable {
             .joined(separator: " ")
     }
 
+    /// A row's second line: load, duration, distance.
+    @MainActor var summary: String {
+        var parts: [String] = []
+        if let load = load.label(planned: plan != nil, approximate: plan?.isEstimated == true) { parts.append(load) }
+        if plan == nil || durationMinutes > 0 { parts.append(durationHM(durationMinutes)) }
+        // As on a plan's page, an estimated distance only where it is the session's measure.
+        if distanceKm > 0, plan?.isDistanceEstimated != true || family == .run || family == .swim {
+            parts.append((plan?.isDistanceEstimated == true ? "~" : "") + family.distanceLabel(distanceKm))
+        }
+        return parts.joined(separator: " · ")
+    }
+
     /// What the session adds to a total.
     var counted: Amounts {
         plan?.expected ?? Amounts(load: load, distanceKm: distanceKm, durationMinutes: durationMinutes)

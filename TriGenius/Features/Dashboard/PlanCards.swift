@@ -3,8 +3,8 @@ import SwiftUI
 // MARK: - Plan cards
 //
 // Where the athlete stands against the plan — fitness vs the ATP's planned CTL, and
-// this week's rings per sport. Shown in the dashboard's Pinned section, on
-// Statistics and (fitness vs plan) in the coach chat; both lead to the Plan page.
+// this week's rings per sport. Both on Statistics, the first also in the dashboard's
+// Pinned section and the coach chat, the second on the week's page; both lead to the Plan page.
 
 struct FitnessVsPlanCard: View {
     let model: CTLTrendModel
@@ -26,9 +26,6 @@ struct WeeklyTargetCard: View {
 
     @State private var metric: VolumeMetric = .tss
 
-    /// Holds the rings with their figures.
-    static let minWidth: CGFloat = 340
-
     init(week: WeekTargets) { self.week = week }
 
     var body: some View {
@@ -43,8 +40,6 @@ struct WeeklyTargetCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // Centres the rings when a grid line is taller than the card.
-        .frame(maxHeight: .infinity)
         .cardTitle("Weekly Target") {
             if week.visibleFamilies != [.strength] {
                 SegmentedPicker("Metric", selection: $metric, options: VolumeMetric.allCases) {
@@ -77,6 +72,38 @@ private enum VolumeMetric: CaseIterable {
 
 // MARK: Volume ring
 
+/// A sport's ring: done solid, load borrowed from other sports a little paler, and pale what
+/// is still planned, each a fraction of the goal that includes the ones before it.
+struct VolumeArcs: View {
+    let family: SportFamily
+    let done: Double
+    let credited: Double
+    let planned: Double
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(Color.primary.opacity(0.10), lineWidth: 7)
+            arc(from: credited, to: planned, opacity: 0.35)
+            arc(from: done, to: credited, opacity: 0.70)
+            Circle()
+                .trim(from: 0, to: done)
+                .stroke(family.color, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Image(systemName: family.icon).font(.title3).foregroundStyle(family.color)
+        }
+        .frame(width: 60, height: 60)
+    }
+
+    @ViewBuilder private func arc(from start: Double, to end: Double, opacity: Double) -> some View {
+        if end > start {
+            Circle()
+                .trim(from: start, to: end)
+                .stroke(family.color.opacity(opacity), style: StrokeStyle(lineWidth: 7, lineCap: .butt))
+                .rotationEffect(.degrees(-90))
+        }
+    }
+}
+
 private struct VolumeRing: View {
     let family: SportFamily
     let metric: VolumeMetric
@@ -97,50 +124,16 @@ private struct VolumeRing: View {
     private var projectedCredit: Double { metric == .tss ? projection.projectedCreditTSS : 0 }
 
     private func fraction(_ value: Double) -> Double { target > 0 ? min(value / target, 1) : 0 }
-    /// Solid fill: what the athlete actually did in this discipline.
-    private var realTop: Double { fraction(actual) }
-    /// End of the borrowed-credit segment (real + credit).
-    private var creditTop: Double { fraction(actual + credited) }
-    /// End of the projection arc (projected close + its credit).
-    private var projTop: Double { fraction(projected + projectedCredit) }
-
     /// True once even the credited projected close falls short of the target — the
     /// visible gap that signals an at-risk week.
-    private var fallsShort: Bool { target > 0 && projTop < 0.99 }
+    private var fallsShort: Bool { target > 0 && fraction(projected + projectedCredit) < 0.99 }
 
     var body: some View {
         let layout = horizontal ? AnyLayout(HStackLayout(spacing: Theme.Spacing.m))
                                 : AnyLayout(VStackLayout(spacing: 8))
         layout {
-            ZStack {
-                Circle().stroke(Color.primary.opacity(0.10), lineWidth: 7)
-                // Projection: the still-planned continuation beyond the completed
-                // (solid) arc, up to the weekly target. Same 7pt radius as the
-                // solid arc but dashed + lighter so it reads as "planned, not yet
-                // done" rather than "done".
-                if projTop > creditTop {
-                    Circle()
-                        .trim(from: creditTop, to: projTop)
-                        .stroke(family.color.opacity(0.65),
-                                style: StrokeStyle(lineWidth: 7, lineCap: .butt, dash: [2, 2]))
-                        .rotationEffect(.degrees(-90))
-                }
-                // Cross-training credit: mid-opacity solid segment past the real
-                // fill, so borrowed load reads as borrowed rather than done.
-                if creditTop > realTop {
-                    Circle()
-                        .trim(from: realTop, to: creditTop)
-                        .stroke(family.color.opacity(0.80),
-                                style: StrokeStyle(lineWidth: 7, lineCap: .butt))
-                        .rotationEffect(.degrees(-90))
-                }
-                Circle()
-                    .trim(from: 0, to: realTop)
-                    .stroke(family.color, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Image(systemName: family.icon).font(.title3).foregroundStyle(family.color)
-            }
-            .frame(width: 60, height: 60)
+            VolumeArcs(family: family, done: fraction(actual), credited: fraction(actual + credited),
+                       planned: fraction(projected + projectedCredit))
 
             VStack(alignment: horizontal ? .leading : .center, spacing: 1) {
                 Text((projection.isSetsEstimated && family == .strength ? "~" : "") + label(metric, actual))
