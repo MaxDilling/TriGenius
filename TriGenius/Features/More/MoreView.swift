@@ -66,7 +66,7 @@ struct MoreView<Destination: View>: View {
     }
 
     private func open(_ area: AppArea) {
-        if settings.tabBar.contains(area) {
+        if settings.shownTabBar.contains(area) {
             router.selectedTab = .area(area)
         } else if area == .library {
             showsLibrary = true

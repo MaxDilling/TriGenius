@@ -105,15 +105,15 @@ final class DashboardViewModel {
         agendaDays = Self.buildAgenda(records: records, store: store)
 
         let tissue = TissueCardModel.Input.live(atpPlan: atpPlan)
-        tissueInput = tissue.input
-        tissueCard = TissueCardModel.make(tissue.input)
-        tissueGrid = TissueGridModel.make(tissue.input)
-        tissueChronic = tissue.chronic.flatMap { TissueChronicModel.make(history: $0) }
+        tissueInput = tissue?.input
+        tissueCard = (tissue?.input).flatMap { TissueCardModel.make($0) }
+        tissueGrid = (tissue?.input).flatMap { TissueGridModel.make($0) }
+        tissueChronic = tissue?.chronic.flatMap { TissueChronicModel.make(history: $0) }
 
         freeDays = WeekPlanner.layout(weeklyStructure: context.weeklyStructure, atpPlan: atpPlan,
-                                      tissue: tissue.input, form: stats.pmc?.snapshot?.tsb)
+                                      tissue: tissue?.input, form: stats.pmc?.snapshot?.tsb)
         sleepSignal = ProactiveCoach.sleepSignal()
-        tissueHint = ProactiveCoach.tissueHint(tissue.input, shortNight: sleepSignal != nil)
+        tissueHint = ProactiveCoach.tissueHint(tissue?.input, shortNight: sleepSignal != nil)
         loadTrends(context: context)
         loadThisWeek(context: context)
 

@@ -36,7 +36,7 @@ struct DashboardLayoutView: View {
     }
 
     @ViewBuilder private var hiddenSections: some View {
-        let hidden = settings.dashboardLayout.filter { !$0.isVisible }
+        let hidden = settings.dashboardLayout.filter { !$0.isVisible && $0.section.isOffered }
         if !hidden.isEmpty {
             Section("Sections") {
                 ForEach(hidden) { item in
@@ -50,14 +50,19 @@ struct DashboardLayoutView: View {
     }
 
     private var layout: some View {
-        Group {
+        let sections = $settings.dashboardLayout.filter { $0.wrappedValue.section.isOffered }
+        return Group {
             Section {
-                ForEach($settings.dashboardLayout) { $item in
+                ForEach(sections) { $item in
                     Toggle(isOn: $item.isVisible) {
                         Label(item.section.displayName, systemImage: item.section.icon)
                     }
                 }
-                .onMove { settings.dashboardLayout.move(fromOffsets: $0, toOffset: $1) }
+                .onMove { source, target in
+                    settings.dashboardLayout.move(source.map { sections[$0].id },
+                                                  before: target < sections.count ? sections[target].id : nil,
+                                                  isShown: { $0.section.isOffered })
+                }
             } header: {
                 Text("Sections")
             } footer: {

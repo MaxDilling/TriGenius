@@ -41,14 +41,19 @@ enum AppArea: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Whether the app has the area at all.
+    var isOffered: Bool { self != .tissueLoad || TissueLoad.isShown }
+
+    /// What a stored tab bar may hold, offered or not.
     static let tabs: [AppArea] = [.dashboard, .coach, .calendar, .statistics,
                                   .seasonPlan, .tissueLoad, .settings]
 
     /// The iPad's and the Mac's, which have no More page. The iPad's top bar shows the first
     /// four before it scrolls. The library is the calendar's inspector there, Performance a
     /// page of Settings.
-    static let wideTabs: [AppArea] = [.dashboard, .coach, .calendar, .statistics,
-                                      .seasonPlan, .tissueLoad, .routes, .settings]
+    static var wideTabs: [AppArea] {
+        [.dashboard, .coach, .calendar, .statistics, .seasonPlan, .tissueLoad, .routes, .settings].filter(\.isOffered)
+    }
 
     // MARK: Phone tab bar
 
@@ -75,9 +80,11 @@ enum AppArea: String, CaseIterable, Identifiable {
 
     // MARK: More page
 
-    static let moreGroups: [(title: String, areas: [AppArea])] = [
-        ("Training", [.calendar, .seasonPlan, .library]),
-        ("Analysis", [.statistics, .performance, .tissueLoad, .routes]),
-        ("App", [.settings]),
-    ]
+    static var moreGroups: [(title: String, areas: [AppArea])] {
+        [
+            ("Training", [.calendar, .seasonPlan, .library]),
+            ("Analysis", [.statistics, .performance, .tissueLoad, .routes].filter(\.isOffered)),
+            ("App", [.settings]),
+        ]
+    }
 }

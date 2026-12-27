@@ -558,7 +558,7 @@ final class DataSyncCoordinator {
         var row = detailed
             ? CoachActivityProjection.detail(details, tss: rec.tss, tssBasis: rec.tssBasis)
             : CoachActivityProjection.summary(details, tss: rec.tss, tssBasis: rec.tssBasis)
-        row["tissue_impact"] = rec.tissueImpact?.text
+        row["loads"] = rec.tissueImpact?.text
         if rec.deload == .applied { row["deload"] = "applied: \(TrainingContext.lighterMark)" }
         return row
     }
@@ -569,7 +569,7 @@ final class DataSyncCoordinator {
             "date": DateFormatter.ymd.string(from: rec.date),
             "sport": rec.sport,
         ]
-        row["tissue_impact"] = rec.tissueImpact?.text
+        row["loads"] = rec.tissueImpact?.text
         if rec.raceLoad != nil {
             row["name"] = rec.name
             row["race_event_id"] = String(rec.id.dropFirst("race:".count))

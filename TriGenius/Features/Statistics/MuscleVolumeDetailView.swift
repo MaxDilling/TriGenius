@@ -30,7 +30,7 @@ struct MuscleVolumeDetailView: View {
 
                     Push : pull compares whole sets: presses, dips and raises against rows, pull-ups, curls and reverse flyes. Legs and core count for neither. Swimming already pulls a lot, which this doesn't see.
 
-                    This is training volume. When a muscle is ready again is what Tissue Load shows.
+                    This is training volume\(TissueLoad.isShown ? ". When a muscle is ready again is what Tissue Load shows." : ", not when a muscle is ready again.")
                     """)
                     .font(.subheadline).foregroundStyle(.secondary)
                     .contentCard()

@@ -15,6 +15,8 @@ enum DashboardSection: String, CaseIterable, Identifiable {
     case aiInsight = "ai_insight"
 
     var id: String { rawValue }
+    /// Whether the dashboard and its layout editor have the section at all.
+    var isOffered: Bool { self != .tissueLoad || TissueLoad.isShown }
     var displayName: String {
         switch self {
         case .upNext: return "Up Next"
@@ -125,6 +127,10 @@ final class AppSettings: ObservableObject {
     @Published var debugMode: Bool {
         didSet { UserDefaults.standard.set(debugMode, forKey: "debug_mode") }
     }
+    /// Developer toggle for the uncalibrated Tissue Load; read through `TissueLoad.isShown`.
+    @Published var showsTissueLoad: Bool {
+        didSet { UserDefaults.standard.set(showsTissueLoad, forKey: TissueLoad.shownKey) }
+    }
     /// Whether the athlete opted into proactive background notifications. Read by
     /// `BackgroundCoordinator` (which runs outside the SwiftUI environment) via
     /// `proactiveNotificationsKey`.
@@ -165,6 +171,8 @@ final class AppSettings: ObservableObject {
             AthleteSettingsSync.layoutDidChange(Self.tabBarKey)
         }
     }
+    /// The bar as it is shown. A tab the app doesn't offer right now keeps its stored place.
+    var shownTabBar: [AppArea] { tabBar.filter(\.isOffered) }
     static let tabBarKey = "tab_bar"
     /// How much of an over-delivered discipline's surplus TSS credits the other
     /// weekly rings (0 = strict per-discipline, 1 = fully fungible). Read by
@@ -347,6 +355,7 @@ final class AppSettings: ObservableObject {
         lmStudioBaseURL = UserDefaults.standard.string(forKey: "lmstudio_base_url") ?? "http://localhost:1234/v1"
         lmStudioModel = UserDefaults.standard.string(forKey: "lmstudio_model") ?? "local-model"
         debugMode = UserDefaults.standard.bool(forKey: "debug_mode")
+        showsTissueLoad = TissueLoad.isShown
         proactiveNotifications = UserDefaults.standard.bool(forKey: Self.proactiveNotificationsKey)
         fillsFreeDays = UserDefaults.standard.bool(forKey: "fills_free_days")
         dashboardLayout = Self.loadDashboardLayout()
@@ -391,7 +400,7 @@ final class AppSettings: ObservableObject {
 
     /// Whether a dashboard section is currently shown.
     func isVisible(_ section: DashboardSection) -> Bool {
-        dashboardLayout.first { $0.section == section }?.isVisible ?? false
+        section.isOffered && dashboardLayout.first { $0.section == section }?.isVisible ?? false
     }
 
     /// The cross-training credit factor, defaulting to 0.5 when never set (a bare

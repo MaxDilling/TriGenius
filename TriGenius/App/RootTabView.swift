@@ -11,7 +11,7 @@ struct RootTabView: View {
 
     /// First-launch medical disclaimer gate (Guideline 1.4.1).
     @AppStorage("medical_disclaimer_accepted") private var disclaimerAccepted = false
-    /// The iPad's own tab bar and sidebar edits; a phone's bar is `AppSettings.tabBar`.
+    /// The iPad's own tab bar and sidebar edits; a phone's bar is `AppSettings.shownTabBar`.
     @AppStorage("tab_customization") private var customization: TabViewCustomization
     @Bindable private var live = LiveStrengthController.shared
 
@@ -25,14 +25,14 @@ struct RootTabView: View {
     #endif
 
     private var tabs: [AppArea] {
-        hasMoreTab ? settings.tabBar : AppArea.wideTabs
+        hasMoreTab ? settings.shownTabBar : AppArea.wideTabs
     }
 
     /// Where the selected area is on screen: under More while it has no tab in the bar,
     /// in its own tab once there is no More.
     private var shownTab: CoachRouter.RootTab {
         switch router.selectedTab {
-        case .area(let area) where hasMoreTab && !settings.tabBar.contains(area): .more
+        case .area(let area) where hasMoreTab && !settings.shownTabBar.contains(area): .more
         case .more where !hasMoreTab:
             .area(router.moreArea.flatMap { AppArea.wideTabs.contains($0) ? $0 : nil } ?? .dashboard)
         case let tab: tab
@@ -78,7 +78,7 @@ struct RootTabView: View {
         .environment(\.hasMoreTab, hasMoreTab)
         .tabViewCustomization($customization)
         .onChange(of: router.selectedTab, initial: true) { settleSelection() }
-        .onChange(of: settings.tabBar) { settleSelection() }
+        .onChange(of: settings.shownTabBar) { settleSelection() }
         .onChange(of: hasMoreTab) { settleSelection() }
         // Tab bar on the phone, sidebar on iPad regular width and macOS — the wide
         // shell the dashboard's column layouts assume.

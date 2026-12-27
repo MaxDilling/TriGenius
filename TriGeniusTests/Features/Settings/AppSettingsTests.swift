@@ -48,3 +48,14 @@ import Testing
     #expect(layout("up_next,-streak,pinned" + rest, pinned: "ctl") == ["upNext", "-thisWeek", "pinned"])
     #expect(layout("up_next,-streak,-pinned" + rest, pinned: "weekly_target") == ["upNext", "-thisWeek", "-pinned"])
 }
+
+/// Off, Tissue Load has no place in the app, but a tab bar that holds it stays valid.
+@Test @MainActor func tissueLoadIsOffByDefault() {
+    #expect(UserDefaults(suiteName: "net.Narica.TriGenius.tests.unset")?.bool(forKey: TissueLoad.shownKey) == false)
+    #expect(AppArea.tabBar(stored: "dashboard,coach,tissue_load,calendar") == [.dashboard, .coach, .tissueLoad, .calendar])
+    #expect(AppArea.wideTabs.contains(.tissueLoad) == TissueLoad.isShown)
+    #expect(AppArea.moreGroups.contains { $0.areas.contains(.tissueLoad) } == TissueLoad.isShown)
+    #expect(DashboardSection.tissueLoad.isOffered == TissueLoad.isShown)
+    #expect(TrainingLoadToolHandler().definitions.contains { $0.name == "get_tissue_load" } == TissueLoad.isShown)
+    #expect((TissueCardModel.Input.live(atpPlan: nil) != nil) == TissueLoad.isShown)
+}

@@ -40,21 +40,24 @@ struct FeedbackView: View {
                 ForEach(ratings.indices, id: \.self) { row(ratings[$0]) }
             }
 
-            Section("Pain reports") {
-                if pain.reports.isEmpty {
-                    Text("No pain reports yet. Add one from the Tissue Load screen.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(pain.reports) { report in
-                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                        Text(report.severities.sorted { $0.key.anatomicalRank < $1.key.anatomicalRank }
-                            .map { "\($0.key.label) \($0.value)/10" }.joined(separator: " · "))
-                            .font(.subheadline)
-                        Text(report.date.formatted(date: .abbreviated, time: .shortened))
-                            .font(.caption).foregroundStyle(.tertiary)
+            // Reports are added from the Tissue Load screen; without it only what is there is listed.
+            if TissueLoad.isShown || !pain.reports.isEmpty {
+                Section("Pain reports") {
+                    if pain.reports.isEmpty {
+                        Text("No pain reports yet. Add one from the Tissue Load screen.")
+                            .foregroundStyle(.secondary)
                     }
+                    ForEach(pain.reports) { report in
+                        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                            Text(report.severities.sorted { $0.key.anatomicalRank < $1.key.anatomicalRank }
+                                .map { "\($0.key.label) \($0.value)/10" }.joined(separator: " · "))
+                                .font(.subheadline)
+                            Text(report.date.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption).foregroundStyle(.tertiary)
+                        }
+                    }
+                    .onDelete { offsets in pain.delete(ids: Set(offsets.map { pain.reports[$0].id })) }
                 }
-                .onDelete { offsets in pain.delete(ids: Set(offsets.map { pain.reports[$0].id })) }
             }
         }
         .navigationTitle("Feedback")

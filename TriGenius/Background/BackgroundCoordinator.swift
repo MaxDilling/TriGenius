@@ -120,7 +120,7 @@ final class BackgroundCoordinator {
 
         let sleep = ProactiveCoach.sleepSignal()
         if let sleep { signals.append(sleep) }
-        if let tissue = ProactiveCoach.tissueHint(TissueCardModel.Input.live(atpPlan: nil).input, shortNight: sleep != nil) {
+        if let tissue = ProactiveCoach.tissueHint(TissueCardModel.Input.live(atpPlan: nil)?.input, shortNight: sleep != nil) {
             signals.append(ProactiveSignal(tissue))
         }
 

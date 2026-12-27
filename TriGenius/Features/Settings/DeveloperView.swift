@@ -24,6 +24,15 @@ struct DeveloperView: View {
                 Text("Shows the coach's hidden tool calls in the chat, logs the full prompt to the console, and adds a JSON export to every workout's menu.")
             }
 
+            Section {
+                Toggle(isOn: $settings.showsTissueLoad) {
+                    Label("Tissue Load", systemImage: AppArea.tissueLoad.icon)
+                }
+                .onChange(of: settings.showsTissueLoad) { brain.refreshTools() }
+            } footer: {
+                Text("Forecasts when each muscle and tendon is clear for hard work again. The model isn't calibrated yet, so this is off by default. On, it has its own screen and dashboard section, and the hints, the coach and the plans for free days use it.")
+            }
+
             Section("Inspect & Test") {
                 NavigationLink {
                     ReminderTestView()

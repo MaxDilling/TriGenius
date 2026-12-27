@@ -13,7 +13,7 @@ struct TabBarEditorView: View {
 
     init(settings: AppSettings) {
         self.settings = settings
-        _bar = State(initialValue: settings.tabBar)
+        _bar = State(initialValue: settings.shownTabBar)
     }
 
     private var isFull: Bool { bar.count >= AppArea.maxTabBarCount }
@@ -41,7 +41,7 @@ struct TabBarEditorView: View {
                 Section {
                     // Another identity than in the bar's section, or a row that changes
                     // sections keeps its cell and gets no drag handle.
-                    ForEach(AppArea.tabs.filter { !bar.contains($0) }, id: \.title) { area in
+                    ForEach(AppArea.tabs.filter { $0.isOffered && !bar.contains($0) }, id: \.title) { area in
                         row(area, action: .add)
                     }
                 } header: {
@@ -62,7 +62,7 @@ struct TabBarEditorView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
-                        settings.tabBar = bar
+                        if bar != settings.shownTabBar { settings.tabBar = bar }
                         dismiss()
                     }
                 }

@@ -75,6 +75,8 @@ is ever written into the metric series.
 
 ### `Analytics/Tissue/` — the second load axis
 
+**Off by default.** The model isn't calibrated yet, so the app shows and uses it only with the switch in Settings → Developer (`TissueLoad.isShown`, device-local). While it is off, `TissueCardModel.Input.live` has no forecasts, and with them every hint, signal, notification and planner rule is gone; `AppArea.isOffered` and `DashboardSection.isOffered` take the area and the section off every list (a stored tab bar or layout keeps their place), and the coach gets neither `get_tissue_load` nor a word of it in the prompt. New uses go through these, never through a check of their own where one of them would do. What doesn't rest on the forecasts stays on: `ExerciseLibrary`, the muscle map and `TissueImpact` of a strength session, `MuscleVolume`, `StrengthProfile`.
+
 A completed strength session keeps whatever HR-derived TL it scored, like any session,
 but its *structural* cost is a second axis: a heavy 5×5 barely lifts heart rate while
 placing the week's largest structural demand, and a kettlebell circuit does the reverse.
@@ -114,7 +116,8 @@ is the primary value in every surface; the load levels behind it are the evidenc
   Strength reads the groups the muscle map paints, every other session its dose (main from
   `mainShare` of the largest group, also from `loadsShare`); no known exercise or no dose,
   no sentence. It stands under the muscle map, on the chat card of a strength plan and as
-  `tissue_impact` in `get_workouts`; the prompts forbid the model to write its own.
+  `loads` in `get_workouts` (a session that isn't strength has it only while Tissue Load is
+  on); the prompts forbid the model to write its own.
 - **`TissueHint`** — a hard session of today or tomorrow on a loaded group, for
   `ProactiveCoach` (`docs/coach.md`).
 - **`CoachTissueContext`** — what the coach is handed when the athlete asks about a

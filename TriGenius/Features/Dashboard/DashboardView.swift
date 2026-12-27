@@ -124,6 +124,9 @@ struct DashboardView: View {
         .onChange(of: settings.isVisible(.aiInsight)) {
             Task { await viewModel.load(context: context) }
         }
+        .onChange(of: settings.showsTissueLoad) {
+            Task { await viewModel.load(context: context) }
+        }
         .onChange(of: settings.isVisible(.trends)) { viewModel.loadTrends(context: context) }
         .onChange(of: settings.isVisible(.thisWeek)) { viewModel.loadThisWeek(context: context) }
         .onChange(of: settings.pinnedCards) { old, new in

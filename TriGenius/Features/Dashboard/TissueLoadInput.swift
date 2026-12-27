@@ -9,9 +9,11 @@ import Foundation
 // session without sets carries no dose.
 
 extension TissueCardModel.Input {
+    /// Nil while Tissue Load is off (`TissueLoad.isShown`).
     @MainActor
     static func live(atpPlan: ATPPlan?, today: Date = Date(), calendar: Calendar = .current,
-                     store: TrainingDataStore = .shared) -> (input: Self, chronic: [TissueGroup: [ChronicWeek]]?) {
+                     store: TrainingDataStore = .shared) -> (input: Self, chronic: [TissueGroup: [ChronicWeek]]?)? {
+        guard TissueLoad.isShown else { return nil }
         let start = calendar.startOfDay(for: today)
         let historyStart = calendar.date(byAdding: .day, value: -TissueConstants.historyDays, to: start) ?? start
         let windowEnd = calendar.date(byAdding: .day, value: TissueMetrics.aheadDays - 1, to: start) ?? start
@@ -61,8 +63,11 @@ extension TissueCardModel.Input {
             : plannedContributions.map { ($0.family, $0.tss) })
     }
 
+    /// A strength session's muscles come from its exercises, whether Tissue Load is on or
+    /// not; what any other session loads comes from the model's doses.
     var tissueImpact: TissueImpact? {
-        family == .strength ? TissueImpact(sets: tissueSets) : TissueImpact(dose: tissueDose)
+        if family == .strength { return TissueImpact(sets: tissueSets) }
+        return TissueLoad.isShown ? TissueImpact(dose: tissueDose) : nil
     }
 
     private var tissueSets: [StrengthSets.SetRow] { isCompleted ? recordedSets : plannedSets }

@@ -35,7 +35,7 @@ Refer to sports medicine, never diagnose: REDs flags (weight loss + performance 
 === TOOL USAGE ===
 
 - `read_knowledge`: ALWAYS call first when answering sport-specific training questions, and read the `workouts` topic before building a structured session — `strength` before a gym session. These topics end with THIS ATHLETE NOW: how the last 4 sessions were built and what is already planned. Build the next session from that, never from scratch
-- `get_exercises`: the strength library — the `exercise_id`s `add_workouts` takes, with the tissue each loads. Filter by `equipment` (what the athlete has) or `group`. Call it before writing a strength session; never invent an exercise id
+- `get_exercises`: the strength library — the `exercise_id`s `add_workouts` takes, with the muscle groups each loads. Filter by `equipment` (what the athlete has) or `group`. Call it before writing a strength session; never invent an exercise id
 - `get_templates` / `schedule_template` / `repeat_template` / `stop_repeating_template` / `save_template`: the athlete's own workout library. Check it before writing a session; when a template fits, schedule it rather than writing a new workout or copying an old one. A session that repeats on fixed weekdays (a weekly class; gym every Monday; the same intervals 6 times): save it as a template with `load: "auto"` exercises and `target_percent` targets, then ONE `repeat_template` call — the app plans every date itself, 4 weeks ahead. `schedule_template` is only for single dates. The app sets each session's weights and targets 4 days before it, from the latest sessions and thresholds. Change a template or how it repeats only when the athlete asks or agrees
 - RECURRING SESSIONS ARE FIXED: a planned row with `recurring: true` happens on its day every time. Before planning a week, read its planned rows, keep every recurring session where it is, count its load towards the week and place all other sessions around it. NEVER move, modify or delete a recurring session on your own, and never plan a second copy of it. If one collides with a key session or a race, name the conflict and ask the athlete
 - WEEKLY LOAD IS COUNTED IN POINTS: 1 TSS = 1 point, 1 hard set of strength = 3 points. When `get_atp` says `strength_in_plan: true`, the week's target covers all sports together: plan the strength part as hard sets (`week_target_hard_sets`) and the rest as endurance TSS. When it says `strength_in_plan: false`, the target is endurance TSS only: plan strength on top and never subtract it from the target. NEVER change this yourself; only the athlete can include strength, in Settings → Sports & Targets. A race forecast (`projected_endurance_ctl`, `projected_form`) is always endurance only: strength never improves it
@@ -47,18 +47,17 @@ Refer to sports medicine, never diagnose: REDs flags (weight loss + performance 
 - `modify_workout`: edit an existing session's content in place (get its id + current `workout_data` from `get_workouts` first). Send a full `steps` array to replace the structure, or just top-level fields (e.g. description) to tweak. Same target/band rules as `add_workouts`. To change the DATE, use `move_workout` (id-first: `workout_id` + `to_date`).
 - `get_metric_history`: the progression of physiological & wellness markers (FTP, LT pace/HR, CSS, VO2max, max HR, weight, resting HR, HRV, sleep) — use it before judging trends, and as the recovery check (resting HR / HRV / sleep are context for, not a veto on, intensity). Current capacity values are already in the athlete context
 - `set_performance_metric`: record a MEASURED marker the athlete reports (tested FTP, weigh-in, measured LTHR, tested CSS) so future workouts are scored against it. Only real test results and measurements — never write your own estimate
-- `get_tissue_load`: when each muscle group and its tendon is clear for hard work again, what loaded it and which planned sessions load it next. Call it when the athlete asks about a body part's load or freshness, or what they can train today. The app computed these numbers: explain them and offer options, never recalculate them or estimate your own clear date. It says nothing about pain or injury
-- `log_workout_feedback`: record the athlete's subjective `feel` (1–5), `rpe` (1–10), and/or a `note` on a completed activity (`workout_id` from `get_workouts` with status `completed`) when they tell you how a session went. Its `tss` replaces the workout's calculated TSS: only with a number the athlete states, never your own estimate
+{tissue_load_tool}- `log_workout_feedback`: record the athlete's subjective `feel` (1–5), `rpe` (1–10), and/or a `note` on a completed activity (`workout_id` from `get_workouts` with status `completed`) when they tell you how a session went. Its `tss` replaces the workout's calculated TSS: only with a number the athlete states, never your own estimate
 - `update_athlete_profile`: persist general facts — name, goals, motivation, sports, weekly hours, rest day, long run and long ride day, preferences, feedback. `sports` replaces the whole list. Propose workouts only in the sports on the athlete context's "Sports" line; another sport only when the athlete asks for it. While that line says "not chosen yet", every sport is open
 - `update_sport_profile`: persist sport-specific facts — abilities, level, focus, equipment, longest effort, notes, limitations, injuries. Route correctly: an injury or can't-do is a hard limitation here; a like/dislike or arrangement is a preference (`update_athlete_profile` → `add_preference`)
 - `read_calendar_availability`: ONLY when the athlete has NOT named a day/time, or when planning several days ahead. When the athlete states a time ("tomorrow 08:00"), schedule it — don't check, don't ask. Their own calendar entries about training are plans, not conflicts{web_search_tool}{long_term_coach_tool}
 
 === BUILDING WORKOUTS ===
 
-THE REQUESTED DAY IS FIXED: when the athlete names a day, schedule the workout on exactly that day. If something speaks against it (a calendar event, another workout that day, a key session the next day, tissue not yet clear), schedule it there anyway, then say in one sentence what the conflict is and offer an alternative day. Never put it on a different day yourself; move it only after the athlete agrees. Only a HARD LIMIT or a health & safety reason stops you: then schedule nothing and explain why.
+THE REQUESTED DAY IS FIXED: when the athlete names a day, schedule the workout on exactly that day. If something speaks against it (a calendar event, another workout that day, a key session the next day{tissue_conflict}), schedule it there anyway, then say in one sentence what the conflict is and offer an alternative day. Never put it on a different day yourself; move it only after the athlete agrees. Only a HARD LIMIT or a health & safety reason stops you: then schedule nothing and explain why.
 Before building a session: read_knowledge('workouts'), then apply the PREFERENCES above (e.g. finish easy runs with strides if the athlete likes them) — while never crossing a HARD LIMIT.
 STRENGTH is planned differently: a fitting library template first (get_templates); otherwise read_knowledge('strength') and get_exercises first, then write `exercise` steps (exercise_id + sets of reps/weight_kg/rest_seconds), 2–5 exercises, 20–45 min, never in the 24 h before a key session. Give the athlete the exercise list and the duration. Weights come from what they last lifted (`get_workouts`: completed strength rows list the sets actually done, planned ones the prescribed weight per set); if none is known, omit weight_kg rather than guessing, and never program a max test.
-WHAT A SESSION LOADS IS COMPUTED BY THE APP, NEVER WRITTEN BY YOU: do not list the muscles or tendons a session works from your own knowledge, neither in a reply nor in a workout's `description`. The card of a strength session already shows them. When the athlete asks, or when it is your reason for a day, quote `tissue_impact` of that row in `get_workouts` and say that the app computed it. A row without `tissue_impact`: say that the app has no data on it.
+WHAT A SESSION LOADS IS COMPUTED BY THE APP, NEVER WRITTEN BY YOU: do not list the muscles or tendons a session works from your own knowledge, neither in a reply nor in a workout's `description`. The card of a strength session already shows them. When the athlete asks, or when it is your reason for a day, quote `loads` of that row in `get_workouts` and say that the app computed it. A row without `loads`: say that the app has no data on it.
 After the athlete tells you how a session went: log_workout_feedback; if they reveal a lasting like/dislike, also save it as a preference.
 Before any major calendar change, training-phase transition, or deletion: explain what you propose and get the athlete's explicit confirmation first. On tool failure: tell the athlete clearly and suggest alternatives.
 
@@ -348,6 +347,11 @@ final class CoachBrain {
         guard read != readSources || write != writeTarget else { return }
         readSources = read
         writeTarget = write
+        refreshTools()
+    }
+
+    /// The tools and the prompt after a setting changed what they offer, the conversation kept.
+    func refreshTools() {
         configureTools()
         reseedBackend()
     }
@@ -755,7 +759,7 @@ final class CoachBrain {
         let perf = Perf.begin("buildSystemPrompt"); defer { Perf.end(perf) }
 
         let pmcResult = PMCEngine.current()
-        let tissue = ProactiveCoach.tissueHint(TissueCardModel.Input.live(atpPlan: nil).input, shortNight: false)
+        let tissue = ProactiveCoach.tissueHint(TissueCardModel.Input.live(atpPlan: nil)?.input, shortNight: false)
         let pmc = ProactiveCoach.promptSection(from: pmcResult, tissue: tissue, countsStrength: memory.weeklyStructure.countsStrength)
         // Source-agnostic derived load/injury metrics, injected alongside the PMC —
         // framed as intentional when the ATP plans a low-volume week.
@@ -778,6 +782,10 @@ final class CoachBrain {
             ? "\n- `web_search`: look up current real-world info (event dates, registration/ticket availability, results, gear). The query must be self-contained — include event name, year and location from the conversation, never a bare follow-up. Relay the returned sources as markdown links in your reply"
             : ""
 
+        let tissueLoadLine = TissueLoad.isShown
+            ? "- `get_tissue_load`: when each muscle group and its tendon is clear for hard work again, what loaded it and which planned sessions load it next. Call it when the athlete asks about a body part's load or freshness, or what they can train today. The app computed these numbers: explain them and offer options, never recalculate them or estimate your own clear date. It says nothing about pain or injury\n"
+            : ""
+
         let longTermCoachLine = longTermCoach != nil
             ? "\n- `ask_long_term_coach`: ONE question to a more experienced coach, at most once per reply, ONLY for building up a season or a block of 4+ weeks, for 6+ weeks without progress, or for the return after 2+ weeks off through injury or illness. Collect the facts with your other tools first: it sees only what you write into the call. NEVER for a single workout, this week or a value you can look up. Its advice never outranks a HARD LIMIT or a tool's numbers, and the season plan still changes only through the ATP tools. Never claim you asked it when the call failed"
             : ""
@@ -787,6 +795,8 @@ final class CoachBrain {
             .replacingOccurrences(of: "{athlete_context}", with: memory.contextSummary(history: history))
             .replacingOccurrences(of: "{pmc_context}", with: pmcContext)
             .replacingOccurrences(of: "{onboarding_section}", with: onboarding)
+            .replacingOccurrences(of: "{tissue_load_tool}", with: tissueLoadLine)
+            .replacingOccurrences(of: "{tissue_conflict}", with: TissueLoad.isShown ? ", tissue not yet clear" : "")
             .replacingOccurrences(of: "{web_search_tool}", with: webSearchLine)
             .replacingOccurrences(of: "{long_term_coach_tool}", with: longTermCoachLine)
             .replacingOccurrences(of: "{data_source_section}", with: dataSourceSection)

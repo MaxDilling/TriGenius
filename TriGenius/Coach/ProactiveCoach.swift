@@ -102,8 +102,9 @@ enum ProactiveCoach {
     /// The hint about today's or tomorrow's hard session. The session of today that a
     /// short night already speaks about is left alone.
     @MainActor
-    static func tissueHint(_ input: TissueCardModel.Input, shortNight: Bool,
+    static func tissueHint(_ input: TissueCardModel.Input?, shortNight: Bool,
                            store: TrainingDataStore = .shared, now: Date = .now) -> TissueHint? {
+        guard let input else { return nil }
         let calendar = Calendar.current
         let today = WeekPlanner.hardSessions(from: now, to: now, store: store)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: now).map { WeekPlanner.hardSessions(from: $0, to: $0, store: store) } ?? []

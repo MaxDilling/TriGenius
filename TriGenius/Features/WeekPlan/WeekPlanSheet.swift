@@ -183,7 +183,7 @@ struct WeekPlanSheet: View {
         let pmc = PMCEngine.current()
         let atpPlan = ATPEngine.current(pmc: pmc)
         let layout = WeekPlanner.layout(weeklyStructure: CoachMemory().weeklyStructure, atpPlan: atpPlan,
-                                        tissue: TissueCardModel.Input.live(atpPlan: atpPlan).input, form: pmc.snapshot?.tsb)
+                                        tissue: TissueCardModel.Input.live(atpPlan: atpPlan)?.input, form: pmc.snapshot?.tsb)
         self.layout = layout
         guard !layout.slots.isEmpty else { return }
         do {

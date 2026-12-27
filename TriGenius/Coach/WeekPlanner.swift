@@ -310,7 +310,7 @@ final class WeekPlanner {
         let pmc = PMCEngine.current()
         let atpPlan = ATPEngine.current(pmc: pmc)
         let layout = Self.layout(weeklyStructure: CoachMemory().weeklyStructure, atpPlan: atpPlan,
-                                 tissue: TissueCardModel.Input.live(atpPlan: atpPlan).input, form: pmc.snapshot?.tsb, skippingFilled: true)
+                                 tissue: TissueCardModel.Input.live(atpPlan: atpPlan)?.input, form: pmc.snapshot?.tsb, skippingFilled: true)
         guard !layout.slots.isEmpty else { return }
         guard settings.canCoachAnswer else {
             automaticFailure = Failure.notSetUp.errorDescription

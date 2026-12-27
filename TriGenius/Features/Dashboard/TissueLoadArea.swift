@@ -26,6 +26,6 @@ struct TissueLoadArea: View {
         let inputs = Inputs()
         guard loaded != inputs else { return }
         loaded = inputs
-        input = TissueCardModel.Input.live(atpPlan: ATPEngine.current()).input
+        input = TissueCardModel.Input.live(atpPlan: ATPEngine.current())?.input
     }
 }

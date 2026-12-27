@@ -16,7 +16,7 @@ final class TrainingLoadToolHandler: CoachToolHandler {
         [
             ToolDefinition(
                 name: "get_training_load",
-                description: "Source-agnostic training-load & injury-risk summary derived from stored activities (works for both Garmin and Apple Health). Per sport: weekly volume and week-over-week ramp rate, longest session in the last 7 days vs the prior 30-day longest (the long-session progression check), long-session share of weekly volume, and average sessions/week. Plus acute (ATL, 7d) and chronic (CTL, 42d) load reported SEPARATELY with a week-over-week TSS step change — deliberately not a single ACWR ratio. For an athlete who trains strength, CTL, ATL and TSB are the sum of `endurance_part` (from TSS) and `strength_part` (from strength points: 3 per hard set). Strength points are not TSS: never add them to a TSS number. A strength session without recorded sets has no points: its TSS from heart rate counts in `strength_part` instead and is listed as `current_week_strength_tss_from_heart_rate` / `prior_week_strength_tss_from_heart_rate`, or as `current_week_strength_tss_entered` / `prior_week_strength_tss_entered` when the athlete entered it; `current_week_tss` and `prior_week_tss` are endurance only. Compare the season plan, a race's target CTL and the ramp rate with the total when `get_atp` says `strength_in_plan: true`, else with `endurance_part` only. For what fitness means on race day use `endurance_part`. `strength_volume` (only with recorded strength sets) counts this week's hard sets per muscle so far against the athlete's own average of the last 4 full weeks (a primary muscle counts 1, a secondary one 0.5), and pushing against pulling sets. It is training volume; whether a muscle is recovered is `get_tissue_load`. Use it to judge ramp/overload and long-session spikes before adjusting the plan.",
+                description: "Source-agnostic training-load & injury-risk summary derived from stored activities (works for both Garmin and Apple Health). Per sport: weekly volume and week-over-week ramp rate, longest session in the last 7 days vs the prior 30-day longest (the long-session progression check), long-session share of weekly volume, and average sessions/week. Plus acute (ATL, 7d) and chronic (CTL, 42d) load reported SEPARATELY with a week-over-week TSS step change — deliberately not a single ACWR ratio. For an athlete who trains strength, CTL, ATL and TSB are the sum of `endurance_part` (from TSS) and `strength_part` (from strength points: 3 per hard set). Strength points are not TSS: never add them to a TSS number. A strength session without recorded sets has no points: its TSS from heart rate counts in `strength_part` instead and is listed as `current_week_strength_tss_from_heart_rate` / `prior_week_strength_tss_from_heart_rate`, or as `current_week_strength_tss_entered` / `prior_week_strength_tss_entered` when the athlete entered it; `current_week_tss` and `prior_week_tss` are endurance only. Compare the season plan, a race's target CTL and the ramp rate with the total when `get_atp` says `strength_in_plan: true`, else with `endurance_part` only. For what fitness means on race day use `endurance_part`. `strength_volume` (only with recorded strength sets) counts this week's hard sets per muscle so far against the athlete's own average of the last 4 full weeks (a primary muscle counts 1, a secondary one 0.5), and pushing against pulling sets. It is training volume, not whether a muscle is recovered. Use it to judge ramp/overload and long-session spikes before adjusting the plan.",
                 parameters: [
                     "type": "object",
                     "properties": [
@@ -24,20 +24,21 @@ final class TrainingLoadToolHandler: CoachToolHandler {
                     ],
                     "required": []
                 ]
-            ),
-            ToolDefinition(
-                name: "get_tissue_load",
-                description: "Structural load per tissue group (muscle and tendon), computed by the app from completed and planned sessions, strength included. With `group`: that group in detail. Without: every group that is not clear today or has a planned conflict in `groups`, the names of all others in `clear_today`. Levels: 0 fresh, 1 light, 2 moderate, 3 loaded, 4 heavy; 0–1 means clear for hard work. `muscle_levels` / `tendon_levels` hold one morning level per day, starting today. `clear_on` is the first day the group is clear; when absent, it does not clear within the days shown. `drivers` are the past sessions that loaded it, `planned_affecting` the coming ones; `conflict: true` marks a planned load spike above the group's 30-day peak.",
-                parameters: [
-                    "type": "object",
-                    "properties": [
-                        "group": ["type": "string", "enum": TissueGroup.allCases.map(\.rawValue), "description": "One tissue group. Omit for the overview."]
-                    ],
-                    "required": []
-                ]
             )
-        ]
+        ] + (TissueLoad.isShown ? [Self.tissueLoadDefinition] : [])
     }
+
+    private static let tissueLoadDefinition = ToolDefinition(
+        name: "get_tissue_load",
+        description: "Structural load per tissue group (muscle and tendon), computed by the app from completed and planned sessions, strength included. With `group`: that group in detail. Without: every group that is not clear today or has a planned conflict in `groups`, the names of all others in `clear_today`. Levels: 0 fresh, 1 light, 2 moderate, 3 loaded, 4 heavy; 0–1 means clear for hard work. `muscle_levels` / `tendon_levels` hold one morning level per day, starting today. `clear_on` is the first day the group is clear; when absent, it does not clear within the days shown. `drivers` are the past sessions that loaded it, `planned_affecting` the coming ones; `conflict: true` marks a planned load spike above the group's 30-day peak.",
+        parameters: [
+            "type": "object",
+            "properties": [
+                "group": ["type": "string", "enum": TissueGroup.allCases.map(\.rawValue), "description": "One tissue group. Omit for the overview."]
+            ],
+            "required": []
+        ]
+    )
 
     func execute(name: String, arguments: [String: Any]) async throws -> String {
         switch name {
@@ -48,8 +49,7 @@ final class TrainingLoadToolHandler: CoachToolHandler {
     }
 
     private func tissueLoad(_ arguments: [String: Any]) throws -> String {
-        let input = TissueCardModel.Input.live(atpPlan: ATPEngine.current()).input
-        guard input.sessionCount > 0 else {
+        guard let input = TissueCardModel.Input.live(atpPlan: ATPEngine.current())?.input, input.sessionCount > 0 else {
             return "No tissue-load data yet — no recent session loads a tissue group. Sync activities first."
         }
         if let name = arguments["group"] as? String {
