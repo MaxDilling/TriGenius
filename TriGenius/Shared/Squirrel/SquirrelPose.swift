@@ -34,6 +34,8 @@ nonisolated struct SquirrelPose {
     var joy = 0.0
     /// The tail lies around the body instead of standing behind it.
     var isCurledUp = false
+    /// The front arm comes round from behind the body, from the elbow on before the belly.
+    var reachesAround = false
 
     /// This pose on its way to another.
     func blended(to other: SquirrelPose, by t: Double) -> SquirrelPose {
@@ -50,7 +52,8 @@ nonisolated struct SquirrelPose {
                             tilt: mix(tilt, other.tilt), turn: mix(turn, other.turn),
                             backLeg: mix(backLeg, other.backLeg), frontLeg: mix(frontLeg, other.frontLeg),
                             backArm: mix(backArm, other.backArm), frontArm: mix(frontArm, other.frontArm),
-                            acorn: held, lid: mix(lid, other.lid), joy: mix(joy, other.joy), isCurledUp: isCurledUp)
+                            acorn: held, lid: mix(lid, other.lid), joy: mix(joy, other.joy),
+                            isCurledUp: isCurledUp, reachesAround: reachesAround)
     }
 }
 
@@ -62,7 +65,7 @@ nonisolated extension SquirrelPose {
         backLeg: Leg(line: [(-8, -14.5, 12.5), (-6, -8, 7)], foot: (-5, -3.8, 0)),
         frontLeg: Leg(line: [(12, -13, 9), (15, -8, 6)], foot: (18, -3.8, 0)),
         backArm: [(-5, -32, 4.6), (-7, -23, 4.4), (2.5, -20, 4)], frontArm: [(18, -32, 4.6), (22, -23, 4.4), (15.5, -20, 4)],
-        acorn: (9, -24, 0))
+        acorn: (9, -24, 0), reachesAround: true)
 
     /// The week's acorn held up.
     static let proud = SquirrelPose(
@@ -85,7 +88,7 @@ nonisolated extension SquirrelPose {
         tail: ready.tail, body: ready.body, head: CGPoint(x: 7, y: -53), tilt: -5,
         backLeg: ready.backLeg, frontLeg: ready.frontLeg,
         backArm: [(-5, -32, 4.6), (-6, -22, 4.4), (5, -17.5, 4)], frontArm: [(18, -32, 4.6), (21, -22, 4.4), (12, -17.5, 4)],
-        acorn: (40, -7.5, 62))
+        acorn: (40, -7.5, 62), reachesAround: true)
 
     /// Hopping along with an acorn in its paws.
     static let carrying = SquirrelPose(

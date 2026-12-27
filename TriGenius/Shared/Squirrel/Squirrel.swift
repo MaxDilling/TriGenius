@@ -39,9 +39,11 @@ nonisolated struct Squirrel {
 
     private func draw(in c: GraphicsContext) {
         if !pose.isCurledUp { tail(c) }
-        torso(c)
-        // Between the paws, of the front arm only the paw before it.
+        // The front arm starts behind the body.
         c.fill(Line(pose.frontArm).outline, with: .color(coat.shade))
+        torso(c)
+        if pose.reachesAround { c.fill(Line(Array(pose.frontArm.dropFirst())).outline, with: .color(coat.shade)) }
+        // Between the paws, the front one is drawn before it below.
         if let acorn = pose.acorn { Self.acorn(in: c, at: CGPoint(x: acorn.x, y: acorn.y), angle: .degrees(acorn.angle)) }
         c.fill(Line(pose.backArm).outline, with: .color(coat.shade))
         for paw in [pose.backArm, pose.frontArm].compactMap(\.last) {
