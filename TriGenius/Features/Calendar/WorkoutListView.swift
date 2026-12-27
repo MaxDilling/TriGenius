@@ -14,7 +14,12 @@ struct WorkoutListView: View {
 
     @State private var didInitialScroll = false
 
-    private static let todayID = "today"
+    /// One type for all that can be on screen, or the scroll view reports only the weeks.
+    private enum Place: Hashable {
+        case today
+        case week(ActivityWeek.ID)
+    }
+
     private var filter: ActivityFilter { viewModel.listFilter }
 
     var body: some View {
@@ -22,15 +27,15 @@ struct WorkoutListView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                    ForEach(timeline.upcoming) { weekSection($0) }
-                    if !timeline.isEmpty { todayLine.id(Self.todayID) }
-                    ForEach(timeline.past) { weekSection($0) }
+                    ForEach(timeline.upcoming) { weekSection($0).id(Place.week($0.id)) }
+                    if !timeline.isEmpty { todayLine.id(Place.today) }
+                    ForEach(timeline.past) { weekSection($0).id(Place.week($0.id)) }
                 }
                 .scrollTargetLayout()
                 .padding(.horizontal, Theme.Spacing.l)
                 .padding(.bottom, Theme.Spacing.l)
             }
-            .onScrollTargetVisibilityChange(idType: ActivityWeek.ID.self, threshold: 0.1) { trackMonth($0) }
+            .onScrollTargetVisibilityChange(idType: Place.self, threshold: 0.1) { trackMonth($0) }
             .onAppear {
                 guard !didInitialScroll else { return }
                 didInitialScroll = true
@@ -53,15 +58,21 @@ struct WorkoutListView: View {
     private func scrollToToday(_ proxy: ScrollViewProxy, animated: Bool = false) {
         DispatchQueue.main.async {
             withAnimation(animated ? .snappy : nil) {
-                proxy.scrollTo(Self.todayID, anchor: UnitPoint(x: 0.5, y: 0.45))
+                proxy.scrollTo(Place.today, anchor: UnitPoint(x: 0.5, y: 0.45))
             }
         }
     }
 
-    private func trackMonth(_ visible: [ActivityWeek.ID]) {
+    private func trackMonth(_ visible: [Place]) {
+        let days = visible.map { place in
+            switch place {
+            case .today: Date.now
+            case .week(let id): id.weekStart
+            }
+        }
         let thisWeek = TrainingVolume.weekStart(of: .now)
-        guard let middle = visible.contains(where: { $0.weekStart == thisWeek }) ? .now
-                : visible.dropFirst(visible.count / 2).first?.weekStart,
+        guard let middle = days.contains(where: { TrainingVolume.weekStart(of: $0) == thisWeek }) ? .now
+                : days.dropFirst(days.count / 2).first,
               !Calendar.current.isDate(middle, equalTo: viewModel.listMonth, toGranularity: .month) else { return }
         viewModel.listMonth = middle
     }

@@ -93,8 +93,7 @@ struct DashboardView: View {
             }
         }
         #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .navigationBar)
+        .hidesNavigationBar()
         #endif
         // Unstructured Task so the sync survives the reloads it triggers along the way
         // (`trainingDataDidChange` fires mid-sync from the metrics ingest, re-rendering
@@ -264,15 +263,16 @@ struct DashboardView: View {
             withAnimation(.snappy) {
                 // The press that starts the edit mode may leave the section cut shorter
                 // than where the finger is.
-                self.drag = SectionDrag(section: section, order: visibleSections,
-                                        grab: min(max(location.y - frame.minY, 0), frame.height))
+                let grab = min(max(location.y - frame.minY, 0), frame.height)
+                self.drag = SectionDrag(section: section, order: visibleSections, grab: grab, start: location.y - grab)
             }
             return
         }
         guard drag.section == section, !drag.isLanding else { return }
         lifted.top = location.y - drag.grab
         drag.reorder(top: lifted.top, frames: frames.frames)
-        if drag.order != self.drag?.order { withAnimation(.snappy) { self.drag = drag } }
+        guard drag != self.drag else { return }
+        withAnimation(.snappy) { self.drag = drag }
     }
 
     private func dropSection() {

@@ -117,7 +117,7 @@ struct Chevron: View {
 /// A tab's top chrome: the screen title, big and leading, on the *same row* as its
 /// controls. Deliberately not `navigationBarTitleDisplayMode(.large)` — that puts
 /// the title on its own row below the controls, which reads as two unrelated
-/// bands. Tabs using this hide the navigation bar (`CalendarNavBar` builds its own
+/// bands. Tabs using this hide the bar (`hidesNavigationBar`; `CalendarNavBar` builds its own
 /// variant on the same metrics, which also holds its view switch).
 struct ScreenHeader<Controls: View>: View {
     private let title: String
@@ -144,6 +144,28 @@ struct ScreenHeader<Controls: View>: View {
         .frame(minHeight: Theme.Chrome.pillHeight)
     }
 }
+
+#if os(iOS)
+extension View {
+    /// For a tab with a header of its own; `unless` a pushed page needs the way back.
+    func hidesNavigationBar(unless isPushed: Bool = false) -> some View {
+        modifier(HiddenNavigationBar(isPushed: isPushed))
+    }
+}
+
+/// Under the iPad's top tab bar the navigation bar stays, empty: hidden, a page loses the
+/// tab bar's height from its safe area on the way back from a detail page.
+private struct HiddenNavigationBar: ViewModifier {
+    let isPushed: Bool
+    @Environment(\.tabBarPlacement) private var tabBarPlacement
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar(isPushed || tabBarPlacement == .topBar ? .visible : .hidden, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+#endif
 
 // MARK: - Card title
 

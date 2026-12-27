@@ -39,7 +39,7 @@ struct MoreView<Destination: View>: View {
         }
         .background(Color.appBackground)
         #if os(iOS)
-        .toolbar(.hidden, for: .navigationBar)
+        .hidesNavigationBar()
         #endif
         .navigationDestination(item: $router.moreArea, destination: destination)
         .sheet(isPresented: $showsEditor) { TabBarEditorView(settings: settings) }

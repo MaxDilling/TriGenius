@@ -498,7 +498,7 @@ struct CoachChatView: View {
         .task { viewModel.prewarm() }
         .background(Color.appBackground)
         #if os(iOS)
-        .toolbar(.hidden, for: .navigationBar)
+        .hidesNavigationBar()
         #endif
         .cloudConsentSheet(isPresented: $asksConsent, settings: settings, onBackendChanged: onBackendChanged) { afterConsent?() }
         .alert("Plan mode needs its own model", isPresented: $explainsPlanning) {

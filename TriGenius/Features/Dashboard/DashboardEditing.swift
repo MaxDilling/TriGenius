@@ -123,10 +123,17 @@ struct SectionDrag: Equatable {
     var order: [DashboardSection]
     /// From the finger to the section's top.
     let grab: CGFloat
+    /// The copy's top as it was lifted, until the finger moves on: Pinned folds up at that
+    /// moment, and the places that slide under a finger held still are not its choice.
+    var start: CGFloat?
     var isLanding = false
 
     /// Takes the place among the others that the middle of the copy at `top` has reached.
     mutating func reorder(top: CGFloat, frames: [DashboardSection: CGRect]) {
+        if let start {
+            guard abs(top - start) > holdTolerance else { return }
+            self.start = nil
+        }
         guard let height = frames[section]?.height else { return }
         let middle = top + height / 2
         let others = order.filter { $0 != section }
@@ -181,6 +188,8 @@ struct SectionGrip: View {
 
 /// How long a press takes to start the edit mode, as on the Home Screen.
 private nonisolated let editHold: TimeInterval = 0.5
+/// How far a finger that holds still may stray.
+private nonisolated let holdTolerance: CGFloat = 10
 
 /// Press and hold a pinned card to start editing; dragging it is up to `reorderable()`.
 struct HoldToEdit: ViewModifier {
@@ -234,7 +243,7 @@ private struct HoldAndDrag: UIGestureRecognizerRepresentable {
             isEditing = true
         case .began, .changed:
             if let start = context.coordinator.start {
-                guard hypot(location.x - start.x, location.y - start.y) > 10 else { return }
+                guard hypot(location.x - start.x, location.y - start.y) > holdTolerance else { return }
                 context.coordinator.start = nil
             }
             onChange(location)
@@ -296,7 +305,7 @@ private final class HoldRecognizer: UIGestureRecognizer {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         let location = location(in: nil)
-        if state == .possible, hypot(location.x - start.x, location.y - start.y) > 10 { state = .failed }
+        if state == .possible, hypot(location.x - start.x, location.y - start.y) > holdTolerance { state = .failed }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { end() }

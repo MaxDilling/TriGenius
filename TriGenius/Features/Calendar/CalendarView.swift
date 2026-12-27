@@ -71,8 +71,7 @@ struct CalendarView: View {
         .background(Color.appBackground)
         #if os(iOS)
         // Pushed from More it needs the bar's way back.
-        .toolbar(isPresented ? .visible : .hidden, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        .hidesNavigationBar(unless: isPresented)
         #endif
         .navigationDestination(item: $detail) { item in
             switch item {
@@ -350,12 +349,14 @@ private struct DayCell: View {
     private var isFirstOfMonth: Bool { Calendar.current.component(.day, from: day) == 1 }
 
     private var dayNumber: some View {
-        HStack(spacing: 3) {
+        // The number is centred in its circle's width, which keeps it apart from the month.
+        HStack(spacing: 0) {
             // At a month boundary, label the new month inline (Apple-style).
             if isFirstOfMonth {
                 Text(day.formatted(.dateTime.month(.abbreviated)))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.accentColor)
+                    .fixedSize()
             }
             Text("\(Calendar.current.component(.day, from: day))")
                 .font(.caption.weight(isToday ? .bold : .regular))
