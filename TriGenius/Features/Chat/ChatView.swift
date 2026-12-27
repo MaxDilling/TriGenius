@@ -408,6 +408,9 @@ struct CoachChatView: View {
     @State private var afterConsent: (() -> Void)?
     @State private var asksConsent = false
     @State private var explainsPlanning = false
+    @State private var introducesPlanning = false
+    /// Plan mode explains itself once, on the first tap that could turn it on.
+    @AppStorage("plan_mode_explained") private var knowsPlanning = false
     @State private var showsModelSettings = false
     private let onBackendChanged: () -> Void
 
@@ -449,6 +452,9 @@ struct CoachChatView: View {
     private func togglePlanning() {
         if viewModel.planModel == nil {
             explainsPlanning = true
+        } else if !knowsPlanning {
+            knowsPlanning = true
+            introducesPlanning = true
         } else {
             viewModel.isPlanning.toggle()
         }
@@ -506,6 +512,12 @@ struct CoachChatView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("It plans your season with a stronger model than the chat's, but both are set to the same one.")
+        }
+        .alert("Plan mode", isPresented: $introducesPlanning) {
+            Button("Turn On") { viewModel.isPlanning = true }
+            Button("Not Now", role: .cancel) {}
+        } message: {
+            Text("For the big questions: your season, the build-up to a race, the way back after a break. The coach answers with your stronger plan model, which takes longer and usually costs more.\n\nIt stays on for this chat until you tap the button again.")
         }
         .sheet(isPresented: $showsModelSettings) {
             NavigationStack {
@@ -1089,13 +1101,13 @@ private struct InputBar: View {
 
     private func planButton(_ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label("Plan", systemImage: "map")
-                .font(.subheadline.weight(.medium))
+            Label("Plan", systemImage: isPlanning ? "binoculars.fill" : "binoculars")
+                .labelStyle(.iconOnly)
+                .font(.body.weight(.medium))
                 .foregroundStyle(isPlanning ? Color.white : .primary)
-                .padding(.horizontal, Theme.Spacing.m)
-                .frame(minHeight: Self.rowHeight)
-                .background(isPlanning ? Color.blue : Color.appTertiaryBackground, in: .capsule)
-                .contentShape(.capsule)
+                .frame(width: Self.rowHeight, height: Self.rowHeight)
+                .background(isPlanning ? Color.blue : Color.appTertiaryBackground, in: .circle)
+                .contentShape(.circle)
         }
         .buttonStyle(.plain)
         .disabled(isResponding)
