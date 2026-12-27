@@ -8,6 +8,18 @@ import Foundation
 // takes the strongest.
 
 struct YearReview {
+    /// The year whose story the app offers by itself around `date`: from December 15 to the end of
+    /// January, nil the rest of the year.
+    static func featuredYear(on date: Date, calendar: Calendar = .current) -> Int? {
+        let day = calendar.dateComponents([.year, .month, .day], from: date)
+        guard let year = day.year, let month = day.month, let day = day.day else { return nil }
+        return switch month {
+        case 12 where day >= 15: year
+        case 1: year - 1
+        default: nil
+        }
+    }
+
     /// In the order they are told.
     enum Page: Hashable, CaseIterable, Sendable {
         case opening, hours, clock, distance, climb, routes, longest, record, newcomer, effort, week, row,

@@ -164,6 +164,7 @@ struct RootTabView: View {
         case .library: TemplateLibraryView(date: .now, isPresented: .constant(true))
         case .routes: RouteHeatDetailView(range: .oneYear)
         case .performance: PerformanceSettingsView(settings: settings)
+        case .yearReview: SeasonProgressView(year: YearReview.featuredYear(on: .now))
         }
     }
 }

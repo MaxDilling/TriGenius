@@ -8,6 +8,7 @@ enum AppArea: String, CaseIterable, Identifiable {
     case tissueLoad = "tissue_load"
     case settings
     case library, routes, performance
+    case yearReview = "year_review"
 
     var id: String { rawValue }
 
@@ -23,6 +24,7 @@ enum AppArea: String, CaseIterable, Identifiable {
         case .library: "Workout Library"
         case .routes: "Route Heatmap"
         case .performance: "Performance"
+        case .yearReview: "Year in Review"
         }
     }
 
@@ -38,6 +40,7 @@ enum AppArea: String, CaseIterable, Identifiable {
         case .library: "books.vertical"
         case .routes: "map"
         case .performance: "gauge.with.dots.needle.67percent"
+        case .yearReview: "sparkles.rectangle.stack"
         }
     }
 
@@ -52,7 +55,7 @@ enum AppArea: String, CaseIterable, Identifiable {
     /// four before it scrolls. The library is the calendar's inspector there, Performance a
     /// page of Settings.
     static var wideTabs: [AppArea] {
-        [.dashboard, .coach, .calendar, .statistics, .seasonPlan, .tissueLoad, .routes, .settings].filter(\.isOffered)
+        [.dashboard, .coach, .calendar, .statistics, .seasonPlan, .tissueLoad, .routes, .yearReview, .settings].filter(\.isOffered)
     }
 
     // MARK: Phone tab bar
@@ -83,7 +86,7 @@ enum AppArea: String, CaseIterable, Identifiable {
     static var moreGroups: [(title: String, areas: [AppArea])] {
         [
             ("Training", [.calendar, .seasonPlan, .library]),
-            ("Analysis", [.statistics, .performance, .tissueLoad, .routes].filter(\.isOffered)),
+            ("Analysis", [.statistics, .performance, .tissueLoad, .routes, .yearReview].filter(\.isOffered)),
             ("App", [.settings]),
         ]
     }

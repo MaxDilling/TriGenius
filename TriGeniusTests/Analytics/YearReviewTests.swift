@@ -11,6 +11,13 @@ private func date(_ year: Int, _ month: Int, _ day: Int) -> Date {
 private let today = date(2026, 3, 31).addingTimeInterval(15 * 3600)
 private let season = Season(year: 2026, today: today)
 
+@Test func theAppOffersTheYearFromMidDecemberToTheEndOfJanuary() {
+    #expect(YearReview.featuredYear(on: date(2026, 12, 14)) == nil)
+    #expect(YearReview.featuredYear(on: date(2026, 12, 15)) == 2026)
+    #expect(YearReview.featuredYear(on: date(2027, 1, 31)) == 2026)
+    #expect(YearReview.featuredYear(on: date(2027, 2, 1)) == nil)
+}
+
 @MainActor
 private func workout(_ day: Date, _ sport: String = "running", minutes: Double = 60, km: Double = 10,
                      name: String = "Session") -> ActivityListItem {

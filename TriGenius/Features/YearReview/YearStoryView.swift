@@ -80,22 +80,24 @@ struct YearStoryView: View {
     }
 }
 
-/// The way into the story, on top of the season page.
+/// The way into the story: on top of the season page, and around New Year on the dashboard.
 struct YearStoryCard: View {
-    let season: Season
+    let year: Int
+    /// Called once the story was watched or waved off; nil keeps the card for good.
+    var onDone: (() -> Void)?
     @State private var isPlaying = false
     #if os(iOS)
     @State private var isPartying = false
     #endif
 
-    private var isRunning: Bool { Calendar.current.component(.year, from: .now) == season.year }
+    private var isRunning: Bool { Calendar.current.component(.year, from: .now) == year }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
             Button { isPlaying = true } label: {
                 HStack(spacing: Theme.Spacing.l) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Your \(String(season.year)) as a Story").font(.headline)
+                        Text("Your \(String(year)) as a Story").font(.headline)
                         Text(isRunning ? "The year so far, page by page" : "The year, page by page").font(.subheadline)
                     }
                     Spacer(minLength: 0)
@@ -105,14 +107,22 @@ struct YearStoryCard: View {
                 }
                 .contentShape(.rect)
             }
-            #if os(iOS)
-            Button { isPartying = true } label: {
-                Label("Watch Together", systemImage: "person.2.fill").font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, Theme.Spacing.l)
-                    .frame(height: 36)
-                    .background(.white.opacity(0.2), in: .capsule)
+            HStack {
+                #if os(iOS)
+                Button { isPartying = true } label: {
+                    Label("Watch Together", systemImage: "person.2.fill").font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, Theme.Spacing.l)
+                        .frame(height: 36)
+                        .background(.white.opacity(0.2), in: .capsule)
+                }
+                #endif
+                Spacer(minLength: 0)
+                if let onDone {
+                    Button(action: onDone) {
+                        Text("Not Now").font(.subheadline).frame(height: 36).contentShape(.rect)
+                    }
+                }
             }
-            #endif
         }
         .buttonStyle(.plain)
         .foregroundStyle(.white)
@@ -120,10 +130,10 @@ struct YearStoryCard: View {
         .background { StoryBands(progress: 1).background(StoryGround.night) }
         .clipShape(.rect(cornerRadius: Theme.Radius.l, style: .continuous))
         #if os(iOS)
-        .fullScreenCover(isPresented: $isPlaying) { YearStoryView(year: season.year) }
-        .fullScreenCover(isPresented: $isPartying) { PartyView(year: season.year) }
+        .fullScreenCover(isPresented: $isPlaying, onDismiss: onDone) { YearStoryView(year: year) }
+        .fullScreenCover(isPresented: $isPartying, onDismiss: onDone) { PartyView(year: year) }
         #else
-        .sheet(isPresented: $isPlaying) { YearStoryView(year: season.year) }
+        .sheet(isPresented: $isPlaying, onDismiss: onDone) { YearStoryView(year: year) }
         #endif
     }
 }

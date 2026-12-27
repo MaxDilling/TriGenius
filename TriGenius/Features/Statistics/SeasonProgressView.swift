@@ -309,7 +309,7 @@ private struct SeasonDoneCard: View {
 
 struct SeasonProgressView: View {
     @Environment(CoachRouter.self) private var router
-    @State private var year = Calendar.current.component(.year, from: .now)
+    @State private var year: Int
     @State private var years: [Int] = []
     @State private var comparison: SeasonComparison?
     @State private var rescore: SeasonRescore?
@@ -318,6 +318,11 @@ struct SeasonProgressView: View {
     @State private var metric = SeasonMetric.hours
     /// Nil while they are being computed.
     @State private var markers: [SeasonMarker]?
+
+    /// Opens on `year`, else on the running one.
+    init(year: Int? = nil) {
+        _year = State(initialValue: year ?? Calendar.current.component(.year, from: .now))
+    }
 
     var body: some View {
         ScrollView {
@@ -329,7 +334,7 @@ struct SeasonProgressView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentCard()
                     } else {
-                        YearStoryCard(season: comparison.season)
+                        YearStoryCard(year: year)
                         did(comparison)
                     }
                     canDo(comparison.season)

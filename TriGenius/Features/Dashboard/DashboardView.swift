@@ -43,6 +43,8 @@ struct DashboardView: View {
     /// The section dropped last.
     @State private var landed: DashboardSection?
     @State private var frames = SectionFrames()
+    /// The last year whose story was watched or waved off here.
+    @AppStorage("year_story_done") private var doneStory = 0
     @State private var showsLayout = false
     @State private var showsWeekPlan = false
     @State private var isOnScreen = false
@@ -163,6 +165,7 @@ struct DashboardView: View {
                     }
                     if !isEditing { header }
                     milestoneCard
+                    yearStoryCard
                     sections
                     if !isEditing {
                         Button("Edit Dashboard") { isEditing = true }
@@ -402,6 +405,14 @@ struct DashboardView: View {
                 milestones.remove(milestone)
             }
             .transition(.opacity.combined(with: .scale(0.96)))
+        }
+    }
+
+    @ViewBuilder private var yearStoryCard: some View {
+        if let year = YearReview.featuredYear(on: .now), doneStory != year, !isEditing,
+           let first = TrainingDataStore.shared.firstWorkoutDate, Calendar.current.component(.year, from: first) <= year {
+            YearStoryCard(year: year) { withAnimation(.snappy) { doneStory = year } }
+                .transition(.opacity.combined(with: .scale(0.96)))
         }
     }
 
