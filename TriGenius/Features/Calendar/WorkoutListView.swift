@@ -153,7 +153,8 @@ struct WorkoutListView: View {
         if !week.id.isUpcoming, let sport = filter.sport, t.distanceKm > 0 {
             parts.append(sport.distanceLabel(t.distanceKm, decimals: 1))
         }
-        let isEstimated = week.items.contains { $0.plan?.isEstimated == true }
+        // As in a row: points are counted from sets, only TSS is estimated.
+        let isEstimated = week.items.contains { $0.plan?.isEstimated == true && $0.load.total > $0.load.strengthPoints }
         parts.append(t.load.sumLabel(approximate: week.id.isUpcoming && isEstimated))
         if filter != .all { parts.insert(filter.label, at: 0) }
         let line = parts.joined(separator: " · ")

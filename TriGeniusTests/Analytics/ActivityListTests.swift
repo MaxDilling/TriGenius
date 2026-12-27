@@ -119,7 +119,7 @@ private func sample() -> [ActivityListItem] {
     #expect(found.past.isEmpty)
 }
 
-/// In a recovery week the row keeps what is stored, the week counts what will be done. Only
+/// In a recovery week the row and the week both count what will be done. Only
 /// a plan still ahead is lightened, so the days follow the clock.
 @MainActor
 @Test func plannedTotals_countTheLighterSession() {
@@ -130,8 +130,8 @@ private func sample() -> [ActivityListItem] {
                                stepsJSON: #"[{"type": "interval", "duration_seconds": 3600}]"#)
     let plan = ActivityListItem(plan: record, recovery: recovery, thresholds: thresholds)
     #expect(plan.plan?.isLighter == true)
-    #expect(plan.durationMinutes == 60)
-    #expect(plan.load.tss == 60)
+    #expect(plan.durationMinutes == 40)                         // 60 × 0.65 = 39, to the next 5 minutes
     let totals = ActivityList.timeline([plan], filter: .all, query: "").upcoming[0].totals
-    #expect(totals.durationMinutes == 40)                       // 60 × 0.65 = 39, to the next 5 minutes
+    #expect(totals.durationMinutes == plan.durationMinutes)
+    #expect(totals.load.tss == plan.load.tss)
 }

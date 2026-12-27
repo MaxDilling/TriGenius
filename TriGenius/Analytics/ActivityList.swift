@@ -9,20 +9,12 @@ import Foundation
 // sport's legs, as in `TrainingVolume`.
 
 struct ActivityListItem: Identifiable, Sendable {
-    struct Amounts: Sendable {
-        var load: TrainingLoad
-        var distanceKm: Double
-        var durationMinutes: Double
-    }
-
     /// What only an open plan has.
     struct Plan: Sendable {
         let isEstimated: Bool
         let isDistanceEstimated: Bool
         let repeats: Bool
         let isLighter: Bool
-        /// The session as it will be done (`WorkoutRecord.expected`), which the totals count.
-        let expected: Amounts
     }
 
     let id: String
@@ -55,26 +47,23 @@ struct ActivityListItem: Identifiable, Sendable {
         searchText = Self.searchText(record, sports: contributions.map(\.family) + [family])
     }
 
-    /// An open plan, with its targets through the display bridge.
+    /// An open plan as it will be done (`WorkoutRecord.expected`), so that a row and its
+    /// week's total agree, with its targets through the display bridge.
     @MainActor
     init(plan record: WorkoutRecord, recovery: Set<Date>, thresholds: PerformanceSnapshot) {
         id = record.id
         start = record.date.addingTimeInterval(Double(record.startMinute ?? 0) * 60)
         name = record.name
         family = record.family
-        let distance = record.plannedDistance
-        durationMinutes = record.plannedDurationMinutes
-        distanceKm = (distance?.meters ?? 0) / 1000
-        load = record.plannedLoad
         let expected = record.expected(recovery, thresholds: thresholds)
+        let distance = expected.plannedDistance
+        durationMinutes = expected.plannedDurationMinutes
+        distanceKm = (distance?.meters ?? 0) / 1000
+        load = expected.plannedLoad
         contributions = expected.plannedContributions
         isMultisport = contributions.count > 1
         plan = Plan(isEstimated: record.isEstimatedTSS, isDistanceEstimated: distance?.source != .fixed,
-                    repeats: record.isRecurring, isLighter: record.isLighter(recovery),
-                    expected: expected === record
-                        ? Amounts(load: load, distanceKm: distanceKm, durationMinutes: durationMinutes)
-                        : Amounts(load: expected.plannedLoad, distanceKm: (expected.plannedDistance?.meters ?? 0) / 1000,
-                                  durationMinutes: expected.plannedDurationMinutes))
+                    repeats: record.isRecurring, isLighter: record.isLighter(recovery))
         searchText = Self.searchText(record, sports: contributions.map(\.family) + [family])
     }
 
@@ -93,11 +82,6 @@ struct ActivityListItem: Identifiable, Sendable {
             parts.append((plan?.isDistanceEstimated == true ? "~" : "") + family.distanceLabel(distanceKm))
         }
         return parts.joined(separator: " · ")
-    }
-
-    /// What the session adds to a total.
-    var counted: Amounts {
-        plan?.expected ?? Amounts(load: load, distanceKm: distanceKm, durationMinutes: durationMinutes)
     }
 }
 
@@ -191,14 +175,14 @@ enum ActivityList {
         var t = ActivityWeek.Totals()
         for item in items {
             guard let sport else {
-                t.load += item.counted.load
-                t.distanceKm += item.counted.distanceKm
-                t.durationMinutes += item.counted.durationMinutes
+                t.load += item.load
+                t.distanceKm += item.distanceKm
+                t.durationMinutes += item.durationMinutes
                 t.sessions += 1
                 continue
             }
             for c in item.contributions where c.family == sport {
-                t.load += item.isMultisport ? TrainingLoad(tss: c.tss) : item.counted.load
+                t.load += item.isMultisport ? TrainingLoad(tss: c.tss) : item.load
                 t.distanceKm += c.distanceKm
                 t.durationMinutes += c.durationMinutes
                 t.sessions += 1

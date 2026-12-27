@@ -397,6 +397,12 @@ final class CalendarViewModel {
 
     func isLighter(_ plan: WorkoutRecord) -> Bool { plan.isLighter(recoveryWeeks) }
 
+    /// The plan as it will be done, for the figures on its chip.
+    func expected(_ plan: WorkoutRecord) -> WorkoutRecord {
+        guard plan.awaitsDeload(recoveryWeeks) else { return plan }
+        return plan.expected(recoveryWeeks, thresholds: TrainingDataStore.shared.latestSnapshot())
+    }
+
     // MARK: - Reschedule
 
     /// Move a planned workout to `newDay` through the shared

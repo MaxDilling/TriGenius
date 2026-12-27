@@ -471,7 +471,7 @@ private struct DayHeaderCell: View, Equatable {
                 .contextMenu { WorkoutMenu(viewModel: viewModel, record: activity) }
         case .planned(let workout):
             AllDayPill(sport: workout.sport, title: workout.name,
-                       subtitle: Self.plannedMetadata(for: workout), kind: .planned, repeats: workout.isRecurring,
+                       subtitle: Self.plannedMetadata(for: viewModel.expected(workout)), kind: .planned, repeats: workout.isRecurring,
                        lighter: viewModel.isLighter(workout))
                 .contentShape(Rectangle())
                 .onTapGesture { onOpen(.planned(workout)) }
