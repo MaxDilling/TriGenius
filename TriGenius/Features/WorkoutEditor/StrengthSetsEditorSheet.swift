@@ -8,7 +8,8 @@ import SwiftUI
 // typed live to the library exercise it meant. Saving replaces the recorded
 // list through the override layer (`overrideStrengthSets`), so a resync keeps it.
 // A planned exercise nothing was recorded for is listed too, but its sets count as
-// done only once the athlete adds them.
+// done only once the athlete adds them, or says which recorded exercise it was
+// (`SetRow.plannedAs`).
 
 struct StrengthSetsEditorSheet: View {
     let activityId: String
@@ -118,7 +119,9 @@ struct StrengthSetsEditorSheet: View {
                 ExerciseThumbnail(exercise: exercise)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.title).font(.headline)
-                    if exercise == nil {
+                    if let planned = row.garminKey.flatMap({ StrengthSets.plannedCaptions(plan, performed: [row])[$0] }) {
+                        Text(planned).font(.caption).foregroundStyle(.secondary)
+                    } else if exercise == nil {
                         Text("Custom exercise · tap to match it to the library").font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -128,6 +131,13 @@ struct StrengthSetsEditorSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            if row.plannedAs != nil {
+                Button("Separate from Plan", systemImage: "scissors") {
+                    for i in sets.indices where sets[i].row.sameExercise(as: row) { sets[i].row.plannedAs = nil }
+                }
+            }
+        }
         .draggable(group[0].id.uuidString)
         .dropDestination(for: String.self) { dropped, _ in
             guard let moved = dropped.first.flatMap(UUID.init(uuidString:)) else { return false }
@@ -150,7 +160,24 @@ struct StrengthSetsEditorSheet: View {
                 sets += rows.map { EditableSet(row: $0) }
             }
             .buttonStyle(.borderless)
+            let candidates = StrengthSets.unplanned(planned: plan, performed: sets.map(\.row))
+            if candidates.count == 1 {
+                sameAs(candidates[0], planned: rows[0], title: "Same as \(candidates[0].title)")
+            } else if !candidates.isEmpty {
+                Menu("Same as…", systemImage: "link") {
+                    ForEach(candidates, id: \.self) { sameAs($0, planned: rows[0], title: $0.title, icon: nil) }
+                }
+            }
         }
+    }
+
+    private func sameAs(_ recorded: StrengthSets.SetRow, planned: StrengthSets.SetRow, title: String, icon: String? = "link") -> some View {
+        Button {
+            for i in sets.indices where sets[i].row.garminKey == recorded.garminKey { sets[i].row.plannedAs = planned.garminKey }
+        } label: {
+            if let icon { Label(title, systemImage: icon) } else { Text(title) }
+        }
+        .buttonStyle(.borderless)
     }
 
     private var columnHeader: some View {
@@ -209,6 +236,7 @@ struct StrengthSetsEditorSheet: View {
     /// Re-matches every set of the group, or appends one set per new exercise.
     private func picked(_ choices: [ExerciseChoice]) {
         func apply(_ choice: ExerciseChoice, to row: inout StrengthSets.SetRow) {
+            row.plannedAs = nil
             switch choice {
             case .library(let exercise):
                 row.identify(as: exercise)

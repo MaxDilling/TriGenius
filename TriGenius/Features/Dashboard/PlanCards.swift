@@ -13,11 +13,34 @@ struct FitnessVsPlanCard: View {
         NavigationLink { ATPView() } label: {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 CardHeader(title: model.namesEndurance ? "Endurance plan" : CTLTrendModel.title, color: Theme.Palette.fitness)
+                if let gap = model.gap {
+                    PlanGapLabel(gap: gap.ctl, band: gap.band).padding(.top, -Theme.Spacing.m)
+                }
                 CTLTrendChart(model: model)
             }
             .contentCard()
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// How far today's fitness is from the plan's. Within one week of max ramp (`band`) either
+/// side is fine. Further off in either direction is a warning: fitness above the plan means
+/// load rose faster than planned.
+struct PlanGapLabel: View {
+    let gap: Double
+    let band: Double
+
+    var body: some View {
+        let ctl = Int(gap.rounded())
+        HStack(spacing: 2) {
+            if ctl != 0 { Image(systemName: ctl < 0 ? "arrow.down" : "arrow.up") }
+            Text(ctl == 0 ? "On plan today" : "\(abs(ctl)) CTL \(ctl < 0 ? "below" : "above") plan today")
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(abs(gap) <= band ? Theme.Palette.success : Theme.Palette.warning)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
     }
 }
 

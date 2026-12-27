@@ -50,6 +50,9 @@ nonisolated enum StrengthSets {
         /// Rest after this set; nil where none follows.
         var rest: Rest?
         var effort: Effort?
+        /// The planned exercise (its `garminKey`) the athlete says a recorded set of another
+        /// name was. It pairs the set with the plan; what was trained stays the set's own exercise.
+        var plannedAs: String?
         /// The athlete's note on a planned exercise ("seat 4"), never a recorded set's.
         var note: String?
 
@@ -79,6 +82,9 @@ nonisolated enum StrengthSets {
             exerciseId.flatMap { ExerciseLibrary.find(id: $0)?.garminName } ?? exerciseName
         }
 
+        /// The key a recorded set finds its plan by.
+        var planKey: String? { plannedAs ?? garminKey }
+
         var title: String {
             if let exercise = exerciseId.flatMap(ExerciseLibrary.find(id:)) { return exercise.name }
             guard let name = exerciseName, !name.isEmpty else { return "Unnamed set" }
@@ -99,7 +105,7 @@ nonisolated enum StrengthSets {
         /// Same exercise as `other`, i.e. the two sets belong in one group.
         func sameExercise(as other: SetRow) -> Bool {
             exerciseId == other.exerciseId && exerciseName == other.exerciseName
-                && exerciseCategory == other.exerciseCategory
+                && exerciseCategory == other.exerciseCategory && plannedAs == other.plannedAs
         }
     }
 
@@ -315,7 +321,7 @@ nonisolated enum StrengthSets {
         let keys = children.compactMap(item).flatMap(\.lines).map { $0.set?.garminKey }
         guard !keys.isEmpty else { return nil }
         let done = zip(rows, rows.indices).prefix { row, index in
-            row.garminKey != nil && row.garminKey == keys[(index - rows.startIndex) % keys.count]
+            row.planKey != nil && row.planKey == keys[(index - rows.startIndex) % keys.count]
         }.map(\.0)
         let rounds = done.count / keys.count
         guard rounds >= 2 else { return nil }
@@ -352,7 +358,8 @@ nonisolated enum StrengthSets {
                        seconds: Coerce.double(set["duration_seconds"]),
                        weightKg: Coerce.double(set["weight_kg"]),
                        rest: Coerce.double(set["rest_seconds"]).map { .timed(seconds: $0) },
-                       effort: (set["effort"] as? String).flatMap(Effort.init))
+                       effort: (set["effort"] as? String).flatMap(Effort.init),
+                       plannedAs: entry["planned_as"] as? String)
             }
         }
     }
@@ -376,6 +383,7 @@ nonisolated enum StrengthSets {
                 if let id = row.exerciseId { entry["exercise_id"] = id }
                 if let name = row.exerciseName { entry["exercise_name"] = name }
                 if let category = row.exerciseCategory { entry["exercise_category"] = category }
+                if let plannedAs = row.plannedAs { entry["planned_as"] = plannedAs }
                 out.append(entry)
             }
             previous = row
@@ -413,7 +421,7 @@ nonisolated enum StrengthSets {
         for (index, row) in prescribed.enumerated() {
             if let key = row.garminKey { queues[key, default: []].append(index) }
         }
-        return performed.map { row in row.garminKey.flatMap { queues[$0]?.popFirst() } }
+        return performed.map { row in row.planKey.flatMap { queues[$0]?.popFirst() } }
     }
 
     /// A recorded session beside its plan: every recorded set in order, paired
@@ -432,7 +440,13 @@ nonisolated enum StrengthSets {
             return Line(set: row, plan: plan, isFlagged: plan.reps != nil && row.reps != plan.reps)
         }
         for (index, plan) in prescribed.enumerated() where !matched.contains(index) {
-            let last = plan.garminKey.flatMap { key in lines.lastIndex { ($0.set ?? $0.plan)?.garminKey == key } }
+            let last = plan.garminKey.flatMap { key in lines.lastIndex { ($0.set ?? $0.plan)?.planKey == key } }
+            var plan = plan
+            // Below sets of another name it stays in their group.
+            if let done = last.flatMap({ lines[$0].set ?? lines[$0].plan }), done.plannedAs != nil {
+                (plan.exerciseId, plan.exerciseName) = (done.exerciseId, done.exerciseName)
+                (plan.exerciseCategory, plan.plannedAs) = (done.exerciseCategory, done.plannedAs)
+            }
             lines.insert(Line(plan: plan), at: last.map { $0 + 1 } ?? lines.endIndex)
         }
         return lines
@@ -441,7 +455,7 @@ nonisolated enum StrengthSets {
     /// The planned exercises nothing was recorded for, each with its prescribed sets as a
     /// record holds them: without rests or a note, a library exercise by Garmin's key too.
     static func unrecorded(planned steps: [[String: Any]], performed: [SetRow]) -> [[SetRow]] {
-        let recorded = Set(performed.compactMap(\.garminKey))
+        let recorded = Set(performed.compactMap(\.planKey))
         var out: [[SetRow]] = []
         for plan in plannedSets(steps) {
             guard let key = plan.garminKey, !recorded.contains(key) else { continue }
@@ -451,5 +465,24 @@ nonisolated enum StrengthSets {
             if let index = out.firstIndex(where: { $0[0].sameExercise(as: row) }) { out[index].append(row) } else { out.append([row]) }
         }
         return out
+    }
+
+    /// By `garminKey`, the caption of each recorded exercise the plan has under another name.
+    static func plannedCaptions(_ steps: [[String: Any]], performed: [SetRow]) -> [String: String] {
+        let titles = Dictionary(plannedSets(steps).compactMap { row in row.garminKey.map { ($0, row.title) } }, uniquingKeysWith: { $1 })
+        return performed.reduce(into: [:]) { names, row in
+            if let key = row.garminKey, let title = row.plannedAs.flatMap({ titles[$0] }) { names[key] = "Planned as \(title)" }
+        }
+    }
+
+    /// The first set of every recorded exercise the plan doesn't have, one of which an
+    /// `unrecorded` one may be. An unnamed set isn't offered: naming it comes first.
+    static func unplanned(planned steps: [[String: Any]], performed: [SetRow]) -> [SetRow] {
+        let prescribed = Set(plannedSets(steps).compactMap(\.garminKey))
+        var seen: Set<String> = []
+        return performed.filter { row in
+            guard let key = row.garminKey, let planKey = row.planKey, !prescribed.contains(planKey) else { return false }
+            return seen.insert(key).inserted
+        }
     }
 }

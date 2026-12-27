@@ -24,6 +24,14 @@ struct CTLTrendModel: Codable, Equatable {
     /// Fitness also has a strength part the plan doesn't count, so the curve is named for
     /// what it is.
     var namesEndurance = false
+    /// Today's actual minus planned CTL; nil without a plan reaching today.
+    var gap: Gap?
+
+    struct Gap: Codable, Equatable {
+        var ctl: Double
+        /// `ATPPlan.maxRampRate`.
+        var band: Double
+    }
 
     /// Actual CTL from `start` (default: 15 days back) up to today, its projection
     /// over the next 7 days, the plan curve from `start` to 15 days ahead.
@@ -41,7 +49,8 @@ struct CTLTrendModel: Codable, Equatable {
             actual: counted.points.filter { $0.date >= start }.map(ctl),
             planned: (plan?.planCurve ?? []).filter { $0.date >= start && $0.date <= end }.map(ctl),
             forecast: counted.forecast.filter { $0.date <= forecastEnd }.map(ctl),
-            namesEndurance: pmc.hidesStrength(from: plan)
+            namesEndurance: pmc.hidesStrength(from: plan),
+            gap: plan.flatMap { plan in plan.fitnessGap(on: day).map { Gap(ctl: $0, band: plan.maxRampRate) } }
         )
     }
 }

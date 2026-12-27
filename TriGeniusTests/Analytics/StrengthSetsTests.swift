@@ -296,7 +296,25 @@ private func performedRounds(_ rounds: [(reps: Int, kg: Double?)]) -> [StrengthS
     #expect(missing.map { $0.map(\.reps) } == [[10, 11], [12]])
     #expect(missing[0] == [StrengthSets.SetRow(exerciseName: "Bauchmuskel Maschine", reps: 10, weightKg: 45),
                            StrengthSets.SetRow(exerciseName: "Bauchmuskel Maschine", reps: 11, weightKg: 45)])
+    #expect(StrengthSets.unplanned(planned: [custom], performed: performed).map(\.title) == ["Back squat"])
+    #expect(StrengthSets.unplanned(planned: [plannedExercise("back_squat", reps: [5])], performed: performed).isEmpty)
     // Once added, the sets pair with the plan and the exercise is no longer offered.
     #expect(StrengthSets.unrecorded(planned: [custom], performed: missing[0]).isEmpty)
     #expect(StrengthSets.unrecorded(planned: [plannedExercise("push_up", reps: [12])], performed: missing[1]).isEmpty)
+}
+
+@Test func aRecordedExerciseLinkedToAPlannedOneOfAnotherNamePairsWithIt() {
+    let custom: [String: Any] = ["type": "exercise", "exercise_name": "Bauchmuskel Maschine",
+                                 "sets": [["reps": 10, "weight_kg": 45.0], ["reps": 11, "weight_kg": 45.0]]]
+    var linked = performedExercise("PUSH_UP", reps: [9])
+    linked["planned_as"] = "Bauchmuskel Maschine"
+    let rows = StrengthSets.rows(performed: [linked])
+    #expect(StrengthSets.rows(performed: StrengthSets.entries(rows)) == rows)
+    let lines = StrengthSets.comparison(planned: [custom], performed: rows)
+    #expect(lines.map { $0.plan?.reps } == [10, 11])
+    #expect(lines.map { $0.set?.reps } == [9, nil])
+    #expect(lines.map(\.title) == ["Push-up", "Push-up"])
+    #expect(StrengthSets.unrecorded(planned: [custom], performed: rows).isEmpty)
+    #expect(StrengthSets.unplanned(planned: [custom], performed: rows).isEmpty)
+    #expect(StrengthSets.plannedCaptions([custom], performed: rows) == ["PUSH_UP": "Planned as Bauchmuskel Maschine"])
 }

@@ -345,7 +345,7 @@ struct ATPView: View {
                 Circle().fill(Theme.Palette.fitness).frame(width: 9, height: 9)
                 Text("\(Int(morning.ctl.rounded()))").font(.largeTitle.bold()).monospacedDigit()
                 Text("CTL").font(.subheadline).foregroundStyle(.secondary)
-                if let gap { gapLabel(gap, band: plan.maxRampRate) }
+                if let gap { PlanGapLabel(gap: gap, band: plan.maxRampRate).padding(.leading, Theme.Spacing.s) }
             }
             Text([race.name.isEmpty ? "Unnamed event" : race.name, "A race",
                   race.date.formatted(.dateTime.day().month(.abbreviated).year()),
@@ -365,19 +365,6 @@ struct ATPView: View {
             + " \(morning.endurance.tsb.rounded().formatted(.number.sign(strategy: .always(includingZero: false)).precision(.fractionLength(0))))"
         guard tss > 0 else { return line }
         return line + " · race \(legs.contains(where: \.isEstimated) ? "~" : "")\(Int(tss.rounded())) TSS"
-    }
-
-    /// Within one week of max ramp either side counts as on plan. Off it in either
-    /// direction is a warning: fitness above the plan means load rose faster than planned.
-    private func gapLabel(_ gap: Double, band: Double) -> some View {
-        let onPlan = abs(gap) <= band
-        return HStack(spacing: 2) {
-            if !onPlan { Image(systemName: gap < 0 ? "arrow.down" : "arrow.up") }
-            Text(onPlan ? "on plan today" : "\(Int(abs(gap).rounded())) \(gap < 0 ? "below" : "above") plan today")
-        }
-        .font(.subheadline.weight(.semibold))
-        .foregroundStyle(onPlan ? Theme.Palette.success : Theme.Palette.warning)
-        .padding(.leading, Theme.Spacing.s)
     }
 
     private var emptyHint: some View {

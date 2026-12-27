@@ -531,10 +531,11 @@ struct TrainingDetailView: View {
         let rows = StrengthSets.rows(performed: (details["strength"] as? [String: Any])?["exercises"] as? [[String: Any]] ?? [])
         if !rows.isEmpty {
             let corrected = record.completedActivityId.hasPrefix("app:") || record.overridesJSON.jsonObject?["strength"] != nil
-            let lines = StrengthSets.comparison(planned: WorkoutPayloadBuilder.parseSteps(record.stepsJSON) ?? [],
-                                                performed: rows)
+            let plan = WorkoutPayloadBuilder.parseSteps(record.stepsJSON) ?? []
+            let lines = StrengthSets.comparison(planned: plan, performed: rows)
                 .map { corrected ? StrengthSets.Line(set: $0.set, plan: $0.plan) : $0 }
-            ExerciseSetsCard(blocks: [StrengthSets.Block(items: [.exercise(lines)])]) { editingSets = rows }
+            ExerciseSetsCard(blocks: [StrengthSets.Block(items: [.exercise(lines)])],
+                             captions: StrengthSets.plannedCaptions(plan, performed: rows)) { editingSets = rows }
         }
     }
 }
