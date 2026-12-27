@@ -124,7 +124,7 @@ struct CalendarView: View {
             if showsLibrary(asColumn: true).wrappedValue {
                 HStack(spacing: 0) {
                     Divider()
-                    library.frame(width: 300).background(.background)
+                    library.frame(width: 300).background(Color.appBackground)
                 }
                 .transition(.move(edge: .trailing))
             }

@@ -47,21 +47,39 @@ struct TemplateLibraryView: View {
     /// navigation bar is hidden.
     private var column: some View {
         VStack(spacing: 0) {
+            #if os(macOS)
             HStack(spacing: Theme.Spacing.m) {
                 Text("Library").font(.headline)
                 Spacer()
                 buttons
             }
             .labelStyle(.iconOnly)
-            #if os(macOS)
             .buttonStyle(.borderless)
-            #else
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            #endif
             .padding(.horizontal, Theme.Spacing.l)
             .padding(.vertical, Theme.Spacing.m)
             list
+            #else
+            // The calendar header's metrics, so the two rows of buttons are one line.
+            ScreenHeader("Library") {
+                Group {
+                    Button { editor = .template(nil) } label: { Image(systemName: "plus").headerSegment() }
+                        .accessibilityLabel("New Template")
+                    Button { isPresented = false } label: { Image(systemName: "xmark").headerSegment() }
+                        .accessibilityLabel("Close")
+                }
+                .buttonStyle(.plain)
+                .font(.body.weight(.medium))
+                .headerPill()
+            }
+            .padding(.horizontal, Theme.Spacing.l)
+            .padding(.vertical, Theme.Spacing.s)
+            list
+                // The list's own margins come from the screen's edges, which the column
+                // only touches on one side.
+                .contentMargins(.horizontal, Theme.Spacing.l, for: .scrollContent)
+                .contentMargins(.top, Theme.Spacing.s, for: .scrollContent)
+                .scrollContentBackground(.hidden)
+            #endif
         }
     }
 
