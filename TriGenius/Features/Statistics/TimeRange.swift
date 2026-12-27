@@ -63,7 +63,7 @@ enum TimeRange: String, CaseIterable, Identifiable {
     }
 }
 
-/// The range as a menu, for a screen whose segmented control already switches views.
+/// The range as a menu, so that it never looks like a view switch.
 struct RangeMenu: View {
     @Binding var range: TimeRange
 
@@ -85,22 +85,8 @@ struct RangeMenu: View {
 }
 
 extension View {
-    /// The screen-wide range, pinned rather than scrolling with the content: it governs
-    /// every chart below, and those run far enough that a control scrolling out of reach
-    /// is friction. On macOS it sits centred on the title's row, as in Calendar; elsewhere
-    /// that row is too narrow, so it runs full width beneath it, as in Apple Health.
-    func rangeBar(_ range: Binding<TimeRange>) -> some View {
-        #if os(macOS)
-        toolbar {
-            SegmentedToolbarItem("Range", placement: .principal, selection: range,
-                                 options: TimeRange.allCases, label: \.rawValue)
-        }
-        #else
-        safeAreaBar(edge: .top) {
-            SegmentedPicker("Range", selection: range, options: TimeRange.allCases, fill: true, label: \.rawValue)
-                .padding(.horizontal, Theme.Spacing.l)
-                .padding(.bottom, Theme.Spacing.s)
-        }
-        #endif
+    /// The range of the whole screen, in its toolbar.
+    func rangeMenu(_ range: Binding<TimeRange>) -> some View {
+        toolbar { ToolbarItem(placement: .primaryAction) { RangeMenu(range: range) } }
     }
 }

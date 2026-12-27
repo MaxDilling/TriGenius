@@ -21,6 +21,8 @@ struct PowerCurveDetailView: View {
                     Text("No cycling power data in this range.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 } else {
+                    SegmentedPicker("Scale", selection: $scale, options: CurveScale.allCases, label: \.label)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                     PowerCurveChart(model: PowerCurveModel(points: points, cpModel: cpModel),
                                     scale: scale, height: 260)
                 }
@@ -43,10 +45,7 @@ struct PowerCurveDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .rangeBar($range)
-        .toolbar {
-            SegmentedToolbarItem("Scale", selection: $scale, options: CurveScale.allCases, label: \.label)
-        }
+        .rangeMenu($range)
         .task(id: range) {
             snapshot = TrainingDataStore.shared.latestSnapshot()
             points = PowerCurve.aggregate(records: TrainingDataStore.shared.activities(

@@ -24,8 +24,6 @@ struct SummaryTile: View {
     var status: String?
     /// The sparkline, already cut to the window the tile summarises.
     var series: [MetricPoint] = []
-    /// A trend drawn over `series`, which then fades behind it.
-    var trendLine: [MetricPoint]?
     /// A series to compare with, on the same dates, as a grey line behind `series`.
     var reference: [MetricPoint] = []
     /// The smallest value span the sparkline's height stands for.
@@ -107,11 +105,7 @@ struct SummaryTile: View {
                 SparkPath(points: reference.map(unit))
                     .stroke(Theme.Palette.plan.opacity(0.45), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 SparkPath(points: readings)
-                    .stroke(color.opacity(trendLine == nil ? 1 : 0.35), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-                if let trendLine {
-                    SparkPath(points: trendLine.map(unit))
-                        .stroke(color, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-                }
+                    .stroke(color, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 if let hovered {
                     let at = unit(hovered)
                     SparkPath(points: [CGPoint(x: at.x, y: 0), CGPoint(x: at.x, y: 1)])

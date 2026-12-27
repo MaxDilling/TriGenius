@@ -43,7 +43,7 @@ struct RouteHeatDetailView: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .rangeBar($range)
+            .rangeMenu($range)
             .task(id: range) { lines = await StreamCache.routeLines(since: range.start()) }
     }
 }

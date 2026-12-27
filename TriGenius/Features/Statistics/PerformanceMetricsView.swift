@@ -55,12 +55,10 @@ struct PerformanceMetric: Identifiable {
 
     var id: String { key }
 
-    /// Recovery signals are noisy day to day, so their trend — the delta and the line
-    /// drawn over the readings — runs on the trailing 7-day mean. Taken over the whole
-    /// history before cutting to `range`, so the window's first days average a full
-    /// week too. Nil where the readings already are the trend.
-    func trendLine(_ points: [MetricPoint], in range: TimeRange) -> [MetricPoint]? {
-        group == .recovery ? MetricPoint.rollingMeans(points).filter { range.contains($0.date) } : nil
+    /// Recovery signals are noisy day to day, so they are read by their level. Nil where
+    /// the readings already are the trend.
+    func level(_ points: [MetricPoint], in range: TimeRange, average: Int) -> SignalLevel? {
+        group == .recovery ? SignalLevel(points, from: range.start(), average: average, minChange: minDelta) : nil
     }
 
     /// The markers shown, in priority order. CSS / LT thresholds are stored as
@@ -112,10 +110,10 @@ struct PerformanceMetric: Identifiable {
         // Recovery (daily wellness signals)
         PerformanceMetric(key: "resting_hr", title: "Resting HR", group: .recovery, accent: Theme.Palette.recovery,
                           unit: "bpm", storageUnit: "bpm", format: intFormat, parse: doubleParse, higherIsBetter: false,
-                          about: "Your resting heart rate is how fast your heart beats when you are completely relaxed. Endurance training makes your heart stronger, so it pumps more blood per beat and needs fewer beats at rest — resting HR usually drops slowly as your fitness improves. If it is several beats higher than usual for a few days, your body may be tired, getting sick or stressed — a good time to take it easy. Single days jump around, so the bold line shows your 7-day average."),
+                          about: "Your resting heart rate is how fast your heart beats when you are completely relaxed. Endurance training makes your heart stronger, so it pumps more blood per beat and needs fewer beats at rest — resting HR usually drops slowly as your fitness improves. If it is several beats higher than usual for a few days, your body may be tired, getting sick or stressed — a good time to take it easy. Single days jump around, so the line shows an average."),
         PerformanceMetric(key: "hrv_overnight", title: "HRV (Overnight)", group: .recovery, accent: Theme.Palette.recovery,
                           unit: "ms", storageUnit: "ms", format: intFormat, parse: doubleParse, higherIsBetter: true,
-                          about: "HRV (heart rate variability) is how much the time between consecutive heartbeats varies, measured while you sleep. It reflects your autonomic nervous system: when its \"rest and recover\" side (parasympathetic) is in charge, the gaps vary more and HRV is high; hard training, illness, stress or alcohol shift it toward \"fight or flight\" (sympathetic) and HRV drops. A value in your usual range means you are ready for hard training; a clear drop means your body needs rest. HRV differs a lot between people, so only compare it with your own values; the bold line shows your 7-day average."),
+                          about: "HRV (heart rate variability) is how much the time between consecutive heartbeats varies, measured while you sleep. It reflects your autonomic nervous system: when its \"rest and recover\" side (parasympathetic) is in charge, the gaps vary more and HRV is high; hard training, illness, stress or alcohol shift it toward \"fight or flight\" (sympathetic) and HRV drops. A value in your usual range means you are ready for hard training; a clear drop means your body needs rest. HRV differs a lot between people, so only compare it with your own values; the line shows an average."),
         PerformanceMetric(key: "sleep_score", title: "Sleep Score", group: .recovery, accent: Theme.Palette.recovery,
                           unit: "", storageUnit: "", format: intFormat, parse: doubleParse, higherIsBetter: true,
                           about: "A score from 0 to 100 your watch gives each night, based on how long you slept, how much time you spent in deep and REM sleep, and how restless you were. Every manufacturer calculates it differently, so look at the trend rather than single nights. Several poor nights in a row mean your body recovers less from training."),
@@ -188,6 +186,15 @@ struct PerformanceMetric: Identifiable {
         (point.isEstimated && point.isProvisional ? "~" : "") + format(point.value)
     }
 
+    /// One reading with its day, beside the average it is part of.
+    func reading(_ point: MetricPoint) -> String {
+        let calendar = Calendar.current
+        let day = calendar.isDateInToday(point.date) ? "Today"
+            : calendar.isDateInYesterday(point.date) ? "Yesterday"
+            : point.date.formatted(.dateTime.day().month(.abbreviated))
+        return "\(day): \(display(point))"
+    }
+
     /// Catalog lookup by stored key — validates a chat card token's `key`.
     static func metric(for key: String) -> PerformanceMetric? {
         all.first { $0.key == key }
@@ -234,7 +241,7 @@ struct MarkerGrid: View {
 
 // MARK: - Trend math
 
-/// First-to-last change of a metric's trend within a range, in the unit the marker shows,
+/// First-to-last change of a metric within a range, in the unit the marker shows,
 /// plus where its arrow points. Shared by the card and the detail view so the delta is
 /// computed identically everywhere.
 private struct MetricDelta {
@@ -243,9 +250,12 @@ private struct MetricDelta {
     /// faster although the seconds beside it went down.
     let isRise: Bool
 
-    init(metric: PerformanceMetric, points: [MetricPoint], range: TimeRange) {
-        let points = metric.trendLine(points, in: range) ?? points.filter { range.contains($0.date) }
-        guard let first = points.first?.value, let last = points.last?.value, first > 0, last > 0 else {
+    /// With a `level`, the change of it, and none unless that is real.
+    init(metric: PerformanceMetric, points: [MetricPoint], level: SignalLevel?, range: TimeRange) {
+        let points = points.filter { range.contains($0.date) }
+        let ends = level.map { $0.isReal ? $0.change.map { ($0.before, $0.recent) } : nil }
+            ?? points.first.flatMap { first in points.last.map { (first.value, $0.value) } }
+        guard let (first, last) = ends, first > 0, last > 0 else {
             (delta, isRise) = (0, false)
             return
         }
@@ -267,21 +277,27 @@ struct MetricCard: View {
     let metric: PerformanceMetric
     let points: [MetricPoint]
     let range: TimeRange
+    @AppStorage(SignalLevelPanel.averageKey) private var averageDays = SignalLevel.days
 
     var body: some View {
-        let recent = points.filter { range.contains($0.date) }
-        let trend = MetricDelta(metric: metric, points: points, range: range)
+        let level = metric.level(points, in: range, average: averageDays)
+        let trend = MetricDelta(metric: metric, points: points, level: level, range: range)
+        let average = level?.line.last
         NavigationLink {
             MetricDetailView(metric: metric, points: points, range: range)
         } label: {
             SummaryTile(title: metric.title, color: metric.accent,
                         date: metric.group == .recovery ? nil : points.last?.date,
-                        value: points.last.map(metric.display) ?? "—", unit: metric.unit,
+                        value: (average ?? points.last).map(metric.display) ?? "—",
+                        unit: average == nil ? metric.unit : "\(metric.unit) avg".trimmingCharacters(in: .whitespaces),
                         delta: trend.deltaText(metric).map {
                             .init(value: $0, isRise: trend.isRise, color: metric.color(isRise: trend.isRise))
                         },
-                        series: recent, trendLine: metric.trendLine(points, in: range),
-                        minSpan: metric.storedMinSpan(around: points.last?.value ?? 0), display: metric.display)
+                        status: average == nil ? nil : points.last.map(metric.reading),
+                        series: level?.line ?? points.filter { range.contains($0.date) },
+                        minSpan: level?.usual.map { $0.upperBound - $0.lowerBound }
+                            ?? metric.storedMinSpan(around: points.last?.value ?? 0),
+                        display: metric.display)
         }
         .buttonStyle(.plain)
     }
@@ -296,6 +312,7 @@ struct MetricDetailView: View {
     let points: [MetricPoint]
 
     @State private var range: TimeRange
+    @AppStorage(SignalLevelPanel.averageKey) private var averageDays = SignalLevel.days
     @State private var scrubDate: Date?
     @State private var manualEntries: [MetricPoint] = []
     @State private var showAdd = false
@@ -314,8 +331,6 @@ struct MetricDetailView: View {
         points.filter { range.contains($0.date) }
     }
 
-    private var trend: MetricDelta { MetricDelta(metric: metric, points: points, range: range) }
-
     private var scrubbedPoint: MetricPoint? {
         scrubDate.flatMap { date in curve.first { $0.date == date } }
     }
@@ -332,9 +347,13 @@ struct MetricDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                readout
-                chart
-                stats
+                if let level = metric.level(points, in: range, average: averageDays) {
+                    SignalLevelPanel(metric: metric, readings: visiblePoints, level: level, range: range)
+                } else {
+                    readout
+                    chart
+                    stats
+                }
                 if visiblePoints.contains(where: \.isEstimated) {
                     MarkerWorkoutsSection(metric: metric, workouts: rankedWorkouts, showsAll: $showsAllWorkouts)
                 }
@@ -352,7 +371,7 @@ struct MetricDetailView: View {
         #if !os(macOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .rangeBar($range)
+        .rangeMenu($range)
         .toolbar {
             if metric.group == .performance {
                 ToolbarItem(placement: .primaryAction) {
@@ -412,6 +431,7 @@ struct MetricDetailView: View {
     /// reading on its own day.
     private var readout: some View {
         let scrubbed = scrubbedPoint
+        let trend = MetricDelta(metric: metric, points: points, level: nil, range: range)
         return VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Circle().fill(metric.accent).frame(width: 9, height: 9)
@@ -492,18 +512,13 @@ struct MetricDetailView: View {
                         LineMark(x: .value("Date", p.date), y: .value("Value", p.value),
                                  series: .value("Stretch", stretch.id))
                             .interpolationMethod(.linear)
-                            .foregroundStyle(metric.accent.opacity(metric.group == .recovery ? 0.35 : 1))
+                            .foregroundStyle(metric.accent)
                             // A stand-in for the estimate, or an estimate still calibrating
                             // or resting on thin or old evidence, is not our reading;
                             // drawn solid it is indistinguishable from one.
                             .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round,
                                                    dash: stretch.isProvisional ? [1, 4] : []))
                     }
-                }
-                ForEach(metric.trendLine(points, in: range) ?? []) { p in
-                    LineMark(x: .value("Date", p.date), y: .value("Value", p.value), series: .value("Stretch", -1))
-                        .foregroundStyle(metric.accent)
-                        .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
                 }
                 ForEach(curve) { p in
                     AreaMark(x: .value("Date", p.date), y: .value("Value", p.value))

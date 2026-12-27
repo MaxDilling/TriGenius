@@ -14,28 +14,39 @@ extension PaceCurve.Basis {
 
 struct PaceCurveDetailView: View {
     @State var range: TimeRange
-    /// Nil while it is being computed.
+    /// Nil until the first one is computed. It stays on screen while the next one loads.
     @State private var curve: PaceCurve.Curve?
+    /// What `curve` was computed for.
+    @State private var loaded: Shown?
     @AppStorage(PaceCurve.Basis.storageKey) private var basis = PaceCurve.Basis.gradeAdjusted
     @State private var scale = CurveScale.log
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                SegmentedPicker("Pace", selection: $basis, options: PaceCurve.Basis.allCases, fill: true, label: \.label)
-                if let curve {
-                    if curve.points.isEmpty {
-                        Text(PaceCurveDetailView.emptyText(curve))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    } else {
-                        PaceCurveChart(points: curve.points, scale: scale, height: 260)
+                HStack(spacing: Theme.Spacing.m) {
+                    SegmentedPicker("Pace", selection: $basis, options: PaceCurve.Basis.allCases, label: \.label)
+                    Spacer(minLength: 0)
+                    SegmentedPicker("Scale", selection: $scale, options: CurveScale.allCases, label: \.label)
+                }
+                if let curve, let loaded {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                        if curve.points.isEmpty {
+                            Text(PaceCurveDetailView.emptyText(curve))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        } else {
+                            PaceCurveChart(points: curve.points, scale: scale, height: 260)
+                        }
+                        if !curve.notLoaded.isEmpty { notLoadedCard(curve.notLoaded) }
+                        if !curve.points.isEmpty {
+                            SectionHeading(loaded.basis == .actual ? "Best times" : "Best times on the flat")
+                            bestTimes(curve.points)
+                        }
+                        if !curve.leftOut.isEmpty { leftOutNote(curve.leftOut) }
                     }
-                    if !curve.notLoaded.isEmpty { notLoadedCard(curve.notLoaded) }
-                    if !curve.points.isEmpty {
-                        SectionHeading(basis == .actual ? "Best times" : "Best times on the flat")
-                        bestTimes(curve.points)
-                    }
-                    if !curve.leftOut.isEmpty { leftOutNote(curve.leftOut) }
+                    // A load long enough to notice shows that these are not the new times yet.
+                    .opacity(loaded == shown ? 1 : 0.35)
+                    .animation(loaded == shown ? nil : .easeOut(duration: 0.2).delay(0.3), value: loaded == shown)
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 260)
                 }
@@ -59,14 +70,8 @@ struct PaceCurveDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .rangeBar($range)
-        .toolbar {
-            SegmentedToolbarItem("Scale", selection: $scale, options: CurveScale.allCases, label: \.label)
-        }
-        .task(id: Shown(range: range, basis: basis)) {
-            curve = nil
-            await load()
-        }
+        .rangeMenu($range)
+        .task(id: shown) { await load() }
         .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in Task { await load() } }
     }
 
@@ -74,11 +79,13 @@ struct PaceCurveDetailView: View {
         let range: TimeRange, basis: PaceCurve.Basis
     }
 
+    private var shown: Shown { Shown(range: range, basis: basis) }
+
     private func load() async {
-        let shown = Shown(range: range, basis: basis), store = TrainingDataStore.shared
+        let requested = shown, store = TrainingDataStore.shared
         let new = basis == .actual ? store.paceCurve(from: range.start(), to: .now)
             : await store.gradeAdjustedPaceCurve(from: range.start(), to: .now)
-        if !Task.isCancelled, shown == Shown(range: range, basis: basis) { curve = new }
+        if !Task.isCancelled, requested == shown { (curve, loaded) = (new, requested) }
     }
 
     static func emptyText(_ curve: PaceCurve.Curve) -> String {

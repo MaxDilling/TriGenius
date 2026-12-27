@@ -66,7 +66,7 @@ struct PMCDetailView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .rangeBar($range)
+        .rangeMenu($range)
         .task { plan = ATPEngine.current() }
     }
 }

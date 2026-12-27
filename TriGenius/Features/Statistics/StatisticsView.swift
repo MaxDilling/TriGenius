@@ -56,8 +56,8 @@ struct StatisticsView: View {
             SegmentedToolbarItem("View", placement: .principal, selection: $mode,
                                  options: Mode.allCases, label: \.rawValue)
             #endif
-            ToolbarItem(placement: .primaryAction) { RangeMenu(range: $viewModel.range) }
         }
+        .rangeMenu($viewModel.range)
         .sheet(isPresented: $showAdd) { ManualMetricEntryView() }
         .task { await viewModel.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in
