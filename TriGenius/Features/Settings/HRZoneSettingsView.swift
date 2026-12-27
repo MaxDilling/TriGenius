@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings → Performance → Heart Rate Zones: the zone model, and the bounds it gives the
+/// Settings → Thresholds & Zones → Heart Rate Zones: the zone model, and the bounds it gives the
 /// athlete — which are typed right there for a set of their own.
 struct HRZoneSettingsView: View {
     @ObservedObject var settings: AppSettings

@@ -1,8 +1,8 @@
 import SwiftUI
 
-// MARK: - Performance page
+// MARK: - Thresholds & Zones
 
-/// Settings → Performance: every physiological marker at its current value, one row
+/// Settings → Thresholds & Zones: every physiological marker at its current value, one row
 /// each, marked with where the number comes from. A row opens the marker's detail
 /// page, which carries its history, its manual entries and — where the app can work
 /// the value out itself — the calculation switch (`MetricCalculationSection`).
@@ -40,7 +40,7 @@ struct PerformanceSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .navigationTitle("Performance")
+        .navigationTitle("Thresholds & Zones")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif

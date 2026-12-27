@@ -34,7 +34,7 @@ struct SettingsView: View {
                 row("Coach's Notebook", icon: "book.closed", value: memory.userProfile.name) {
                     CoachNotebookView(memory: memory, settings: settings)
                 }
-                row("Performance", icon: "gauge.with.dots.needle.67percent") {
+                row("Thresholds & Zones", icon: "gauge.with.dots.needle.67percent") {
                     PerformanceSettingsView(settings: settings)
                 }
                 row("Sports & Targets", icon: "chart.pie", value: sportsValue) {

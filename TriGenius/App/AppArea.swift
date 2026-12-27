@@ -23,7 +23,7 @@ enum AppArea: String, CaseIterable, Identifiable {
         case .settings: "Settings"
         case .library: "Workout Library"
         case .routes: "Route Heatmap"
-        case .performance: "Performance"
+        case .performance: "Thresholds & Zones"
         case .yearReview: "Year in Review"
         }
     }
@@ -52,8 +52,8 @@ enum AppArea: String, CaseIterable, Identifiable {
                                   .seasonPlan, .tissueLoad, .settings]
 
     /// The iPad's and the Mac's, which have no More page. The iPad's top bar shows the first
-    /// four before it scrolls. The library is the calendar's inspector there, Performance a
-    /// page of Settings.
+    /// four before it scrolls. The library is the calendar's inspector there, Thresholds &
+    /// Zones a page of Settings.
     static var wideTabs: [AppArea] {
         [.dashboard, .coach, .calendar, .statistics, .seasonPlan, .tissueLoad, .routes, .yearReview, .settings].filter(\.isOffered)
     }

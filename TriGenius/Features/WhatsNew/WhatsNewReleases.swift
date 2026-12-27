@@ -35,12 +35,12 @@ extension WhatsNew {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
     }
 
-    /// What to show at this launch. An accepted disclaimer tells an update from a fresh
-    /// install: every version asked for it first.
+    /// What to show at this launch. A finished setup tells an update from a fresh install,
+    /// which marks the version as seen on finishing it.
     static func atLaunch() -> News? {
         let defaults = UserDefaults.standard
         let new = unseen(releases, lastSeen: defaults.string(forKey: seenKey), current: current,
-                         isUpdate: defaults.bool(forKey: "medical_disclaimer_accepted"))
+                         isUpdate: defaults.bool(forKey: SetupView.doneKey))
         guard !new.isEmpty else {
             markSeen()
             return nil

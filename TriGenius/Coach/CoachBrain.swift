@@ -731,6 +731,20 @@ final class CoachBrain {
         return "\(timeGreeting), \(name)!\nHow can I help you today?"
     }
 
+    /// What an empty chat offers to tap: questions the coach can answer with what it has.
+    func exampleQuestions() -> [String] {
+        let store = TrainingDataStore.shared
+        let today = Calendar.current.startOfDay(for: .now)
+        let hasTrained = !store.activities(since: Calendar.current.date(byAdding: .day, value: -28, to: today)).isEmpty
+        let hasRace = store.atpEvents().contains { $0.date >= today }
+        return [
+            hasTrained ? "How has my training been going?" : "What do you need to know about me?",
+            "Plan my next 7 days",
+            hasRace ? "Am I on track for my race?" : "Help me plan my season",
+            hasTrained ? "What should I work on most?" : "How should I start training?",
+        ]
+    }
+
     /// The only full wipe — the chat's Reset and "Delete all my data". Clears the persisted
     /// session too, so it doesn't reappear on next launch.
     func reset() {

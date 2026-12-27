@@ -10,6 +10,7 @@ struct TriGeniusApp: App {
     @StateObject private var settings = AppSettings()
     @State private var router = CoachRouter()
     @State private var brain: CoachBrain?
+    @AppStorage(SetupView.doneKey) private var isSetUp = false
     /// True once the app has been fully backgrounded, so we can tell a real return
     /// from a launch/`.inactive` blip and only then check for stale data.
     @State private var wasBackgrounded = false
@@ -32,7 +33,9 @@ struct TriGeniusApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if let brain {
+            if !isSetUp {
+                SetupView(settings: settings, memory: memory, onFinish: finishSetup)
+            } else if let brain {
                 RootTabView(brain: brain, memory: memory, settings: settings, router: router) {
                     applyBackend(to: brain)
                 }
@@ -78,6 +81,16 @@ struct TriGeniusApp: App {
         }
     }
 
+    private func finishSetup() {
+        WhatsNew.markSeen()
+        isSetUp = true
+        // Only a setup after "Delete all my data" finds a coach; the first one is made next.
+        guard let brain else { return }
+        applyBackend(to: brain)
+        router.selectedTab = .area(.dashboard)
+        sync()
+    }
+
     private func setupBrain() async {
         // The unit-test bundle is injected into this app as its host; skip the
         // launch sync pipeline (network/HealthKit) so tests stay fast and offline.
@@ -110,7 +123,12 @@ struct TriGeniusApp: App {
         // Reveal the UI immediately from the cached SwiftData store — the migrations
         // above are local and instant; the network sync must NOT gate first paint.
         brain = b
-        // Sync in the background: its store writes post `trainingDataDidChange`, so the
+        sync()
+    }
+
+    /// The launch sync.
+    private func sync() {
+        // In the background: its store writes post `trainingDataDidChange`, so the
         // Dashboard/Calendar/etc. refresh in place when fresh data lands. (Trade-off:
         // for the first ~seconds the coach reads last-sync data — acceptable, the store
         // already holds the previous run's history and this self-heals on arrival.)
@@ -132,9 +150,9 @@ struct TriGeniusApp: App {
     /// On return to the foreground, refresh silently if any enabled read source's data
     /// is older than `staleForegroundSyncInterval` (or was never synced). Mirrors the
     /// launch sync's data path (sans reminder reconcile). No-op while the brain is still
-    /// initialising (the launch sync covers that) or a refresh is already in flight.
+    /// initialising (the launch sync covers that), during the setup or a refresh is already in flight.
     private func refreshIfStale() {
-        guard brain != nil, !isForegroundSyncing else { return }
+        guard isSetUp, brain != nil, !isForegroundSyncing else { return }
         let sources = settings.readSources
         let coordinator = DataSyncCoordinator.shared
         let stale = sources.contains { source in

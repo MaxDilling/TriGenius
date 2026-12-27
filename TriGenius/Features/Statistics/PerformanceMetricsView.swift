@@ -306,7 +306,7 @@ struct MetricCard: View {
 // MARK: - Detail view
 
 /// The chart + history for one marker, pushed from its tile and from Settings'
-/// Performance page.
+/// Thresholds & Zones page.
 struct MetricDetailView: View {
     let metric: PerformanceMetric
     let points: [MetricPoint]

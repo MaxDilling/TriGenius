@@ -48,7 +48,7 @@ struct PrivacyDataView: View {
                     }
                     Button("Cancel", role: .cancel) {}
                 } message: {
-                    Text("Removes all synced workouts, performance metrics, scheduled workouts and your workout library (locally and from your iCloud sync), your coach chat, reports, ratings, pain check-ins and reminders, resets your athlete profile, and signs out of Garmin. This cannot be undone.")
+                    Text("Removes all synced workouts, performance metrics, scheduled workouts and your workout library (locally and from your iCloud sync), your coach chat, reports, ratings, pain check-ins and reminders, resets your athlete profile, and signs out of Garmin. The app then starts with its setup. This cannot be undone.")
                 }
             }
         }
@@ -66,7 +66,7 @@ struct PrivacyDataView: View {
     /// Full user-data erase (Guideline 5.1.1-v): every piece of personal data and every
     /// consent, so every store that holds some belongs here — the CloudKit-mirrored ones, the device-local files, the caches
     /// and the widget's snapshot. Revoking cloud-AI consent reverts the coach to
-    /// on-device. Settings in UserDefaults are kept.
+    /// on-device. Settings in UserDefaults are kept; the setup starts again.
     private func deleteAllData() async {
         TrainingDataStore.shared.deleteTrainingAndATP()
         DataSyncCoordinator.shared.resetSyncState()
@@ -92,6 +92,7 @@ struct PrivacyDataView: View {
         settings.cloudAIConsent = false
         settings.selectedBackend = .appleIntelligence
         onBackendChanged()
+        UserDefaults.standard.set(false, forKey: SetupView.doneKey)
     }
 
     /// The store and this app's UserDefaults: the estimate opt-ins and the LT-pace fraction

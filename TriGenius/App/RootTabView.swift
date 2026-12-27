@@ -9,8 +9,6 @@ struct RootTabView: View {
     @Bindable var router: CoachRouter
     let onBackendChanged: () -> Void
 
-    /// First-launch medical disclaimer gate (Guideline 1.4.1).
-    @AppStorage("medical_disclaimer_accepted") private var disclaimerAccepted = false
     /// The iPad's own tab bar and sidebar edits; a phone's bar is `AppSettings.shownTabBar`.
     @AppStorage("tab_customization") private var customization: TabViewCustomization
     @Bindable private var live = LiveStrengthController.shared
@@ -138,9 +136,6 @@ struct RootTabView: View {
         .sheet(isPresented: Binding(get: { router.feedbackWorkoutID != nil && router.openedNews == nil },
                                     set: { if !$0 { router.feedbackWorkoutID = nil } })) {
             if let id = router.feedbackWorkoutID { WorkoutFeedbackPrompt(id: id) }
-        }
-        .sheet(isPresented: Binding(get: { !disclaimerAccepted }, set: { _ in })) {
-            MedicalDisclaimerView { disclaimerAccepted = true }
         }
     }
     /// An area's screen, as a tab's root or pushed from More.

@@ -67,6 +67,7 @@ final class ChatViewModel {
     /// Computed once at init — avoids re-running brain.greeting() (memory
     /// access + Calendar allocation) on every body re-evaluation / keystroke.
     let greeting: String
+    private(set) var exampleQuestions: [String] = []
 
     init(brain: CoachBrain) {
         self.brain = brain
@@ -122,6 +123,7 @@ final class ChatViewModel {
     /// bubbles. `attach()` is idempotent and self-healing on each appearance.
     func attach() {
         if seenResetCount != brain.resetCount { clearTranscript() }
+        exampleQuestions = brain.exampleQuestions()
         brain.resetHandler = { [weak self] in self?.clearTranscript() }
         // Debug Mode: render the coach's hidden tool calls inline. The handler
         // only fires when Debug Mode is on (gated in CoachBrain).
@@ -548,10 +550,18 @@ struct CoachChatView: View {
             ScrollView {
                 LazyVStack(spacing: 12) {
                     if viewModel.showGreeting {
-                        // Fills the scroll viewport so the greeting sits in the
-                        // middle of an empty transcript rather than at its top.
-                        GreetingView(text: viewModel.greeting)
-                            .containerRelativeFrame(.vertical)
+                        // At least the scroll viewport, so the greeting sits in the middle of
+                        // an empty transcript, and scrolls where the keyboard leaves less.
+                        ZStack {
+                            Color.clear.containerRelativeFrame(.vertical)
+                            GreetingView(text: viewModel.greeting, questions: viewModel.exampleQuestions) { question in
+                                if settings.canCoachAnswer || settings.needsCloudConsent {
+                                    withConsent { viewModel.ask(question) }
+                                } else {
+                                    viewModel.prefill(question)
+                                }
+                            }
+                        }
                     }
 
                     ForEach(viewModel.messages) { message in
@@ -748,6 +758,8 @@ private struct ReportComposerView: View {
 
 private struct GreetingView: View {
     let text: String
+    let questions: [String]
+    let onAsk: (String) -> Void
 
     var body: some View {
         VStack(alignment: .center, spacing: 16) {
@@ -759,6 +771,23 @@ private struct GreetingView: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 24)
+            VStack(spacing: Theme.Spacing.s) {
+                ForEach(questions, id: \.self) { question in
+                    Button { onAsk(question) } label: {
+                        Text(question)
+                            .font(.subheadline)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, Theme.Spacing.l)
+                            .padding(.vertical, Theme.Spacing.m + 2)
+                            .cardSurface(padding: 0)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: 420)
+            .padding(.top, Theme.Spacing.s)
         }
         .padding()
     }
