@@ -147,12 +147,15 @@ enum WeeklyTargets {
     /// Flat volume multiplier on the weekly hour budget when there's no ATP to
     /// shape the week — `maxHours` is a ceiling, so the everyday goal sits below it.
     private static let heuristicVolumeFactor = 0.90
-    /// Default weekly hours when the athlete hasn't set a budget yet.
-    private static let defaultWeeklyHours = 8.0
+    /// The weekly hours of an athlete who hasn't set a budget yet: 8, or 3 with strength as the
+    /// only sport, about 49 hard sets a week.
+    private static func defaultWeeklyHours(_ weeklyStructure: WeeklyStructure) -> Int {
+        Set(weeklyStructure.effectiveRatio.keys) == [.strength] ? 3 : 8
+    }
 
     /// `share` divides the time budget here, not points — the only weekly total without an ATP.
     private static func heuristicTarget(for family: SportFamily, share: Double, weeklyStructure: WeeklyStructure) -> WeeklyTarget {
-        let hours = Double(weeklyStructure.maxHours ?? Int(defaultWeeklyHours))
+        let hours = Double(weeklyStructure.maxHours ?? defaultWeeklyHours(weeklyStructure))
         let minutes = hours * 60 * heuristicVolumeFactor * share
         return WeeklyTarget(durationMinutes: minutes.rounded(),
                             tss: (minutes / 60 * pointsPerHour(family)).rounded(),

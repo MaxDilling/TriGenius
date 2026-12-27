@@ -293,6 +293,26 @@ private func strengthPlan(tss: Double) -> WorkoutRecord {
     #expect(targets(withStrength(0.25), tss: 800, scheduled: [strengthPlan(tss: 300)])[.strength]?.tss == 300)
 }
 
+/// Hours the athlete never set: 3 with strength as the only counted sport, else 8, of which 90 % are the goal.
+@Test @MainActor func defaultHours_areFewerForStrengthAlone() {
+    func goal(_ w: WeeklyStructure, _ family: SportFamily, hours: Int? = nil, tss: Double? = nil) -> Double? {
+        var w = w
+        w.maxHours = hours
+        return targets(w, tss: tss)[family]?.tss
+    }
+    let alone = withStrength(0.25, [.strength])
+    // 2.7 h at 54 points, in hard sets of 3.
+    #expect(goal(alone, .strength) == 146)
+    #expect(WeeklyAmount(146, of: .strength).value == 49)
+    #expect(goal(alone, .strength, hours: 5) == 243)
+    #expect(goal(alone, .strength, tss: 400) == 400)
+    // 7.2 h: a quarter strength, all of it running at 70.56 TSS an hour.
+    #expect(goal(withStrength(0.25), .strength) == 97)
+    #expect(goal(structure([.run]), .run) == 508)
+    // Chosen beside running but not counted, strength changes nothing.
+    #expect(goal(structure([.run, .strength]), .run) == 508)
+}
+
 @Test func strength_takesPartInTheCredit() {
     // Bike 200 over its goal, pool 100, strength 150 short → 100, but only where it counts.
     func credit(_ families: [SportFamily]) -> Double? {
