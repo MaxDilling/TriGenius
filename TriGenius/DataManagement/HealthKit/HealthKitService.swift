@@ -26,8 +26,8 @@ final class HealthKitService {
 
     /// The app's only HealthKit request. Asking for a type's read and write access
     /// in separate requests can revoke the one left out, so once write access has
-    /// been decided every request carries both. `recording` — a live strength
-    /// workout — is what first asks for write access.
+    /// been granted every request carries both, and one that would ask nothing isn't
+    /// made. `recording` — a live strength workout — is what first asks for write access.
     func requestAuthorization(recording: Bool = false) async throws {
         guard HKHealthStore.isHealthDataAvailable() else {
             throw HKServiceError.notAvailable
@@ -63,8 +63,12 @@ final class HealthKitService {
         ]
 
         let imports = !recording || AppSettings.storedReadSources().contains(.appleHealth)
-        let writes = recording || store.authorizationStatus(for: .workoutType()) != .notDetermined
-        try await store.requestAuthorization(toShare: writes ? recorded : [], read: imports ? imported : recorded)
+        // Not `!= .notDetermined`: a read-only answer already reads as sharing denied.
+        let writes = recording || store.authorizationStatus(for: .workoutType()) == .sharingAuthorized
+        let share: Set<HKSampleType> = writes ? recorded : []
+        let read: Set<HKObjectType> = imports ? imported : recorded
+        guard try await store.statusForAuthorizationRequest(toShare: share, read: read) != .unnecessary else { return }
+        try await store.requestAuthorization(toShare: share, read: read)
     }
 
     // MARK: - Recent Workouts
