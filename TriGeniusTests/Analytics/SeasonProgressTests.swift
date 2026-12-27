@@ -51,10 +51,10 @@ private func workout(_ day: Date, _ sport: String = "running", minutes: Double =
     #expect(volume.workouts == 3)
     #expect(volume.sports.map(\.family) == [.bike, .run])
     #expect(volume.sports.map(\.distanceKm) == [40, 15])
-    #expect(volume.hours.count == 90)
-    #expect(volume.hours[0].hours == 0)
-    #expect(volume.hours[5] == .init(date: date(2026, 1, 6), hours: 2.5))
-    #expect(volume.hours.last == .init(date: date(2026, 3, 31), hours: 3))
+    #expect(volume.days.count == 90)
+    #expect(volume.days[0].hours == 0)
+    #expect(volume.days[5] == .init(date: date(2026, 1, 6), hours: 2.5, tss: 100))
+    #expect(volume.days.last == .init(date: date(2026, 3, 31), hours: 3, tss: 150))
     #expect(abs(volume.weeklyMinutes - 14) < 1e-9)
     let week = try #require(volume.biggestWeek)
     #expect(week.start == TrainingVolume.weekStart(of: date(2026, 1, 6)))
@@ -71,9 +71,11 @@ private func workout(_ day: Date, _ sport: String = "running", minutes: Double =
     let items = [workout(date(2026, 2, 1)), workout(date(2025, 2, 1), minutes: 45), workout(date(2025, 4, 1), minutes: 500)]
     let comparison = SeasonComparison(items, season: running, firstWorkout: date(2024, 12, 1), today: today)
     #expect(try #require(comparison.previous).minutes == 45)
-    #expect(comparison.previousHours.count == 365)
-    #expect(comparison.previousHours.first?.date == date(2026, 1, 1))
-    #expect(comparison.previousHours.last?.hours == 545.0 / 60)
+    #expect(comparison.previousDays.count == 365)
+    #expect(comparison.previousDays.first?.date == date(2026, 1, 1))
+    #expect(comparison.previousDays.last?.hours == 545.0 / 60)
+    #expect(comparison.previousDays.last?.tss == 100)
+    #expect(comparison.hasComparableTSS)
 }
 
 @Test @MainActor func aYearTheHistoryOnlyHalfCoversIsNoComparison() {
@@ -81,7 +83,8 @@ private func workout(_ day: Date, _ sport: String = "running", minutes: Double =
     let comparison = SeasonComparison([workout(date(2026, 2, 1)), workout(first)], season: running,
                                       firstWorkout: first, today: today)
     #expect(comparison.previous == nil)
-    #expect(comparison.previousHours.isEmpty)
+    #expect(comparison.previousDays.isEmpty)
+    #expect(!comparison.hasComparableTSS)
 }
 
 // MARK: Load
@@ -94,6 +97,7 @@ private func workout(_ day: Date, _ sport: String = "running", minutes: Double =
     let volume = SeasonVolume([workout(date(2026, 1, 2)), workout(date(2026, 1, 5)), strength, unscored],
                               season: running, firstWorkout: date(2025, 12, 31))
     #expect(volume.load.tss == 100)
+    #expect(volume.days.last?.tss == 100)
     // 120 of 160 endurance minutes.
     #expect(volume.load.coverage == 0.75)
     #expect(volume.sports.first { $0.family == .strength }?.load == TrainingLoad(strengthTSS: 30))

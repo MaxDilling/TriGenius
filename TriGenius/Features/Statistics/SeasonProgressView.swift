@@ -76,7 +76,7 @@ struct SeasonCard: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 if comparison.volume.workouts > 0 {
                     SeasonHours(comparison: comparison)
-                    SeasonHoursChart(comparison: comparison, height: 120)
+                    SeasonChart(comparison: comparison, metric: .hours, height: 120)
                 } else {
                     Text("No completed workouts yet.").font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -110,9 +110,24 @@ private struct SeasonHours: View {
     }
 }
 
-/// The hours adding up over the year, the year before as a grey line behind them.
-private struct SeasonHoursChart: View {
+/// What adds up over the year in `SeasonChart`.
+private enum SeasonMetric: CaseIterable {
+    case hours, tss
+
+    var title: String { self == .hours ? "Hours" : "TSS" }
+
+    func label(_ value: Double) -> String {
+        self == .hours ? durationHM(value * 60) : "\(Int(value.rounded()).formatted()) TSS"
+    }
+
+    func axisLabel(_ value: Double) -> String { self == .hours ? "\(value.formatted()) h" : value.formatted() }
+}
+
+/// The metric adding up over the year, the year before as a grey line behind it where
+/// the two compare.
+private struct SeasonChart: View {
     let comparison: SeasonComparison
+    let metric: SeasonMetric
     let height: CGFloat
     @State private var scrubDate: Date?
 
@@ -121,13 +136,18 @@ private struct SeasonHoursChart: View {
         return start...(Calendar.current.date(byAdding: .year, value: 1, to: start) ?? comparison.season.end)
     }
 
+    private var days: [SeasonVolume.Day] { comparison.volume.days }
+    private var previousDays: [SeasonVolume.Day] {
+        metric == .hours || comparison.hasComparableTSS ? comparison.previousDays : []
+    }
+
     var body: some View {
         Chart {
-            LinePlot(comparison.previousHours, x: .value("Date", \.date), y: .value("Before", \.hours),
+            LinePlot(previousDays, x: .value("Date", \.date), y: .value("Before", valuePath),
                      series: .value("Series", "Before"))
                 .foregroundStyle(Theme.Palette.plan.opacity(0.45))
                 .lineStyle(StrokeStyle(lineWidth: 3))
-            LinePlot(comparison.volume.hours, x: .value("Date", \.date), y: .value("Hours", \.hours),
+            LinePlot(days, x: .value("Date", \.date), y: .value(metric.title, valuePath),
                      series: .value("Series", "Season"))
                 .foregroundStyle(Theme.Palette.fitness)
                 .lineStyle(StrokeStyle(lineWidth: 2.5))
@@ -149,68 +169,92 @@ private struct SeasonHoursChart: View {
         .chartYAxis {
             AxisMarks(values: .automatic(desiredCount: 3)) { value in
                 AxisGridLine()
-                AxisValueLabel { if let hours = value.as(Double.self) { Text("\(hours.formatted()) h") } }
+                AxisValueLabel { if let value = value.as(Double.self) { Text(metric.axisLabel(value)) } }
             }
         }
         .frame(height: height)
         .chartScrubbing($scrubDate) { date in
             let day = Calendar.current.startOfDay(for: date)
-            return hours(comparison.volume.hours, day) ?? hours(comparison.previousHours, day) == nil ? nil : day
+            return value(days, day) ?? value(previousDays, day) == nil ? nil : day
         }
     }
 
-    private func hours(_ days: [SeasonVolume.Day], _ day: Date) -> Double? { days.first { $0.date == day }?.hours }
+    private var valuePath: KeyPath<SeasonVolume.Day, Double> { metric == .hours ? \.hours : \.tss }
+
+    private func value(_ days: [SeasonVolume.Day], _ day: Date) -> Double? {
+        days.first { $0.date == day }?[keyPath: valuePath]
+    }
 
     private func tooltip(_ day: Date) -> ChartTooltip {
         let year = comparison.season.year
-        let lines = [(year, comparison.volume.hours, Theme.Palette.fitness), (year - 1, comparison.previousHours, Theme.Palette.plan)]
+        let lines = [(year, days, Theme.Palette.fitness), (year - 1, previousDays, Theme.Palette.plan)]
         return ChartTooltip(title: day.formatted(.dateTime.day().month(.abbreviated)), rows: lines.compactMap { year, days, color in
-            hours(days, day).map { .init(color: color, label: String(year), value: durationHM($0 * 60)) }
+            value(days, day).map { .init(color: color, label: String(year), value: metric.label($0)) }
         })
     }
 }
 
-/// The season's endurance TSS beside the year before, each scored with the thresholds of
-/// its day, then both with those the athlete has now.
-private struct SeasonLoadCard: View {
+/// The season's hours or endurance TSS adding up, each beside the year before. The TSS is
+/// scored with the thresholds of its day, then both years with those the athlete has now.
+private struct SeasonDoneCard: View {
     let comparison: SeasonComparison
     /// Nil without a year before, or while it is being computed.
     let rescore: SeasonRescore?
+    @State private var metric = SeasonMetric.hours
 
     var body: some View {
         let load = comparison.volume.load, previous = comparison.previous?.load
-        let isComparable = previous.map { Self.isComparable(load, $0) } ?? false
+        let isComparable = comparison.hasComparableTSS
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-            VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                if let previous, isComparable {
-                    pair(load, previous)
-                } else {
-                    Text(Self.format(load.tss)).font(.title.bold()).monospacedDigit()
-                }
-                gaps(load, previous, "has no TSS")
+            if load.tss > 0 {
+                SegmentedPicker("Show", selection: $metric, options: SeasonMetric.allCases, fill: true) { $0.title }
             }
-            if isComparable, let rescore {
-                Divider()
-                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    Text("With today's thresholds").font(.subheadline.weight(.semibold))
-                    if Self.isComparable(rescore.load, rescore.previous) {
-                        pair(rescore.load, rescore.previous)
-                        footnote("The fitter you are, the less TSS the same workout gives. Here both years are scored with your thresholds of today, so the same work counts the same.")
+            if metric == .hours {
+                SeasonHours(comparison: comparison)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Self.format(load.tss)).font(.title.bold()).monospacedDigit()
+                    if let previous, isComparable { difference(load, previous) }
+                }
+            }
+            SeasonChart(comparison: comparison, metric: metric, height: 180)
+            if metric == .hours ? comparison.previous != nil : isComparable {
+                HStack(spacing: Theme.Spacing.l) {
+                    legend(comparison.season.year, Theme.Palette.fitness)
+                    legend(comparison.season.year - 1, Theme.Palette.plan.opacity(0.6))
+                }
+            }
+            if metric == .tss {
+                gaps(load, previous, "has no TSS")
+                if isComparable, let rescore {
+                    Divider()
+                    VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+                        HStack {
+                            Text("With today's thresholds").font(.subheadline.weight(.semibold))
+                            Spacer()
+                            InfoButton("The fitter you are, the less TSS the same workout gives. Here both years are scored with your thresholds of today, so the same work counts the same.")
+                        }
+                        if rescore.load.isComparable(with: rescore.previous) {
+                            difference(rescore.load, rescore.previous)
+                            bars(rescore.load, rescore.previous)
+                        }
+                        gaps(rescore.load, rescore.previous, "can't be scored again")
                     }
-                    gaps(rescore.load, rescore.previous, "can't be scored again")
                 }
             }
         }
-        .cardTitle("TSS")
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentCard()
     }
 
-    private static func format(_ tss: Double) -> String { "\(Int(tss.rounded()).formatted()) TSS" }
-
-    private static func isComparable(_ a: SeasonLoad, _ b: SeasonLoad) -> Bool {
-        min(a.coverage, b.coverage) >= SeasonLoad.minCoverage
+    private func legend(_ year: Int, _ color: Color) -> some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            Capsule().fill(color).frame(width: 14, height: 4)
+            Text(String(year)).font(.caption).foregroundStyle(.secondary)
+        }
     }
+
+    private static func format(_ tss: Double) -> String { SeasonMetric.tss.label(tss) }
 
     /// What the totals miss: "9 % of the endurance time in 2026 has no TSS and is left out."
     @ViewBuilder private func gaps(_ load: SeasonLoad, _ previous: SeasonLoad?, _ reason: String) -> some View {
@@ -221,14 +265,9 @@ private struct SeasonLoadCard: View {
             return percent > 0 ? "\(percent)\u{00A0}% of the endurance time in \(String(year))" : nil
         }
         if !parts.isEmpty {
-            let isTooMuch = previous.map { !Self.isComparable(load, $0) } ?? false
+            let isTooMuch = previous.map { !load.isComparable(with: $0) } ?? false
             footnote("\(parts.joined(separator: " and ")) \(reason)\(isTooMuch ? ", too much to compare the years" : " and is left out").")
         }
-    }
-
-    @ViewBuilder private func pair(_ load: SeasonLoad, _ previous: SeasonLoad) -> some View {
-        difference(load, previous)
-        bars(load, previous)
     }
 
     private func difference(_ load: SeasonLoad, _ previous: SeasonLoad) -> some View {
@@ -266,6 +305,7 @@ private struct SeasonLoadCard: View {
 // MARK: - Page
 
 struct SeasonProgressView: View {
+    @Environment(CoachRouter.self) private var router
     @State private var year = Calendar.current.component(.year, from: .now)
     @State private var years: [Int] = []
     @State private var comparison: SeasonComparison?
@@ -350,28 +390,11 @@ struct SeasonProgressView: View {
 
     private func did(_ comparison: SeasonComparison) -> some View {
         section("What You Did") {
-            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                SeasonHours(comparison: comparison)
-                SeasonHoursChart(comparison: comparison, height: 180)
-                if comparison.previous != nil {
-                    HStack(spacing: Theme.Spacing.l) {
-                        legend(comparison.season.year, Theme.Palette.fitness)
-                        legend(comparison.season.year - 1, Theme.Palette.plan.opacity(0.6))
-                    }
-                }
-            }
-            .contentCard()
-            if comparison.volume.load.tss > 0 { SeasonLoadCard(comparison: comparison, rescore: rescore) }
+            SeasonDoneCard(comparison: comparison, rescore: rescore)
             rows(comparison.volume.sports) { sport in
-                sportRow(sport, comparison)
+                Button { router.openWorkoutList(.sport(sport.family)) } label: { sportRow(sport, comparison) }
+                    .buttonStyle(.plain)
             }
-        }
-    }
-
-    private func legend(_ year: Int, _ color: Color) -> some View {
-        HStack(spacing: Theme.Spacing.xs) {
-            Capsule().fill(color).frame(width: 14, height: 4)
-            Text(String(year)).font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -401,9 +424,11 @@ struct SeasonProgressView: View {
                 if byDistance { Text(durationHM(sport.minutes)).font(.caption).foregroundStyle(.secondary) }
             }
             .monospacedDigit()
+            Chevron()
         }
         .padding(.horizontal, Theme.Spacing.l)
         .padding(.vertical, Theme.Spacing.m)
+        .contentShape(.rect)
     }
 
     // MARK: What you can do
@@ -477,15 +502,9 @@ struct SeasonProgressView: View {
     @ViewBuilder private func howYouMove(_ technique: SeasonTechnique) -> some View {
         let found = (technique.runs?.rows ?? []) + (technique.swims?.rows ?? [])
         if !found.isEmpty {
-            section("How You Move") {
+            let about = [technique.runs.map(Self.about), technique.swims.map(Self.about)].compactMap(\.self)
+            section("How You Move", info: about.joined(separator: "\n\n")) {
                 rows(found) { techniqueRow($0) }
-                VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-                    if let runs = technique.runs { Text(Self.about(runs)) }
-                    if let swims = technique.swims { Text(Self.about(swims)) }
-                }
-                .font(.footnote).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, Theme.Spacing.l)
             }
         }
     }
@@ -521,7 +540,7 @@ struct SeasonProgressView: View {
     // MARK: What it cost
 
     private func cost(_ comparison: SeasonComparison) -> some View {
-        section("What It Cost") {
+        section("What It Cost", info: signals.isEmpty ? nil : "Recovery and weight are averages of the first four weeks with readings and of \(comparison.season.isRunning ? "the" : "the year's") last four.") {
             if let week = comparison.volume.biggestWeek {
                 StatStrip(stats: [
                     ("Average week", durationHM(comparison.volume.weeklyMinutes)),
@@ -538,11 +557,6 @@ struct SeasonProgressView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                Text(comparison.season.isRunning
-                     ? "Averages of the first four weeks with readings and of the last four."
-                     : "Averages of the first four weeks with readings and of the year's last four.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                    .padding(.horizontal, Theme.Spacing.l)
             }
         }
     }
@@ -578,9 +592,9 @@ struct SeasonProgressView: View {
         .padding(.vertical, Theme.Spacing.m)
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func section<Content: View>(_ title: String, info: String? = nil, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-            SectionHeading(title)
+            SectionHeading(title) { if let info { InfoButton(info) } }
             content()
         }
     }

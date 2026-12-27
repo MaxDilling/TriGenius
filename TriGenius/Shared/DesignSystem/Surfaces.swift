@@ -112,6 +112,28 @@ struct Chevron: View {
     }
 }
 
+/// An explanation that opens only when asked for, beside the heading of what it explains.
+struct InfoButton: View {
+    let text: String
+    @State private var isOpen = false
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Button("Explanation", systemImage: "info.circle") { isOpen = true }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .popover(isPresented: $isOpen) {
+                Text(text)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(Theme.Spacing.l)
+                    .frame(width: 300)
+                    .presentationCompactAdaptation(.popover)
+            }
+    }
+}
+
 // MARK: - Screen header
 
 /// A tab's top chrome: the screen title, big and leading, on the *same row* as its

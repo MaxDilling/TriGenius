@@ -72,6 +72,8 @@ nonisolated struct SeasonLoad: Equatable, Sendable {
 
     /// Below this share a total says more about the gaps than about the training.
     static let minCoverage = 0.9
+
+    func isComparable(with other: SeasonLoad) -> Bool { min(coverage, other.coverage) >= Self.minCoverage }
 }
 
 /// Both seasons' endurance workouts scored with one and the same thresholds, so equal work
@@ -99,10 +101,10 @@ nonisolated struct SeasonVolume: Sendable {
         var id: SportFamily { family }
     }
 
-    /// The hours trained up to and including a day of the season.
+    /// The hours and the endurance TSS up to and including a day of the season.
     struct Day: Equatable, Identifiable, Sendable {
         let date: Date
-        let hours: Double
+        let hours: Double, tss: Double
         var id: Date { date }
     }
 
@@ -111,7 +113,7 @@ nonisolated struct SeasonVolume: Sendable {
     let load: SeasonLoad
     let sports: [Sport]
     /// Ends on the season's last day so far; empty without a workout.
-    let hours: [Day]
+    let days: [Day]
     /// The week with the most training, by its start.
     let biggestWeek: (start: Date, minutes: Double)?
     /// The mean per week, over the part of the season the history covers.
@@ -130,12 +132,16 @@ nonisolated struct SeasonVolume: Sendable {
         }
         func dayCount(from: Date) -> Int { calendar.dateComponents([.day], from: from, to: season.end).day ?? 0 }
         let perDay = Dictionary(grouping: items) { calendar.startOfDay(for: $0.start) }
-            .mapValues { $0.reduce(0) { $0 + $1.durationMinutes } / 60 }
-        var sum = 0.0
-        hours = items.isEmpty ? [] : (0..<dayCount(from: season.start)).compactMap { offset in
+            .mapValues { items -> (hours: Double, tss: Double) in
+                let minutes = items.reduce(0.0) { $0 + $1.durationMinutes }
+                return (minutes / 60, items.filter { $0.family != .strength }.reduce(0.0) { $0 + $1.load.tss })
+            }
+        var hours = 0.0, tss = 0.0
+        days = items.isEmpty ? [] : (0..<dayCount(from: season.start)).compactMap { offset in
             calendar.date(byAdding: .day, value: offset, to: season.start).map { date in
-                sum += perDay[date] ?? 0
-                return Day(date: date, hours: sum)
+                hours += perDay[date]?.hours ?? 0
+                tss += perDay[date]?.tss ?? 0
+                return Day(date: date, hours: hours, tss: tss)
             }
         }
         var weeks: [Date: Double] = [:]
@@ -147,7 +153,7 @@ nonisolated struct SeasonVolume: Sendable {
 
     /// The minutes trained on each day of the season so far.
     var dailyMinutes: [Double] {
-        hours.indices.map { max(0, hours[$0].hours - ($0 > 0 ? hours[$0 - 1].hours : 0)) * 60 }
+        days.indices.map { max(0, days[$0].hours - ($0 > 0 ? days[$0 - 1].hours : 0)) * 60 }
     }
     var trainedDays: Int { dailyMinutes.count { $0 > 0 } }
 }
@@ -160,7 +166,7 @@ nonisolated struct SeasonComparison: Sendable {
     /// of them, or nothing was trained in them.
     let previous: SeasonVolume?
     /// All of the year before, on this season's dates.
-    let previousHours: [SeasonVolume.Day]
+    let previousDays: [SeasonVolume.Day]
 
     @MainActor
     init(_ items: [ActivityListItem], season: Season, firstWorkout: Date?, today: Date, calendar: Calendar = .current) {
@@ -170,13 +176,16 @@ nonisolated struct SeasonComparison: Sendable {
         let before = sameDays.isCovered(from: firstWorkout)
             ? SeasonVolume(items, season: sameDays, firstWorkout: firstWorkout, calendar: calendar) : nil
         previous = before.flatMap { $0.workouts > 0 ? $0 : nil }
-        previousHours = previous == nil ? [] : SeasonVolume(
+        previousDays = previous == nil ? [] : SeasonVolume(
             items, season: Season(year: season.year - 1, today: today, calendar: calendar),
             firstWorkout: firstWorkout, calendar: calendar
-        ).hours.compactMap { day in
-            calendar.date(byAdding: .year, value: 1, to: day.date).map { .init(date: $0, hours: day.hours) }
+        ).days.compactMap { day in
+            calendar.date(byAdding: .year, value: 1, to: day.date).map { .init(date: $0, hours: day.hours, tss: day.tss) }
         }
     }
+
+    /// Whether the years' TSS compare: both cover enough of their training.
+    var hasComparableTSS: Bool { previous.map { volume.load.isComparable(with: $0.load) } ?? false }
 }
 
 /// How a performance marker moved over a season.
