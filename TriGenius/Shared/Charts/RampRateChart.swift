@@ -53,25 +53,19 @@ struct RampRateChart: View {
 
     @ChartContentBuilder private var scrubMarks: some ChartContent {
         if let date = scrubDate, let week = week(containing: date) {
-            RuleMark(x: .value("Scrub", week.weekStart, unit: .weekOfYear, calendar: TrainingVolume.weekCalendar()))
-                .foregroundStyle(.secondary.opacity(0.6))
-                .lineStyle(StrokeStyle(lineWidth: 1))
-                .annotation(position: .top, spacing: 0,
-                            overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))) {
-                    ChartTooltip(
-                        title: "Week of \(week.weekStart.formatted(.dateTime.day().month(.abbreviated)))",
-                        rows: [
-                            .init(color: color(week), label: "ΔCTL",
-                                  value: week.delta.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always()))),
-                        ] + model.planned.filter { $0.weekStart == week.weekStart }.map {
-                            .init(color: Theme.Palette.plan, label: "Plan",
-                                  value: $0.delta.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always())))
-                        } + [
-                            .init(color: nil, label: "CTL",
-                                  value: week.ctlEnd.formatted(.number.precision(.fractionLength(1)))),
-                        ]
-                    )
-                }
+            ScrubRule(week: week.weekStart, tooltip: ChartTooltip(
+                title: "Week of \(week.weekStart.formatted(.dateTime.day().month(.abbreviated)))",
+                rows: [
+                    .init(color: color(week), label: "ΔCTL",
+                          value: week.delta.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always()))),
+                ] + model.planned.filter { $0.weekStart == week.weekStart }.map {
+                    .init(color: Theme.Palette.plan, label: "Plan",
+                          value: $0.delta.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always())))
+                } + [
+                    .init(color: nil, label: "CTL",
+                          value: week.ctlEnd.formatted(.number.precision(.fractionLength(1)))),
+                ]
+            ))
         }
     }
 

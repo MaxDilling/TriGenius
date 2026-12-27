@@ -151,13 +151,9 @@ struct WorkoutStreamDetail: View {
     /// its axis.
     private var readout: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Circle().fill(model.kind.color).frame(width: 9, height: 9)
-                Text((reading?.vertex.mean ?? model.kind.summary(model.samples(in: zoom.window)))
-                        .map(model.kind.number) ?? "—")
-                    .font(.largeTitle.bold()).monospacedDigit()
-                Text(model.kind.unit).font(.subheadline).foregroundStyle(.secondary)
-            }
+            ReadoutHeader(color: model.kind.color,
+                          value: (reading?.vertex.mean ?? model.kind.summary(model.samples(in: zoom.window))).map(model.kind.number),
+                          unit: model.kind.unit) {}
             if let overlay {
                 HStack(spacing: 6) {
                     Circle().fill(overlay.kind.color).frame(width: 8, height: 8)

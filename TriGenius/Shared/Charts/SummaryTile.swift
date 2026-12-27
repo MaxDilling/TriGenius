@@ -106,23 +106,9 @@ struct SummaryTile: View {
                     .stroke(Theme.Palette.plan.opacity(0.45), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 SparkPath(points: readings)
                     .stroke(color, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-                if let hovered {
-                    let at = unit(hovered)
-                    SparkPath(points: [CGPoint(x: at.x, y: 0), CGPoint(x: at.x, y: 1)])
-                        .stroke(.secondary.opacity(0.6), lineWidth: 1)
-                    SparkDot(at: at).fill(color)
-                }
+                if let hovered { SparkMark(at: unit(hovered), color: color) }
             }
-            .horizontalScrubbing(Binding(
-                get: { hoverDate.map { $0.timeIntervalSince(first) / span } },
-                set: { fraction in
-                    let date = fraction.flatMap { fraction in
-                        let target = first.addingTimeInterval(fraction * span)
-                        return series.min { abs($0.date.timeIntervalSince(target)) < abs($1.date.timeIntervalSince(target)) }?.date
-                    }
-                    if date != hoverDate { hoverDate = date }
-                }
-            ), touch: false)
+            .sparklineScrubbing($hoverDate, dates: series.map(\.date))
         } else {
             // No trend to draw — keep the tile height with a quiet baseline.
             Rectangle()
@@ -152,8 +138,34 @@ nonisolated struct SparkPath: Shape {
     }
 }
 
-/// The hovered reading's dot, at a unit-space point.
-nonisolated struct SparkDot: Shape {
+/// The hovered reading at a unit-space point: a line through it and its dot.
+struct SparkMark: View {
+    let at: CGPoint
+    let color: Color
+
+    var body: some View {
+        SparkPath(points: [CGPoint(x: at.x, y: 0), CGPoint(x: at.x, y: 1)])
+            .stroke(.secondary.opacity(0.6), lineWidth: 1)
+        SparkDot(at: at).fill(color)
+    }
+}
+
+extension View {
+    /// Hover over a sparkline spanning `dates`, snapped to the closest of them.
+    func sparklineScrubbing(_ selection: Binding<Date?>, dates: [Date]) -> some View {
+        let first = dates.first ?? .distantPast
+        let span = max((dates.last ?? .distantPast).timeIntervalSince(first), 1)
+        return horizontalScrubbing(Binding(
+            get: { selection.wrappedValue.map { $0.timeIntervalSince(first) / span } },
+            set: { fraction in
+                let date = fraction.flatMap { dates.nearest(to: first.addingTimeInterval($0 * span)) { $0 } }
+                if date != selection.wrappedValue { selection.wrappedValue = date }
+            }
+        ), touch: false)
+    }
+}
+
+nonisolated private struct SparkDot: Shape {
     let at: CGPoint
 
     func path(in rect: CGRect) -> Path {

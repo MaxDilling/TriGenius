@@ -45,11 +45,7 @@ struct PowerCurveChart: View {
         let seconds = scrub.map(Int.init) ?? Self.restingSeconds
         let point = model.points.first { $0.durationSeconds == seconds }
         return VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Circle().fill(Theme.Palette.sport(.bike)).frame(width: 9, height: 9)
-                Text(point.map { "\(Int($0.watts.rounded()))" } ?? "—")
-                    .font(.largeTitle.bold()).monospacedDigit()
-                Text("W").font(.subheadline).foregroundStyle(.secondary)
+            ReadoutHeader(color: Theme.Palette.sport(.bike), value: point.map { "\(Int($0.watts.rounded()))" }, unit: "W") {
                 Spacer()
                 if let modelled = model.cpModel?.watts(at: seconds) {
                     Text("CP/W′ model \(Int(modelled.rounded())) W")
@@ -84,7 +80,7 @@ struct PowerCurveChart: View {
                 .foregroundStyle(Self.modelColor)
                 .lineStyle(Self.modelStroke)
             }
-            scrubMarks
+            if let scrub { ScrubRule(scrub) }
         }
         .chartXScale(domain: xDomain, type: scale == .log ? .log : .linear)
         .chartYScale(domain: 0...(maxWatts * 1.1))
@@ -100,14 +96,6 @@ struct PowerCurveChart: View {
         }
         .frame(height: height)
         .chartScrubbing($scrub) { nearestPoint(to: $0).map { Double($0.durationSeconds) } }
-    }
-
-    @ChartContentBuilder private var scrubMarks: some ChartContent {
-        if let scrub {
-            RuleMark(x: .value("Scrub", scrub))
-                .foregroundStyle(.secondary.opacity(0.6))
-                .lineStyle(StrokeStyle(lineWidth: 1))
-        }
     }
 
     /// The model on the grid durations of its window, within the data's span.

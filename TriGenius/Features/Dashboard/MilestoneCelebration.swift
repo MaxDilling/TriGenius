@@ -191,9 +191,8 @@ struct MilestoneCelebration: View {
 
     private var others: some View {
         VStack(spacing: 0) {
-            ForEach(Array(milestones.dropFirst().enumerated()), id: \.element.id) { index, milestone in
+            DividedRows(milestones.dropFirst(), inset: Theme.Spacing.l) { milestone in
                 if let metric = PerformanceMetric.metric(for: milestone.key) {
-                    if index > 0 { Divider().padding(.leading, Theme.Spacing.l) }
                     Button { onOpen(milestone) } label: { MilestoneRow(milestone: milestone, metric: metric) }
                         .buttonStyle(.plain)
                 }

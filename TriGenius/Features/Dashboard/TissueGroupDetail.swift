@@ -126,8 +126,7 @@ struct TissueGroupDetail: View {
 
     private var sessions: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
-                if index > 0 { Divider() }
+            DividedRows(model.rows) { row in
                 if let recordId = row.recordId {
                     NavigationLink { WorkoutDetailDestination(id: recordId) } label: { sessionRow(row, opens: true) }
                         .buttonStyle(.plain)

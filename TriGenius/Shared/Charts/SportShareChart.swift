@@ -119,25 +119,19 @@ struct SportShareChart: View {
         if let date = scrubDate,
            let week = model.weeks.last(where: { $0.weekStart <= date }),
            !week.slices.isEmpty || week.strength.total > 0 {
-            RuleMark(x: .value("Scrub", week.weekStart, unit: .weekOfYear, calendar: TrainingVolume.weekCalendar()))
-                .foregroundStyle(.secondary.opacity(0.6))
-                .lineStyle(StrokeStyle(lineWidth: 1))
-                .annotation(position: .top, spacing: 0,
-                            overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))) {
-                    ChartTooltip(
-                        title: "Week of \(week.weekStart.formatted(.dateTime.day().month(.abbreviated)))",
-                        rows: week.slices
-                            .sorted { $0.value > $1.value }
-                            .map { slice in
-                                .init(color: Theme.Palette.sport(slice.sport),
-                                      label: slice.sport.displayName,
-                                      value: "\(slice.value.formatted(.number.precision(.fractionLength(0...1)))) \(model.metric.label)")
-                            }
-                            + (week.strength.label().map {
-                                [.init(color: Theme.Palette.sport(.strength), label: SportFamily.strength.displayName, value: $0)]
-                            } ?? [])
-                    )
-                }
+            ScrubRule(week: week.weekStart, tooltip: ChartTooltip(
+                title: "Week of \(week.weekStart.formatted(.dateTime.day().month(.abbreviated)))",
+                rows: week.slices
+                    .sorted { $0.value > $1.value }
+                    .map { slice in
+                        .init(color: Theme.Palette.sport(slice.sport),
+                              label: slice.sport.displayName,
+                              value: "\(slice.value.formatted(.number.precision(.fractionLength(0...1)))) \(model.metric.label)")
+                    }
+                    + (week.strength.label().map {
+                        [.init(color: Theme.Palette.sport(.strength), label: SportFamily.strength.displayName, value: $0)]
+                    } ?? [])
+            ))
         }
     }
 

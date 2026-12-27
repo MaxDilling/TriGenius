@@ -105,12 +105,8 @@ private struct PMCPanel: View {
 
     private func isForecast(_ p: PMCPoint) -> Bool { p.date > (points.last?.date ?? .distantFuture) }
 
-    private func nearestPoint(to date: Date) -> PMCPoint? {
-        allPoints.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
-    }
-
     var body: some View {
-        if let p = scrubDate.flatMap(nearestPoint) ?? points.last { readout(p) }
+        if let p = scrubDate.flatMap { allPoints.nearest(to: $0, \.date) } ?? points.last { readout(p) }
         chart
     }
 
@@ -193,11 +189,7 @@ private struct PMCPanel: View {
             series("Form", form) { formY($0.tsb) }
             series("Fatigue", Theme.Palette.fatigue) { $0.atl }
             series("Fitness", Theme.Palette.fitness) { $0.ctl }
-            if let date = scrubDate {
-                RuleMark(x: .value("Scrub", date))
-                    .foregroundStyle(.secondary.opacity(0.6))
-                    .lineStyle(StrokeStyle(lineWidth: 1))
-            }
+            if let scrubDate { ScrubRule(scrubDate) }
         }
         .chartXScale(domain: (allPoints.first?.date ?? Date())...(allPoints.last?.date ?? Date()))
         .chartYScale(domain: 0...loadMax)
@@ -212,7 +204,7 @@ private struct PMCPanel: View {
                 }
             }
         }
-        .chartScrubbing($scrubDate) { nearestPoint(to: $0)?.date }
+        .chartScrubbing($scrubDate) { allPoints.nearest(to: $0, \.date)?.date }
         .frame(height: 260)
     }
 

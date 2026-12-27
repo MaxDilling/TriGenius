@@ -38,11 +38,7 @@ struct SignalLevelPanel: View {
         let scrubbed = scrubDate.flatMap { date in curve.first { $0.date == date } }
         let reading = scrubbed.map { point in readings.first { $0.date == point.date } } ?? readings.last
         return VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Circle().fill(metric.accent).frame(width: 9, height: 9)
-                Text((scrubbed ?? curve.last).map(metric.display) ?? "—")
-                    .font(.largeTitle.bold()).monospacedDigit()
-                Text(metric.unit).font(.subheadline).foregroundStyle(.secondary)
+            ReadoutHeader(color: metric.accent, value: (scrubbed ?? curve.last).map(metric.display), unit: metric.unit) {
                 Spacer()
                 // The change spans the range; it steps aside while one day shows.
                 change.opacity(scrubbed == nil ? 1 : 0)
@@ -117,37 +113,18 @@ struct SignalLevelPanel: View {
                                 .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
                         }
                     }
-                    if let scrubDate {
-                        RuleMark(x: .value("Scrub", scrubDate))
-                            .foregroundStyle(.secondary.opacity(0.6))
-                            .lineStyle(StrokeStyle(lineWidth: 1))
-                    }
+                    if let scrubDate { ScrubRule(scrubDate) }
                 }
-                .chartScrubbing($scrubDate) { date in
-                    curve.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }?.date
-                }
+                .chartScrubbing($scrubDate) { curve.nearest(to: $0, \.date)?.date }
                 .chartXScale(domain: first...last)
-                .chartYScale(domain: axis.domain)
-                .chartYAxis {
-                    AxisMarks(values: axis.ticks) { value in
-                        AxisGridLine()
-                        AxisValueLabel {
-                            if let v = value.as(Double.self) { Text(metric.format(v)) }
-                        }
-                    }
-                }
-                .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) }
-                .chartPlotStyle { $0.clipped() }
-                .frame(height: 240)
+                .metricAxes(metric, axis)
                 if !level.line.isEmpty {
                     Text("The line is your \(averageDays)-day average, grey while your level holds and coloured where it clearly moved, judged over four weeks. The shaded band is your usual range.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
         } else {
-            Text("Not enough data in this period to chart a trend.")
-                .font(.subheadline).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, minHeight: 240)
+            NoTrendText()
         }
     }
 

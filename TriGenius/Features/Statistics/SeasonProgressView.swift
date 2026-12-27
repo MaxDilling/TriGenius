@@ -159,11 +159,7 @@ private struct SeasonChart: View {
                 .foregroundStyle(Theme.Palette.fitness)
                 .lineStyle(StrokeStyle(lineWidth: 2.5))
             if let day = scrubDate {
-                RuleMark(x: .value("Scrub", day))
-                    .foregroundStyle(.secondary.opacity(0.6))
-                    .lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: 0,
-                                overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))) { tooltip(day) }
+                ScrubRule(day, tooltip: tooltip(day))
             }
         }
         .chartXScale(domain: domain)
@@ -627,10 +623,7 @@ struct SeasonProgressView: View {
 
     private func rows<Item: Identifiable, Row: View>(_ items: [Item], @ViewBuilder row: @escaping (Item) -> Row) -> some View {
         VStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                if index > 0 { Divider().padding(.leading, Theme.Spacing.l) }
-                row(item)
-            }
+            DividedRows(items, inset: Theme.Spacing.l, row: row)
         }
         .contentCard(padding: 0)
     }

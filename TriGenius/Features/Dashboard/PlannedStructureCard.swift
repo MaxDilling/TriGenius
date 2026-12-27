@@ -17,10 +17,7 @@ struct PlannedStructureCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.s) {
             VStack(spacing: 0) {
-                ForEach(Array(structure.steps.enumerated()), id: \.element.id) { index, step in
-                    if index > 0 { Divider() }
-                    stepRow(step)
-                }
+                DividedRows(structure.steps) { stepRow($0) }
             }
         }
         .cardTitle(title, systemImage: "list.bullet.indent")

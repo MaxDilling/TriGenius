@@ -86,8 +86,7 @@ struct MarkerWorkoutsSection: View {
 
     private func list(_ workouts: [MarkerWorkout]) -> some View {
         VStack(spacing: 0) {
-            ForEach(Array(Self.listed(workouts, all: showsAll).enumerated()), id: \.element.id) { index, workout in
-                if index > 0 { Divider().padding(.leading, Theme.Spacing.l) }
+            DividedRows(Self.listed(workouts, all: showsAll), inset: Theme.Spacing.l) { workout in
                 NavigationLink { WorkoutDetailDestination(id: workout.item.id) } label: { row(workout) }
                     .buttonStyle(.plain)
             }
@@ -155,8 +154,7 @@ struct WorkoutMarkersCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                if index > 0 { Divider() }
+            DividedRows(rows) { row in
                 NavigationLink {
                     MetricDetailDestination(metric: row.metric, range: .reaching(date))
                 } label: {

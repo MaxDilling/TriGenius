@@ -341,10 +341,7 @@ struct ATPView: View {
         let weeks = Calendar.current.dateComponents([.weekOfYear], from: today, to: race.date).weekOfYear ?? 0
         let gap = plan.fitnessGap(on: today)
         return VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Circle().fill(Theme.Palette.fitness).frame(width: 9, height: 9)
-                Text("\(Int(morning.ctl.rounded()))").font(.largeTitle.bold()).monospacedDigit()
-                Text("CTL").font(.subheadline).foregroundStyle(.secondary)
+            ReadoutHeader(color: Theme.Palette.fitness, value: "\(Int(morning.ctl.rounded()))", unit: "CTL") {
                 if let gap { PlanGapLabel(gap: gap, band: plan.maxRampRate).padding(.leading, Theme.Spacing.s) }
             }
             Text([race.displayName, "A race",

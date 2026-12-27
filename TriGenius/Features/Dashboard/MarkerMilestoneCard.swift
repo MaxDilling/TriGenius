@@ -12,11 +12,10 @@ struct MarkerMilestoneCard: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(milestones.enumerated()), id: \.element.id) { index, milestone in
+            DividedRows(milestones, inset: Theme.Spacing.l) { milestone in
                 if let metric = PerformanceMetric.metric(for: milestone.key) {
-                    if index > 0 { Divider().padding(.leading, Theme.Spacing.l) }
                     Button { onOpen(milestone) } label: {
-                        if index == 0 { lead(milestone, metric) } else { MilestoneRow(milestone: milestone, metric: metric) }
+                        if milestone.id == milestones.first?.id { lead(milestone, metric) } else { MilestoneRow(milestone: milestone, metric: metric) }
                     }
                     .buttonStyle(.plain)
                 }

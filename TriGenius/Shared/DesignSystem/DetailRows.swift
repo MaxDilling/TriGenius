@@ -1,5 +1,25 @@
 import SwiftUI
 
+/// Rows with a hairline between them, `inset` from the leading edge.
+struct DividedRows<Items: RandomAccessCollection, Row: View>: View where Items.Element: Identifiable {
+    private let items: Items
+    private let inset: CGFloat
+    private let row: (Items.Element) -> Row
+
+    init(_ items: Items, inset: CGFloat = 0, @ViewBuilder row: @escaping (Items.Element) -> Row) {
+        self.items = items
+        self.inset = inset
+        self.row = row
+    }
+
+    var body: some View {
+        ForEach(items) { item in
+            if item.id != items.first?.id { Divider().padding(.leading, inset) }
+            row(item)
+        }
+    }
+}
+
 /// One figure of a detail card.
 struct DetailRow: Identifiable {
     let label: String
@@ -14,8 +34,7 @@ struct DetailRows: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                if index > 0 { Divider() }
+            DividedRows(rows) { row in
                 HStack {
                     Label(row.label, systemImage: row.icon).font(.subheadline)
                     Spacer()

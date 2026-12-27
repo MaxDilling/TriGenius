@@ -31,9 +31,7 @@ struct PaceCurveChart: View {
 
     private func readout(_ point: PaceCurve.Point) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Circle().fill(Self.color).frame(width: 9, height: 9)
-                Text(MMSS.elapsed(point.seconds)).font(.largeTitle.bold()).monospacedDigit()
+            ReadoutHeader(color: Self.color, value: MMSS.elapsed(point.seconds)) {
                 Spacer()
                 Text("\(MMSS.format(point.secondsPerKm)) /km")
                     .font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
@@ -58,11 +56,7 @@ struct PaceCurveChart: View {
                     .symbolSize(point.meters == scrub ? 90 : 24)
                     .foregroundStyle(Self.color)
             }
-            if let scrub {
-                RuleMark(x: .value("Scrub", scrub))
-                    .foregroundStyle(.secondary.opacity(0.6))
-                    .lineStyle(StrokeStyle(lineWidth: 1))
-            }
+            if let scrub { ScrubRule(scrub) }
         }
         .chartXScale(domain: xDomain, type: scale == .log ? .log : .linear)
         .chartYScale(domain: -(ticks.last ?? 1)...(-(ticks.first ?? 0)))

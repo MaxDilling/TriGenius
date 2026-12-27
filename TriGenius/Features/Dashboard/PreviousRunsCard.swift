@@ -12,8 +12,7 @@ struct PreviousRunsCard: View {
 
     private func card(_ runs: [WorkoutRecord]) -> some View {
         VStack(spacing: 0) {
-            ForEach(Array(runs.enumerated()), id: \.element.id) { index, run in
-                if index > 0 { Divider() }
+            DividedRows(runs) { run in
                 NavigationLink { TrainingDetailView(record: run) } label: { row(run) }
                     .buttonStyle(.plain)
             }

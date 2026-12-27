@@ -139,10 +139,7 @@ struct PartyView: View {
                     }
                     .padding(Theme.Spacing.l)
                 } else {
-                    ForEach(session.offers) { offer in
-                        if offer != session.offers.first { Divider().padding(.leading, Theme.Spacing.l) }
-                        row(offer)
-                    }
+                    DividedRows(session.offers, inset: Theme.Spacing.l) { row($0) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -80,23 +80,9 @@ struct FitnessCard: View {
                     .stroke(Color.appSecondaryBackground, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 SparkPath(points: total)
                     .stroke(Theme.Palette.fitness, style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-                if let hovered {
-                    let at = unit(hovered, hovered.ctl)
-                    SparkPath(points: [CGPoint(x: at.x, y: 0), CGPoint(x: at.x, y: 1)])
-                        .stroke(.secondary.opacity(0.6), lineWidth: 1)
-                    SparkDot(at: at).fill(Theme.Palette.fitness)
-                }
+                if let hovered { SparkMark(at: unit(hovered, hovered.ctl), color: Theme.Palette.fitness) }
             }
-            .horizontalScrubbing(Binding(
-                get: { hoverDate.map { $0.timeIntervalSince(first) / span } },
-                set: { fraction in
-                    let date = fraction.flatMap { fraction in
-                        let target = first.addingTimeInterval(fraction * span)
-                        return points.min { abs($0.date.timeIntervalSince(target)) < abs($1.date.timeIntervalSince(target)) }?.date
-                    }
-                    if date != hoverDate { hoverDate = date }
-                }
-            ), touch: false)
+            .sparklineScrubbing($hoverDate, dates: points.map(\.date))
         }
     }
 }

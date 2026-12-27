@@ -437,11 +437,7 @@ struct MetricDetailView: View {
         let scrubbed = scrubbedPoint
         let trend = MetricDelta(metric: metric, points: points, level: nil, range: range)
         return VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Circle().fill(metric.accent).frame(width: 9, height: 9)
-                Text((scrubbed ?? visiblePoints.last).map(metric.display) ?? "—")
-                    .font(.largeTitle.bold()).monospacedDigit()
-                Text(metric.unit).font(.subheadline).foregroundStyle(.secondary)
+            ReadoutHeader(color: metric.accent, value: (scrubbed ?? visiblePoints.last).map(metric.display), unit: metric.unit) {
                 Spacer()
                 if let deltaText = trend.deltaText(metric) {
                     HStack(spacing: 2) {
@@ -542,36 +538,12 @@ struct MetricDetailView: View {
                                 .frame(width: 9, height: 9)
                         }
                 }
-                if let p = scrubbedPoint {
-                    RuleMark(x: .value("Scrub", p.date))
-                        .foregroundStyle(.secondary.opacity(0.6))
-                        .lineStyle(StrokeStyle(lineWidth: 1))
-                }
+                if let scrubbedPoint { ScrubRule(scrubbedPoint.date) }
             }
-            .chartScrubbing($scrubDate) { date in
-                curve.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) })?.date
-            }
-            .chartYScale(domain: axis.domain)
-            .chartYAxis {
-                AxisMarks(values: axis.ticks) { value in
-                    AxisGridLine()
-                    AxisValueLabel {
-                        if let v = value.as(Double.self) { Text(metric.format(v)) }
-                    }
-                }
-            }
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4))
-            }
-            // Clip the marks to the *plot* rect (not the whole frame) so the area
-            // fill — which `.monotone` can push past the data — stops at the axes
-            // and never paints over the x-axis labels below it.
-            .chartPlotStyle { $0.clipped() }
-            .frame(height: 240)
+            .chartScrubbing($scrubDate) { curve.nearest(to: $0, \.date)?.date }
+            .metricAxes(metric, axis)
         } else {
-            Text("Not enough data in this period to chart a trend.")
-                .font(.subheadline).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, minHeight: 240)
+            NoTrendText()
         }
     }
 

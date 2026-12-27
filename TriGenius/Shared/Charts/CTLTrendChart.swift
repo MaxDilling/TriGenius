@@ -89,13 +89,7 @@ struct CTLTrendChart: View {
 
     @ChartContentBuilder private var scrubMarks: some ChartContent {
         if let date = scrubDate, let day = nearestDay(to: date) {
-            RuleMark(x: .value("Scrub", day))
-                .foregroundStyle(.secondary.opacity(0.6))
-                .lineStyle(StrokeStyle(lineWidth: 1))
-                .annotation(position: .top, spacing: 0,
-                            overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))) {
-                    tooltip(for: day)
-                }
+            ScrubRule(day, tooltip: tooltip(for: day))
         }
     }
 
@@ -118,8 +112,7 @@ struct CTLTrendChart: View {
 
     /// The drawn day closest to the scrubbed date, so the rule snaps to data.
     private func nearestDay(to date: Date) -> Date? {
-        (model.actual + model.forecast + model.planned).map(\.date)
-            .min { abs($0.timeIntervalSince(date)) < abs($1.timeIntervalSince(date)) }
+        (model.actual + model.forecast + model.planned).nearest(to: date, \.date)?.date
     }
 
     private func value(in points: [CTLPoint], on day: Date) -> Double? {

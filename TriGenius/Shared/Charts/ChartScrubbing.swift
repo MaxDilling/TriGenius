@@ -68,6 +68,47 @@ extension View {
     }
 }
 
+/// The rule at the scrubbed value, with its tooltip unless the chart reads the value out
+/// elsewhere.
+struct ScrubRule<X: Plottable>: ChartContent {
+    private let x: PlottableValue<X>
+    private let tooltip: ChartTooltip?
+
+    init(_ x: X, tooltip: ChartTooltip? = nil) {
+        self.x = .value("Scrub", x)
+        self.tooltip = tooltip
+    }
+
+    var body: some ChartContent {
+        let rule = RuleMark(x: x)
+            .foregroundStyle(.secondary.opacity(0.6))
+            .lineStyle(StrokeStyle(lineWidth: 1))
+        if let tooltip {
+            // Anchored to the plot on both axes: a bubble leaving it is clipped by
+            // `chartPlotStyle { $0.clipped() }` where a chart sets it.
+            rule.annotation(position: .top, spacing: 0,
+                            overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))) { tooltip }
+        } else {
+            rule
+        }
+    }
+}
+
+extension ScrubRule where X == Date {
+    /// In the middle of the training week starting at `week`.
+    init(week: Date, tooltip: ChartTooltip) {
+        x = .value("Scrub", week, unit: .weekOfYear, calendar: TrainingVolume.weekCalendar())
+        self.tooltip = tooltip
+    }
+}
+
+extension Sequence {
+    /// The element whose `date` lies closest to `target`.
+    func nearest(to target: Date, _ date: (Element) -> Date) -> Element? {
+        self.min { abs(date($0).timeIntervalSince(target)) < abs(date($1).timeIntervalSince(target)) }
+    }
+}
+
 /// The plot-covering scrub surface. On iOS a UIKit recognizer, not a SwiftUI
 /// gesture: every SwiftUI route (`chartXSelection`, `chartGesture`, a plain overlay
 /// `.gesture`) claims the touch ahead of the enclosing ScrollView's pan, so a
@@ -153,12 +194,7 @@ extension View {
     }
 }
 
-/// The floating value readout shown at the scrubbed date.
-///
-/// Anchor it to the plot on **both** axes
-/// (`overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))`): a bubble
-/// leaving the plot is clipped by `chartPlotStyle { $0.clipped() }` where a chart
-/// sets it.
+/// The floating value readout at the scrubbed value, shown by `ScrubRule`.
 struct ChartTooltip: View {
     struct Row: Identifiable {
         let color: Color?

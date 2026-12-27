@@ -121,8 +121,7 @@ struct PaceCurveDetailView: View {
 
     private func bestTimes(_ points: [PaceCurve.Point]) -> some View {
         VStack(spacing: 0) {
-            ForEach(points) { point in
-                if point != points.first { Divider().padding(.leading, Theme.Spacing.l) }
+            DividedRows(points, inset: Theme.Spacing.l) { point in
                 NavigationLink { WorkoutDetailDestination(id: point.activityId) } label: { row(point) }
                     .buttonStyle(.plain)
             }

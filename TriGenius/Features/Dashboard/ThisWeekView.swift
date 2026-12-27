@@ -155,8 +155,7 @@ struct ThisWeekView: View {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 SectionHeading("Past weeks")
                 LazyVStack(spacing: 0) {
-                    ForEach(weeks) { week in
-                        if week != weeks.first { Divider().padding(.leading, 60) }
+                    DividedRows(weeks, inset: 60) { week in
                         row(week, unit: content.streak.unit, missed: content.missed[week.start] ?? [])
                     }
                 }

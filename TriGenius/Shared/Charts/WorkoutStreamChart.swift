@@ -737,18 +737,8 @@ struct WorkoutStreamChart: View {
     private func scrubMarks(in segments: [StreamPlot.Segment]) -> some ChartContent {
         if let offset = scrubOffset, highlightedZone == nil,
            let vertex = StreamPlot.nearest(to: offset, in: segments) {
-            let rule = RuleMark(x: .value("Scrub", vertex.offset))
-                .foregroundStyle(.secondary.opacity(0.6))
-                .lineStyle(StrokeStyle(lineWidth: 1))
-            if reading != nil {
-                rule
-            } else {
-                rule.annotation(position: .top, spacing: 0,
-                            overflowResolution: .init(x: .fit(to: .plot), y: .fit(to: .plot))) {
-                    ChartTooltip(title: model.timeLabel(vertex.offset, withSeconds: true),
-                                 rows: tooltipRows(vertex))
-                }
-            }
+            ScrubRule(vertex.offset, tooltip: reading != nil ? nil
+                : ChartTooltip(title: model.timeLabel(vertex.offset, withSeconds: true), rows: tooltipRows(vertex)))
         }
     }
 

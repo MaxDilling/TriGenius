@@ -63,8 +63,7 @@ struct LiveSummaryView: View {
 
     private var exercises: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(session.units.enumerated()), id: \.element.id) { index, unit in
-                if index > 0 { Divider() }
+            DividedRows(session.units) { unit in
                 HStack(spacing: Theme.Spacing.m) {
                     Image(systemName: unit.isFinished ? "checkmark.circle" : unit.done > 0 ? "circle.lefthalf.filled" : "circle")
                         .font(.title2)
