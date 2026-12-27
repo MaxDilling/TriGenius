@@ -20,12 +20,16 @@ struct ThisWeekCard: View {
             NavigationLink { ThisWeekView() } label: {
                 VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                     HStack(spacing: Theme.Spacing.s) {
-                        Text(DashboardSection.thisWeek.displayName).font(.headline)
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
+                            Text(DashboardSection.thisWeek.displayName).font(.headline)
+                            if hasRings { Text("Training Points").font(.subheadline).foregroundStyle(.secondary) }
+                        }
+                        .lineLimit(1)
                         Spacer(minLength: 0)
-                        if isPlayful { StreakBadge(streak: streak) }
+                        if isPlayful { StreakCount(streak: streak) }
                         Chevron()
                     }
-                    if let week, !week.visibleFamilies.isEmpty { rings(week) }
+                    if let week, hasRings { rings(week) }
                     if plan == nil { sentence }
                 }
                 .contentShape(.rect)
@@ -45,12 +49,17 @@ struct ThisWeekCard: View {
         .contentCard()
     }
 
+    private var hasRings: Bool { week?.visibleFamilies.isEmpty == false }
+
     private var plan: (() -> Void)? {
         if case .unplanned = message { onPlan } else { nil }
     }
 
     private var sentence: some View {
-        Text(message.text()).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: Theme.Spacing.s) {
+            if isPlayful { StreakMascot(mood: streak.mood, width: 50, facesLeft: false) }
+            Text(message.text()).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func rings(_ week: WeekTargets) -> some View {
@@ -74,11 +83,13 @@ private struct WeekRing: View {
             VolumeArcs(family: family, done: fraction(projection.actualTSS),
                        credited: fraction(projection.actualTSS + projection.creditedTSS),
                        planned: fraction(projection.projectedTSS + projection.projectedCreditTSS))
-            VStack(spacing: 0) {
-                Text((family == .strength && projection.isSetsEstimated ? "~" : "") + (goal > 0 ? "\(done.value)" : done.text))
-                    .font(.subheadline.weight(.semibold))
-                if goal > 0 { Text("/ \(WeeklyAmount(goal, of: family).text)").font(.caption2).foregroundStyle(.secondary) }
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                Text((family == .strength && projection.isSetsEstimated ? "~" : "") + "\(done.value)").fontWeight(.semibold)
+                if goal > 0 { Text("/\(WeeklyAmount(goal, of: family).value)").foregroundStyle(.secondary) }
+                // The card's title names the points; strength counts in sets.
+                if family == .strength { Text(" \(done.unit)").font(.caption2).foregroundStyle(.secondary) }
             }
+            .font(.subheadline)
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.8)
@@ -88,21 +99,17 @@ private struct WeekRing: View {
     private func fraction(_ points: Double) -> Double { goal > 0 ? min(points / goal, 1) : 0 }
 }
 
-/// "4 weeks" and the squirrel in its mood.
-struct StreakBadge: View {
+/// "4 weeks", nothing before the first one.
+struct StreakCount: View {
     let streak: PlanStreak
-    var mascotWidth: CGFloat = 50
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.s) {
-            if streak.count > 0 {
-                Text("\(streak.count) \(streak.count == 1 ? "week" : "weeks")")
-                    .font(.subheadline.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(Theme.Palette.streak)
-                    .contentTransition(.numericText(value: Double(streak.count)))
-                    .animation(.snappy, value: streak.count)
-            }
-            StreakMascot(mood: streak.mood, width: mascotWidth)
+        if streak.count > 0 {
+            Text("\(streak.count) \(streak.count == 1 ? "week" : "weeks")")
+                .font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1)
+                .foregroundStyle(Theme.Palette.streak)
+                .contentTransition(.numericText(value: Double(streak.count)))
+                .animation(.snappy, value: streak.count)
         }
     }
 }

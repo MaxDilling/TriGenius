@@ -3,12 +3,12 @@ import SwiftUI
 // MARK: - Exercise sets card
 //
 // The one strength table, for a plan and a recorded session alike
-// (`StrengthSets.Block`), beside (wide) or under the muscle map of what its sets work: each
-// exercise names its group and its sets line up underneath, numbered per
-// exercise within a block. A plan keeps its circuits
-// (a header, members indented) and rest steps; a recorded session paired with
-// its plan shows the prescription in parentheses beside reps, weight and time
-// ("11 (10)"). A column shows only when some line carries it.
+// (`StrengthSets.Block`), beside (wide) or under the muscle map of what its sets work:
+// a tile per exercise, as many side by side as fit. Sets that are all the same are one
+// line of figures, as in the editor (`ExerciseEditorRow`); sets that differ are a line
+// each, numbered per exercise within a block. A plan keeps its circuits as sections of
+// their own; a recorded session paired with its plan shows the prescription in
+// parentheses beside reps, weight and time ("11 (10)").
 
 struct ExerciseSetsCard: View {
     let blocks: [StrengthSets.Block]
@@ -24,41 +24,43 @@ struct ExerciseSetsCard: View {
         self.onEdit = onEdit
     }
 
-    private struct DisplayRow: Identifiable {
-        enum Kind {
-            case circuit(rounds: Int, restSeconds: Double?)
-            case rest(StrengthSets.Rest)
-            case title(String, note: String?, caption: String?)
-            case set(number: Int, line: StrengthSets.Line)
-        }
+    private struct Section: Identifiable {
         let id: Int
-        let kind: Kind
-        let indented: Bool
-        let divider: Bool
+        /// Nil for exercises done one after the other.
+        let circuit: StrengthSets.Block?
+        var entries: [Entry] = []
     }
 
-    private var displayRows: [DisplayRow] {
-        var out: [DisplayRow] = []
-        func add(_ kind: DisplayRow.Kind, indented: Bool, divider: Bool = false) {
-            out.append(DisplayRow(id: out.count, kind: kind, indented: indented, divider: divider))
-        }
+    private struct Entry: Identifiable {
+        let id: Int
+        /// Empty for a rest that follows no exercise.
+        var sets: [(number: Int, line: StrengthSets.Line)] = []
+        /// The rest before the next exercise.
+        var after: StrengthSets.Rest?
+    }
+
+    private var sections: [Section] {
+        var out: [Section] = []
+        var nextID = 0
+        func id() -> Int { nextID += 1; return nextID }
         for block in blocks {
-            let circuit = block.rounds > 1
-            if circuit { add(.circuit(rounds: block.rounds, restSeconds: block.roundRestSeconds), indented: false, divider: true) }
+            let circuit = block.rounds > 1 ? block : nil
+            if circuit != nil || out.last.map({ $0.circuit != nil }) ?? true { out.append(Section(id: id(), circuit: circuit)) }
+            let section = out.count - 1
             var counts: [String: Int] = [:]
             for item in block.items {
                 switch item {
                 case .rest(let rest):
-                    add(.rest(rest), indented: circuit, divider: !circuit)
+                    if let last = out[section].entries.indices.last, out[section].entries[last].after == nil {
+                        out[section].entries[last].after = rest
+                    } else {
+                        out[section].entries.append(Entry(id: id(), after: rest))
+                    }
                 case .exercise(let lines):
                     for (index, line) in lines.enumerated() {
-                        if index == 0 || lines[index - 1].title != line.title {
-                            add(.title(line.title, note: line.set?.note ?? line.plan?.note,
-                                       caption: (line.set ?? line.plan)?.garminKey.flatMap { captions[$0] }),
-                                indented: circuit, divider: !circuit)
-                        }
+                        if index == 0 || lines[index - 1].title != line.title { out[section].entries.append(Entry(id: id())) }
                         counts[line.title, default: 0] += 1
-                        add(.set(number: counts[line.title] ?? 1, line: line), indented: circuit)
+                        out[section].entries[out[section].entries.count - 1].sets.append((counts[line.title] ?? 1, line))
                     }
                 }
             }
@@ -69,16 +71,17 @@ struct ExerciseSetsCard: View {
     var body: some View {
         let lines = blocks.flatMap { $0.items.flatMap(\.lines) }
         let sets = lines.compactMap(\.set)
-        let plans = lines.compactMap(\.plan)
         let flagged = lines.filter(\.isFlagged).count
-        let showPlan = !plans.isEmpty
-        let showReps = (sets + plans).contains { $0.reps != nil }
-        let showTime = (sets + plans).contains { $0.seconds != nil }
-        let showPlanTime = plans.contains { $0.seconds != nil }
-        let showRest = sets.contains { $0.rest != nil }
-        wide.outer {
+        let showPlan = lines.contains { $0.plan != nil }
+        // Beside a plan a tile needs more width, so there the map lies above them.
+        let besideMap = wide.isWide && !showPlan
+        let outer = besideMap ? AnyLayout(HStackLayout(alignment: .top, spacing: Theme.Spacing.m))
+            : AnyLayout(VStackLayout(spacing: Theme.Spacing.m))
+        let mapAndText = wide.isWide && showPlan ? AnyLayout(HStackLayout(spacing: Theme.Spacing.l))
+            : AnyLayout(VStackLayout(spacing: Theme.Spacing.m))
+        outer {
             if let impact = TissueImpact(sets: sets) {
-                VStack(spacing: Theme.Spacing.m) {
+                mapAndText {
                     MuscleMap(targets: TissueSession.targets(sets))
                     Text(impact.text)
                         .font(.caption)
@@ -87,46 +90,18 @@ struct ExerciseSetsCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.vertical, Theme.Spacing.s)
+                .frame(width: besideMap ? 260 : nil)
             }
-            Grid(alignment: .trailing, horizontalSpacing: Theme.Spacing.s, verticalSpacing: Theme.Spacing.xs) {
-                GridRow {
-                    Text("Set").gridColumnAlignment(.leading)
-                    if showReps { column(showPlan ? "Reps (plan)" : "Reps") }
-                    column(showPlan ? "kg (plan)" : "kg")
-                    if showTime { column(showPlanTime ? "Time (plan)" : "Time") }
-                    if showRest { column("Rest") }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                ForEach(displayRows) { row in
-                    if row.divider { Divider() }
-                    switch row.kind {
-                    case .circuit(let rounds, let rest):
-                        fullWidth(Label(rest.map { "\(rounds)× circuit · \(Self.time($0)) rest between rounds" } ?? "\(rounds)× circuit",
-                                        systemImage: "repeat")
-                            .font(.subheadline.weight(.semibold)), row)
-                    case .rest(let rest):
-                        fullWidth(Label(Self.restLabel(rest), systemImage: "pause.circle")
-                            .font(.subheadline).foregroundStyle(.secondary), row)
-                    case .title(let title, let note, let caption):
-                        fullWidth(VStack(alignment: .leading, spacing: 2) {
-                            Text(title).font(.subheadline.weight(.semibold))
-                            if let note { ExerciseNote(note).font(.subheadline) }
-                            if let caption { Text(caption).font(.caption).foregroundStyle(.secondary) }
-                        }, row)
-                    case .set(let number, let line):
-                        GridRow {
-                            Text("\(number)")
-                                .foregroundStyle(.secondary)
-                                .padding(.leading, row.indented ? Theme.Spacing.m : 0)
-                            if showReps { reps(line, showPlan: showPlan) }
-                            cell(line.set.map(Self.load) ?? "–", plan: line.plan.map(Self.load), showPlan: showPlan)
-                            if showTime {
-                                cell(Self.time(line.set?.seconds), plan: line.plan?.seconds.map(Self.time), showPlan: showPlanTime)
-                            }
-                            if showRest { Text(line.set?.rest == .lapButton ? "Lap" : Self.time(line.set?.restSeconds)) }
-                        }
-                        .font(.subheadline.monospacedDigit())
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                ForEach(sections) { section in
+                    if let circuit = section.circuit {
+                        Label(circuit.roundRestSeconds.map { "\(circuit.rounds)× circuit · \(Self.time($0)) rest between rounds" }
+                              ?? "\(circuit.rounds)× circuit", systemImage: "repeat")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: showPlan ? 300 : 240), spacing: Theme.Spacing.s, alignment: .top)],
+                              spacing: Theme.Spacing.s) {
+                        ForEach(section.entries) { tile($0, isMember: section.circuit != nil, showPlan: showPlan) }
                     }
                 }
             }
@@ -144,16 +119,103 @@ struct ExerciseSetsCard: View {
         .cardSurface()
     }
 
-    /// Flexible header cells spread the value columns across the card.
-    private func column(_ title: String) -> some View {
-        Text(title).frame(maxWidth: .infinity, alignment: .trailing)
+    private func tile(_ entry: Entry, isMember: Bool, showPlan: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            if let first = entry.sets.first?.line, let row = first.set ?? first.plan {
+                HStack(spacing: Theme.Spacing.m) {
+                    ExerciseThumbnail(exercise: row.exerciseId.flatMap(ExerciseLibrary.find(id:))
+                                      ?? row.exerciseName.flatMap(ExerciseLibrary.find(garminName:)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.title).font(.subheadline.weight(.semibold))
+                        if let caption = row.garminKey.flatMap({ captions[$0] }) {
+                            Text(caption).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if let note = row.note { ExerciseNote(note).font(.subheadline) }
+                if !showPlan, let set = Self.uniform(entry.sets.compactMap(\.line.set)) {
+                    uniformSets(set, count: entry.sets.count, isMember: isMember, after: entry.after)
+                } else {
+                    eachSet(entry, showPlan: showPlan)
+                }
+            } else if let rest = entry.after {
+                Label(Self.restLabel(rest), systemImage: "pause.circle")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .padding(Theme.Spacing.m)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color.appTertiaryBackground, in: .rect(cornerRadius: Theme.Radius.m))
     }
 
-    /// A row outside `GridRow` spans every column.
-    private func fullWidth(_ content: some View, _ row: DisplayRow) -> some View {
-        content
-            .padding(.leading, row.indented ? Theme.Spacing.m : 0)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    /// The set all of them are, the last one's rest aside: none follows it.
+    private static func uniform(_ sets: [StrengthSets.SetRow]) -> StrengthSets.SetRow? {
+        guard let first = sets.first, sets.allSatisfy({ set in
+            set.reps == first.reps && set.seconds == first.seconds && set.weightKg == first.weightKg
+        }), sets.dropLast().allSatisfy({ $0.rest == first.rest }) else { return nil }
+        return first
+    }
+
+    private func uniformSets(_ set: StrengthSets.SetRow, count: Int, isMember: Bool, after: StrengthSets.Rest?) -> some View {
+        // One set a round, the rest after it is the circuit's.
+        let showSets = !isMember || count > 1 || after != nil
+        return HStack(alignment: .top, spacing: Theme.Spacing.s) {
+            if showSets { figure("Sets", "\(count)") }
+            if let reps = set.reps { figure("Reps", "\(reps)") }
+            if let seconds = set.seconds { figure("Time", Self.time(seconds)) }
+            figure("kg", Self.load(set))
+            if showSets {
+                figure("Rest", Self.short(count > 1 ? set.rest : nil))
+                figure("After", Self.short(after))
+            }
+        }
+    }
+
+    private func figure(_ title: String, _ value: String) -> some View {
+        VStack(spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.subheadline.weight(.medium).monospacedDigit())
+        }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func eachSet(_ entry: Entry, showPlan: Bool) -> some View {
+        let sets = entry.sets.compactMap(\.line.set), plans = entry.sets.compactMap(\.line.plan)
+        let showReps = (sets + plans).contains { $0.reps != nil }
+        let showTime = (sets + plans).contains { $0.seconds != nil }
+        let showPlanTime = plans.contains { $0.seconds != nil }
+        let showRest = entry.after != nil || sets.contains { $0.rest != nil }
+        return Grid(horizontalSpacing: Theme.Spacing.s, verticalSpacing: Theme.Spacing.xs) {
+            GridRow {
+                Text("Set")
+                if showReps { column(showPlan ? "Reps (plan)" : "Reps") }
+                column(showPlan ? "kg (plan)" : "kg")
+                if showTime { column(showPlanTime ? "Time (plan)" : "Time") }
+                if showRest { column("Rest") }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            ForEach(entry.sets, id: \.number) { number, line in
+                GridRow {
+                    Text("\(number)").foregroundStyle(.secondary)
+                    if showReps { reps(line, showPlan: showPlan) }
+                    cell(line.set.map(Self.load) ?? "–", plan: line.plan.map(Self.load), showPlan: showPlan)
+                    if showTime {
+                        cell(Self.time(line.set?.seconds), plan: line.plan?.seconds.map(Self.time), showPlan: showPlanTime)
+                    }
+                    if showRest { Text(Self.short(line.set?.rest ?? (number == entry.sets.last?.number ? entry.after : nil))) }
+                }
+                .font(.subheadline.monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            }
+        }
+    }
+
+    /// Flexible header cells spread the value columns across the tile.
+    private func column(_ title: String) -> some View {
+        Text(title).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
     }
 
     /// The recorded value, and — beside a plan — the prescription in parentheses
@@ -194,6 +256,15 @@ struct ExerciseSetsCard: View {
         switch rest {
         case .timed(let seconds): return "Rest \(time(seconds))"
         case .lapButton: return "Rest until lap"
+        }
+    }
+
+    /// The same under a column that says it is a rest.
+    private static func short(_ rest: StrengthSets.Rest?) -> String {
+        switch rest {
+        case .timed(let seconds): time(seconds)
+        case .lapButton: "Lap"
+        case nil: "–"
         }
     }
 

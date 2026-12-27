@@ -90,7 +90,12 @@ struct ThisWeekView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                if settings.gamification { StreakBadge(streak: streak, mascotWidth: 76) }
+                if settings.gamification {
+                    HStack(spacing: Theme.Spacing.s) {
+                        StreakCount(streak: streak)
+                        StreakMascot(mood: streak.mood, width: 76, facesLeft: true)
+                    }
+                }
             }
         }
     }

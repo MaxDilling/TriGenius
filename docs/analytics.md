@@ -164,7 +164,7 @@ sport weights for Shins and the arm groups are general-knowledge placeholders.
    or a recorded set Garmin names as a stretch) is no hard set and doses nothing. Its HR-derived TL never enters this axis. A plan doses from its planned
    TL or prescribed sets. A set's groups resolve in one place (`TissueSession.groups`);
    `TissueSession.targets` reads the same groups as primary/secondary for the muscle map
-   (`Shared/Charts/MuscleMap`) at the top of the strength card, plan and session alike.
+   (`Shared/Charts/MuscleMap`) in the strength card (`ExerciseSetsCard`: a tile per exercise), plan and session alike.
 2. **Decay.** A morning state is every earlier dose decayed exponentially — muscle τ 1 day,
    tendon τ 3 days.
 3. **Levels, relative to the athlete.** A morning state is divided by that group's own
