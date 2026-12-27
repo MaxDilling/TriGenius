@@ -2,6 +2,8 @@ import SwiftUI
 import Charts
 #if os(iOS)
 import UIKit
+#else
+import AppKit
 #endif
 
 // MARK: - Chart scrubbing & tooltip
@@ -53,7 +55,7 @@ extension View {
                 // Hover never enters the touch stream, so it rides alongside the
                 // long-press below it rather than competing with it — a hovering
                 // Pencil scrubs, a finger still long-presses.
-                .onContinuousHover { phase in
+                .onPointerMove { phase in
                     switch phase {
                     case .active(let location):
                         snapped.wrappedValue = proxy.value(atX: location.x - origin.x, as: V.self)
@@ -67,6 +69,28 @@ extension View {
         }
     }
 }
+
+private extension View {
+    /// `onContinuousHover` without the hovers scrolling causes on the Mac: every chart that
+    /// passes under a resting pointer would show a reading, and each one lays out the
+    /// whole page again, which takes longer than a frame.
+    func onPointerMove(perform action: @escaping (HoverPhase) -> Void) -> some View {
+        onContinuousHover { phase in
+            #if os(macOS)
+            if case .active = phase {
+                guard NSEvent.mouseLocation != PointerRest.location else { return }
+                PointerRest.location = NSEvent.mouseLocation
+            }
+            #endif
+            action(phase)
+        }
+    }
+}
+
+#if os(macOS)
+/// Where the pointer was at the last hover any chart reacted to.
+private enum PointerRest { static var location: CGPoint? }
+#endif
 
 /// The rule at the scrubbed value, with its tooltip unless the chart reads the value out
 /// elsewhere.
@@ -180,7 +204,7 @@ extension View {
                         ? point.map { min(max($0.x / width, 0), 1) }
                         : nil
                 }
-                .onContinuousHover { phase in
+                .onPointerMove { phase in
                     switch phase {
                     case .active(let location):
                         fraction.wrappedValue = width > 0 ? min(max(location.x / width, 0), 1) : nil
