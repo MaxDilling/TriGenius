@@ -377,6 +377,8 @@ struct MetricDetailView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add value", systemImage: "plus") { showAdd = true }
                 }
+                // Its own button, not one capsule with the range.
+                ToolbarSpacer(.fixed, placement: .primaryAction)
             }
         }
         .task {
