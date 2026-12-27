@@ -94,34 +94,33 @@ struct YearStoryCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-            Button { isPlaying = true } label: {
-                HStack(spacing: Theme.Spacing.l) {
+            HStack(alignment: .top, spacing: Theme.Spacing.s) {
+                Button { isPlaying = true } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Your \(String(year)) as a Story").font(.headline)
                         Text(isRunning ? "The year so far, page by page" : "The year, page by page").font(.subheadline)
                     }
-                    Spacer(minLength: 0)
-                    Image(systemName: "play.fill").font(.title3)
-                        .frame(width: 44, height: 44)
-                        .background(.white.opacity(0.2), in: .circle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(.rect)
                 }
-                .contentShape(.rect)
-            }
-            HStack {
-                #if os(iOS)
-                Button { isPartying = true } label: {
-                    Label("Watch Together", systemImage: "person.2.fill").font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, Theme.Spacing.l)
-                        .frame(height: 36)
-                        .background(.white.opacity(0.2), in: .capsule)
-                }
-                #endif
-                Spacer(minLength: 0)
                 if let onDone {
                     Button(action: onDone) {
-                        Text("Not Now").font(.subheadline).frame(height: 36).contentShape(.rect)
+                        Image(systemName: "xmark").font(.footnote.bold())
+                            .frame(width: 30, height: 30)
+                            .background(.white.opacity(0.2), in: .circle)
+                            .padding(7)
+                            .contentShape(.rect)
                     }
+                    // The tap area reaches past the circle, which keeps the card's inset.
+                    .padding(-7)
+                    .accessibilityLabel("Dismiss")
                 }
+            }
+            HStack(spacing: Theme.Spacing.s) {
+                Button { isPlaying = true } label: { capsule("Play", icon: "play.fill") }
+                #if os(iOS)
+                Button { isPartying = true } label: { capsule("Watch Together", icon: "person.2.fill") }
+                #endif
             }
         }
         .buttonStyle(.plain)
@@ -135,5 +134,12 @@ struct YearStoryCard: View {
         #else
         .sheet(isPresented: $isPlaying, onDismiss: onDone) { YearStoryView(year: year) }
         #endif
+    }
+
+    private func capsule(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon).font(.subheadline.weight(.semibold))
+            .padding(.horizontal, Theme.Spacing.l)
+            .frame(height: 36)
+            .background(.white.opacity(0.2), in: .capsule)
     }
 }
