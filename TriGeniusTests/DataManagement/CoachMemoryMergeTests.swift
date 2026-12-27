@@ -160,7 +160,7 @@ final class CoachMemoryMergeTests {
             #expect(store.coachWeeklyStructure() == memory.weeklyStructure)
             #expect(store.atpParams()?.startingCTL == 53)   // 53.3
             #expect(store.atpParams()?.weeklyAverageTSS == 600)
-            #expect(store.atpParams()?.maxRampRate == 5)
+            #expect(store.atpParams()?.maxRampRate == 7)   // 6.67, up
             #expect(store.atpEvents().first?.targetCTL == 80)
             #expect(store.atpOverrides().map(\.pinnedTSS) == [400])
         }

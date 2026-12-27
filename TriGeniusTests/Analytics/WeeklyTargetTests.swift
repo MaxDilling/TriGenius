@@ -123,16 +123,16 @@ private func structure(_ sports: Set<SportFamily>, hours: Int = 10) -> WeeklyStr
 }
 
 /// This week as a one-week season plan of `tss`.
-private func plan(tss: Double) -> ATPPlan {
+private func plan(tss: Double, pinned: Bool = false) -> ATPPlan {
     ATPPlan(weeks: [ATPWeekPlan(weekStart: TrainingVolume.weekStart(of: Date()), period: .base1, periodWeekIndex: 1,
                                 isRecovery: false, isTaper: false, plannedTSS: tss, rampRate: 0, rampExceeded: false,
-                                pinned: false, weeksToNextEvent: nil, nextEventID: nil)],
+                                pinned: pinned, weeksToNextEvent: nil, nextEventID: nil)],
             planCurve: [], detrainingCurve: [], actualCurve: [], completedTSSByWeek: [:], events: [], maxRampRate: 7, strengthShare: nil)
 }
 
 @MainActor
 private func targets(_ w: WeeklyStructure, tss: Double? = nil, scheduled: [WorkoutRecord] = []) -> [SportFamily: WeeklyTarget] {
-    WeeklyTargets.targets(scheduled: scheduled, weeklyStructure: w, atpPlan: tss.map(plan))
+    WeeklyTargets.targets(scheduled: scheduled, weeklyStructure: w, atpPlan: tss.map { plan(tss: $0) })
 }
 
 @Test @MainActor func sports_neverAsked_keepsTheDefaultSplit() {
@@ -229,6 +229,21 @@ private func targets(_ w: WeeklyStructure, tss: Double? = nil, scheduled: [Worko
     #expect(structure([.run]).switchedOff(in: ATPEventType.marathon.defaultLegs).isEmpty)
 }
 
+/// A week pinned to 0 is a break, not one without a plan; what is planned in it still counts.
+@Test @MainActor func aBreakHasNoGoal() {
+    let w = structure([.bike, .run])
+    func targets(_ scheduled: [WorkoutRecord] = [], pinned: Bool = true) -> [SportFamily: WeeklyTarget] {
+        WeeklyTargets.targets(scheduled: scheduled, weeklyStructure: w, atpPlan: plan(tss: 0, pinned: pinned))
+    }
+    #expect(targets().values.allSatisfy { $0.tss == 0 && $0.durationMinutes == 0 && $0.distanceKm == 0 })
+    #expect(WeeklyTargets.goal(scheduled: [], weeklyStructure: w, atpPlan: plan(tss: 0, pinned: true), weekOf: Date()) == nil)
+    let run = WorkoutRecord(id: "test:run", source: "test", date: Date(), sport: "running", name: "Run",
+                            isPlanned: true, targetDurationMinutes: 30, targetTSS: 30)
+    #expect(targets([run])[.run]?.tss == 30 && targets([run])[.bike]?.tss == 0)
+    // Without a pin the hours stand in: 540 min x 0.625.
+    #expect(targets(pinned: false)[.bike]?.durationMinutes == 338)
+}
+
 // MARK: - Strength as a goal
 
 private func withStrength(_ share: Double, _ sports: Set<SportFamily> = [.bike, .run, .strength]) -> WeeklyStructure {
@@ -304,7 +319,7 @@ private func strengthPlan(tss: Double) -> WorkoutRecord {
 
 @Test @MainActor func goal_isThePlanTheOwnHoursOrWhatIsPlanned() {
     func goal(_ w: WeeklyStructure, tss: Double? = nil, _ scheduled: [WorkoutRecord] = []) -> Double? {
-        WeeklyTargets.goal(scheduled: scheduled, weeklyStructure: w, atpPlan: tss.map(plan), weekOf: Date())
+        WeeklyTargets.goal(scheduled: scheduled, weeklyStructure: w, atpPlan: tss.map { plan(tss: $0) }, weekOf: Date())
     }
     #expect(goal(structure([]), tss: 500) == 500)
     #expect(goal(withStrength(0.25), tss: 800) == 800)

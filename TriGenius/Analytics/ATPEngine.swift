@@ -51,6 +51,9 @@ struct ATPWeekPlan: ATPWeek, Sendable, Identifiable {
     let weeksToNextEvent: Int?
     let nextEventID: String?
     var race: ATPRaceWeek? = nil
+
+    /// Pinned to 0: an illness or a holiday, with no goal to reach.
+    var isBreak: Bool { pinned && plannedTSS == 0 }
 }
 
 /// The full derived ATP the UI renders: the weekly grid plus the three daily CTL

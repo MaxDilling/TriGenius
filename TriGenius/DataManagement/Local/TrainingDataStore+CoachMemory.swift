@@ -84,12 +84,12 @@ extension TrainingDataStore {
     }
 
     /// `structure` has given strength its first share. The season plan's own numbers (fitness
-    /// goals, starting fitness, average load, pinned weeks) grow by what strength adds, so
+    /// goals, starting fitness, average load, ramp limit, pinned weeks) grow by what strength adds, so
     /// endurance keeps the load it had; a pinned race week only by its training, because the
     /// race is endurance. All in one save.
     func saveStrengthInPlan(_ structure: WeeklyStructure) {
         let stored = coachWeeklyStructure()
-        let scale = StrengthInPlan.scale(share: structure.strengthShare ?? 0)
+        let share = structure.strengthShare ?? 0, scale = StrengthInPlan.scale(share: share)
         let events = atpEvents()
         let races = ATPEngine.raceWeeks(shells: seasonLayout(), events: events, thresholds: latestSnapshot(),
                                         bikeSpeed: bikeRaceSpeed(for: events.flatMap(\.legs)))
@@ -104,6 +104,7 @@ extension TrainingDataStore {
         for config in (try? context.fetch(FetchDescriptor<ATPConfig>())) ?? [] {
             config.weeklyAverageTSS = scale(config.weeklyAverageTSS)
             config.startingCTL = config.startingCTL.map(scale)
+            config.maxRampRate = StrengthInPlan.rampLimit(config.maxRampRate, share: share)
         }
         for event in (try? context.fetch(FetchDescriptor<ATPEvent>())) ?? [] { event.targetCTL = event.targetCTL.map(scale) }
         for week in (try? context.fetch(FetchDescriptor<ATPWeekOverride>())) ?? [] {

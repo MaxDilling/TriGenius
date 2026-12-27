@@ -67,6 +67,8 @@ struct StrengthInPlanCard: View {
         }
         guard enduranceSports > 0 else { return "Your plan keeps its numbers and is reached with strength. Its weekly goal counts hard sets." }
         let scale = StrengthInPlan.scale(share: share)
+        let ramp = StrengthInPlan.rampLimit(params.maxRampRate, share: share)
+        let limit = ramp == params.maxRampRate ? "" : ", max ramp \(params.maxRampRate.formatted()) → \(ramp.formatted()) a week"
         let change: String, week: Double
         if let goal {
             (change, week) = ("Fitness goal \(Int(goal.rounded())) → \(Int(scale(goal)))", scale(goal) * 7)
@@ -74,8 +76,8 @@ struct StrengthInPlanCard: View {
             (change, week) = ("Average week \(Int(params.weeklyAverageTSS.rounded())) → \(Int(scale(params.weeklyAverageTSS))) points",
                               scale(params.weeklyAverageTSS))
         } else {
-            return "The plan's goals grow by what strength adds, endurance stays about the same. Strength's weekly goal counts hard sets."
+            return "The plan's goals grow by what strength adds\(limit). Endurance stays about the same. Strength's weekly goal counts hard sets."
         }
-        return "\(change), endurance stays about the same. Strength is about \(StrengthPoints.sets(week * share)) hard sets in such a week."
+        return "\(change)\(limit). Endurance stays about the same. Strength is about \(StrengthPoints.sets(week * share)) hard sets in such a week."
     }
 }

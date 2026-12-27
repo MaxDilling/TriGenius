@@ -163,12 +163,15 @@ enum WeeklyTargets {
 
     /// The week's base goal per sport with a share (`effectiveRatio`). When the ATP sets the
     /// week's points, divide them by that ratio + floors (`ATPSportSplit`) and back-estimate
-    /// each sport's duration/distance; otherwise fall back to the hour-budget heuristic.
+    /// each sport's duration/distance, a week pinned to 0 having no goal at all; otherwise fall
+    /// back to the hour-budget heuristic.
     /// A race's legs belong to their own sports, so only the training around it is divided.
     private static func baseTargets(weeklyStructure: WeeklyStructure, atpWeek: ATPWeekPlan?) -> [SportFamily: WeeklyTarget] {
         var out: [SportFamily: WeeklyTarget] = [.other: WeeklyTarget(durationMinutes: 0, tss: 0)]
         let ratio = weeklyStructure.effectiveRatio
-        if let week = atpWeek, week.plannedTSS > 0 {
+        if let week = atpWeek, week.isBreak {
+            for family in SportFamily.selectable { out[family] = WeeklyTarget(durationMinutes: 0, tss: 0) }
+        } else if let week = atpWeek, week.plannedTSS > 0 {
             let dist = ATPSportSplit.split(weeklyTSS: max(0, week.plannedTSS - (week.race?.tss ?? 0)), ratio: ratio,
                                            floors: weeklyStructure.sportFloors.filter { ratio[$0.key] != nil })
             for family in SportFamily.selectable {

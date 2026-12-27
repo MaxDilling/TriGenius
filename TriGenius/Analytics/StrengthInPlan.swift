@@ -31,4 +31,10 @@ nonisolated enum StrengthInPlan {
     static func scale(share: Double) -> (Double) -> Double {
         share > 0 && share < 1 ? { ($0 / (1 - share)).rounded() } : { $0 }
     }
+
+    /// The plan's ramp limit raised the same way, but up to the next whole point: rounded
+    /// down, it would flag weeks that kept to it before.
+    static func rampLimit(_ limit: Double, share: Double) -> Double {
+        share > 0 && share < 1 ? (limit / (1 - share) - 1e-9).rounded(.up) : limit
+    }
 }

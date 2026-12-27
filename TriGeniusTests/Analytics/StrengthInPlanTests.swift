@@ -29,3 +29,12 @@ private func load(_ tss: Double, _ strength: Double) -> [DailyLoad] {
     #expect(StrengthInPlan.scale(share: 1)(60) == 60)
     #expect(StrengthInPlan.scale(share: 0)(60) == 60)
 }
+
+/// 7 / 0.8 = 8.75, 7 / 0.95 = 7.37, 6 / 0.6 = 10 exactly; 0 is no limit.
+@Test func strengthInPlan_raisesTheRampLimitUp() {
+    #expect(StrengthInPlan.rampLimit(7, share: 0.2) == 9)
+    #expect(StrengthInPlan.rampLimit(7, share: 0.05) == 8)
+    #expect(StrengthInPlan.rampLimit(6, share: 0.4) == 10)
+    #expect(StrengthInPlan.rampLimit(0, share: 0.2) == 0)
+    #expect(StrengthInPlan.rampLimit(7, share: 1) == 7 && StrengthInPlan.rampLimit(7, share: 0) == 7)
+}

@@ -31,9 +31,16 @@ private func reply(_ minutes: [Int]) -> String {
 /// Minutes at the assumed intensity for each slot's load.
 private let fitting = layout.slots.map { Int(($0.tss / (0.71 * 0.71 * 100) * 60).rounded()) }
 
+/// An athlete who was never asked for their sports, whatever this device holds.
+@MainActor private func freshMemory() throws -> CoachMemory {
+    CoachMemory(store: TrainingDataStore(container: try ModelContainer(
+        for: TrainingDataStore.schema,
+        configurations: ModelConfiguration(schema: TrainingDataStore.schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none))))
+}
+
 @MainActor private func propose(_ replies: [String]) async throws -> (proposals: [WeekPlanner.Proposal], messages: [String]) {
     var messages: [String] = []
-    let proposals = try await WeekPlanner().propose(for: layout, memory: CoachMemory()) { message in
+    let proposals = try await WeekPlanner().propose(for: layout, memory: freshMemory()) { message in
         messages.append(message)
         return replies[messages.count - 1]
     }
@@ -70,7 +77,7 @@ private let fitting = layout.slots.map { Int(($0.tss / (0.71 * 0.71 * 100) * 60)
 @Test @MainActor func weekPlanner_unreachableIsNotRetried() async throws {
     var calls = 0
     do {
-        _ = try await WeekPlanner().propose(for: layout, memory: CoachMemory()) { _ in
+        _ = try await WeekPlanner().propose(for: layout, memory: freshMemory()) { _ in
             calls += 1
             throw URLError(.notConnectedToInternet)
         }
