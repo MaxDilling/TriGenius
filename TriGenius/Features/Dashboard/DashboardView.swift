@@ -99,9 +99,8 @@ struct DashboardView: View {
         #endif
         // Unstructured Task so the sync survives the reloads it triggers along the way
         // (`trainingDataDidChange` fires mid-sync from the metrics ingest, re-rendering
-        // this view) — `.refreshable`'s own task gets cancelled by that re-render before
-        // the Garmin fetch for new workouts even starts, which is why a manual pull
-        // silently missed new activities that only showed up after an app restart.
+        // this view): `.refreshable`'s own task gets cancelled by that re-render before the Garmin
+        // fetch for new workouts even starts.
         .refreshable { await Task { await viewModel.refresh(context: context) }.value }
         .task { await viewModel.loadInitialIfNeeded(context: context) }
         // Any local-store mutation (coach `add_workout`, a sync, a Calendar
@@ -112,11 +111,10 @@ struct DashboardView: View {
         }
         // The ATP lives in SwiftData and posts `trainingDataDidChange` on every
         // change, so the notification above already reloads when the plan moves.
-        // `weeklyStructure` (the sport-split ratio) lives in `coach_memory.json`, so
-        // a coach edit there bypasses that notification — reload on its signature.
-        // `.onChange` fires after the new value is in place, so `context` already
-        // carries the fresh structure.
-        .onChange(of: structureSignature) {
+        // `weeklyStructure` (the sport-split ratio) belongs to the coach memory, whose
+        // edits don't post it. `.onChange` fires after the new value is in place, so
+        // `context` already carries the fresh structure.
+        .onChange(of: weeklyStructure) {
             Task { await viewModel.load(context: context) }
         }
         // Toggling the AI summary on/off (Settings → Dashboard Layout) — generate or
@@ -330,24 +328,6 @@ struct DashboardView: View {
     private func hide(_ section: DashboardSection) {
         guard let index = settings.dashboardLayout.firstIndex(where: { $0.section == section }) else { return }
         withAnimation(.snappy) { settings.dashboardLayout[index].isVisible = false }
-    }
-
-    /// Cheap, DB-free fingerprint of the non-DB inputs the weekly targets depend on
-    /// (the sport-split ratio/floors), so a coach-driven structure edit triggers a
-    /// dashboard reload.
-    ///
-    /// Built from a key-sorted JSON encoding, NOT `"\(dict)"`: a `[String: Any]`
-    /// has no stable iteration order (it depends on the per-process random hash
-    /// seed), so interpolating it produces a string that "flaps" between renders
-    /// even when unchanged — which made `.onChange` fire every render and spun a
-    /// 100×/s reload loop. `.sortedKeys` makes the fingerprint depend only on content.
-    private var structureSignature: String {
-        Self.stableJSON(weeklyStructure.toDict())
-    }
-
-    private static func stableJSON(_ dict: [String: Any]) -> String {
-        (try? JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys]))
-            .flatMap { String(data: $0, encoding: .utf8) } ?? ""
     }
 
     // MARK: Header

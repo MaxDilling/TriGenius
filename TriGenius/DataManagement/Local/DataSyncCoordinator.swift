@@ -3,13 +3,10 @@ import HealthKit
 
 // MARK: - Data Sync Coordinator
 //
-// GOAL.md step 2: actively synchronize the latest activities from the active
-// data source (Garmin / Apple Health) into the local database on launch, then
-// serve the coach's `get_workouts` exclusively from that local database.
-//
-// The coach never reads activities live anymore — it reads what the launch sync
-// (and subsequent syncs) persisted. This keeps conversations fast and offline-
-// resilient, and guarantees the PMC engine and the coach see the same history.
+// Pulls every enabled source (Garmin, Apple Health) into the local database, and is the
+// one way a planned workout is written. The coach reads only what a sync stored, never a
+// source itself: conversations stay fast and offline-resilient, and the coach and the PMC
+// see the same history.
 
 /// Reports `(done, total)` from a source's per-activity fetch loop. `@Sendable` and
 /// async because the loops run outside the main actor, in the sources.

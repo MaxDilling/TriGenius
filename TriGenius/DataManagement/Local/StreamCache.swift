@@ -75,6 +75,11 @@ nonisolated enum StreamCaches {
         StreamCache.gradeAdjustedPace.invalidate(id)
     }
 
+    static func keepOnly(_ ids: [String]) {
+        StreamCache.routes.keepOnly(ids)
+        StreamCache.gradeAdjustedPace.keepOnly(ids)
+    }
+
     static func clear() {
         StreamCache.routes.clear()
         StreamCache.gradeAdjustedPace.clear()
@@ -93,7 +98,7 @@ nonisolated extension StreamCache where Value == [RouteLine] {
     /// `before`; drops the files of workouts no longer stored.
     @concurrent static func routeLines(since: Date?, before: Date = .distantFuture) async -> [RouteLine] {
         let items = await TrainingDataStore.shared.activityListItems()
-        routes.keepOnly(items.map(\.id))
+        StreamCaches.keepOnly(items.map(\.id))
         let ids = items.filter { $0.start >= since ?? .distantPast && $0.start < before }.map(\.id)
         let lines = await routes.values(of: ids)
         return ids.flatMap { lines[$0] ?? [] }

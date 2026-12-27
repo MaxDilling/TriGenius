@@ -194,8 +194,8 @@ private extension HRZones.Model {
 
     var missing: String {
         switch self {
-        case .threshold, .friel: "Needs your threshold heart rate. Enter it under Performance."
-        case .maxHR: "Needs your max heart rate. Enter it under Performance."
+        case .threshold, .friel: "Needs your threshold heart rate. Enter it under Thresholds & Zones."
+        case .maxHR: "Needs your max heart rate. Enter it under Thresholds & Zones."
         case .reserve: "Needs your max and resting heart rate."
         case .manual: ""
         }

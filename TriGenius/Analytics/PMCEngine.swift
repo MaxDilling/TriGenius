@@ -2,10 +2,10 @@ import Foundation
 
 // MARK: - Performance Management Chart (PMC) Engine
 //
-// GOAL.md: compute CTL (Fitness, 42-day EWMA), ATL (Fatigue, 7-day EWMA) and
-// TSB (Form) from the daily load stored in the local database: TSS from endurance,
-// points (or heart-rate TSS) from strength (`StrengthPoints`). The two are averaged side by side and the
-// headline is their sum, which equals averaging their total.
+// CTL (Fitness, 42-day EWMA), ATL (Fatigue, 7-day EWMA) and TSB (Form) from the daily
+// load in the local database: TSS from endurance, points (or heart-rate TSS) from
+// strength (`StrengthPoints`). The two are averaged side by side and the headline is
+// their sum, which equals averaging their total.
 //
 // Standard TrainingPeaks model, exponentially-weighted moving averages:
 //   CTL_today = CTL_yest + (TSS_today − CTL_yest) · (1 − e^(−1/42))

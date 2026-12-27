@@ -504,16 +504,6 @@ enum ATPEngine {
                      history: pmc.points, completedTSSByWeek: completed,
                      strengthShare: strengthShare, today: today)
     }
-
-    // MARK: Helpers
-
-    /// TP "Estimate Starting Fitness": weekly training hours × sport factor (Appendix
-    /// A) → seed CTL. `sport` is one of "cyclist" / "triathlete" / "runner".
-    static func estimateStartingCTL(weeklyHours: Double, sport: String) -> Double {
-        let perHour = ATPConstants.startingCTLPerHour[sport.lowercased()]
-            ?? ATPConstants.startingCTLPerHour["triathlete"]!
-        return (weeklyHours * perHour).rounded()
-    }
 }
 
 extension PMCResult {

@@ -569,9 +569,8 @@ private struct DayColumnGrid: View, Equatable {
             ForEach(lanes, id: \.item.id) { placed in
                 let laneWidth = columnWidth / CGFloat(placed.laneCount)
                 // Size the block to its lane + duration and place it with a single outer
-                // `.offset`, so its tap target is exactly the visible block. (Wrapping it in a
-                // full-height GeometryReader for the lane width — as before — made every block's
-                // hit area span the whole column, so taps landed on the wrong / an empty slot.)
+                // `.offset`, so its tap target is exactly the visible block; a full-height
+                // GeometryReader around it would span the whole column.
                 TimedItemBlock(item: placed.item)
                     .frame(width: laneWidth, height: blockHeight(placed.item), alignment: .topLeading)
                     .contentShape(Rectangle())

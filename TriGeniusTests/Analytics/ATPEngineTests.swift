@@ -19,13 +19,6 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
                   priority: prio, targetCTL: ctl, notes: "")
 }
 
-@Test func estimateStartingCTL_perSportPerHour() {
-    // Appendix A: CTL per weekly hour — triathlete 8, cyclist 7, runner 9.
-    #expect(ATPEngine.estimateStartingCTL(weeklyHours: 10, sport: "triathlete") == 80)
-    #expect(ATPEngine.estimateStartingCTL(weeklyHours: 10, sport: "cyclist") == 70)
-    #expect(ATPEngine.estimateStartingCTL(weeklyHours: 5, sport: "runner") == 45)
-}
-
 @Test func plannedCTL_andFitnessGap_readTheCurvesOnTheDay() {
     let s = monday()
     let day = { (n: Int) in cal.date(byAdding: .day, value: n, to: s)! }

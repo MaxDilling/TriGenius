@@ -498,10 +498,6 @@ struct MetricDetailView: View {
         let curve = curve
         if curve.count >= 2, let axis = metric.axis(curve) {
             Chart {
-                // One `LineMark` per stretch, not per point: `lineStyle` applies to a
-                // whole *series*, so a per-point dash makes the last point style the
-                // entire line — which drew a 3-month window fully dashed and a 6-month
-                // one fully solid off the same data.
                 ForEach(MetricPoint.stretches(curve)) { stretch in
                     ForEach(stretch.points) { p in
                         LineMark(x: .value("Date", p.date), y: .value("Value", p.value),

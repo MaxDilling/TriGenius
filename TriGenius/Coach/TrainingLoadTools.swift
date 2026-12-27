@@ -5,9 +5,8 @@ import Foundation
 // Always-on and source-agnostic: the injury-relevant *derived* layer on top of
 // the local store — `TrainingLoadAnalytics` for volume and load, `TissueLoadModel`
 // (as `CoachTissueContext`) for the structural side — so it reads the same
-// whether activities came from Garmin or Apple Health. Replaces Garmin's
-// `get_training_status` (which returned a single, Garmin-only ACWR number — the
-// framing INJURIES.MD / CYCLING.md §5 explicitly advise against).
+// whether activities came from Garmin or Apple Health. No single ACWR number: the
+// knowledge base advises against that framing.
 
 @MainActor
 final class TrainingLoadToolHandler: CoachToolHandler {

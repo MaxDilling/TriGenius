@@ -3,8 +3,8 @@ import SwiftData
 
 // MARK: - Coach-memory SwiftData models
 //
-// The athlete's prompt context (formerly coach_memory.json) lives in the same
-// SwiftData store as the time-series, so it rides the one CloudKit sync.
+// The athlete's prompt context lives in the same SwiftData store as the time-series, so it
+// rides the one CloudKit sync.
 // Decomposed into rows rather than a single blob so a multi-device merge keeps
 // both sides: feedback added on two devices both survive; per-sport progress
 // merges per sport. `CoachMemory` is the façade that assembles these rows back
@@ -16,9 +16,9 @@ import SwiftData
 // by sport, `FeedbackRecord` by a stable UUID so distinct feedback is never
 // collapsed by `TrainingDataStore.deduplicate()`.
 
-/// Athlete identity + season-agnostic facts. Singleton. The performance scalars
-/// that used to share `coach_memory.json` (FTP/CSS/zones) are NOT here — they live
-/// in the `PerformanceMetricRecord` time series.
+/// Athlete identity + season-agnostic facts. Singleton. The performance
+/// scalars (FTP, CSS, zones) are not here: they live in the `PerformanceMetricRecord`
+/// time series.
 @Model
 final class ProfileRecord {
     static let singletonID = "coach_profile"

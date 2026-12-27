@@ -13,8 +13,6 @@ nonisolated enum StepPlace: Hashable, Sendable {
     case superset(UUID)
     /// The steps that follow this superset, or the workout's first ones.
     case top(after: UUID?)
-
-    var isSuperset: Bool { if case .superset = self { true } else { false } }
 }
 
 struct StepGroup: Identifiable {

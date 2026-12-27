@@ -84,14 +84,6 @@ enum ATPConstants {
     static let easiestFraction = 0.60
     static let hardestFraction = 1.45
 
-    // MARK: Starting-CTL estimate (Appendix A)
-
-    /// Estimated CTL per weekly training hour, by athlete type (TP "Estimate
-    /// Starting Fitness"). Seeds `startingCTL` when there isn't enough history.
-    static let startingCTLPerHour: [String: Double] = [
-        "cyclist": 7, "triathlete": 8, "runner": 9,
-    ]
-
     // MARK: Suggested volume (Appendix B)
 
     /// TP "Suggested Weekly TSS and Target CTL" per event type — pre-fills the wizard.

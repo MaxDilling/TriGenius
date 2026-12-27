@@ -81,8 +81,8 @@ final class CoachMemory: ObservableObject {
         persistAll()
     }
 
-    /// Replace the entire in-memory state from a `coach_memory.json` payload — the
-    /// same shape `save()` writes and the debug view shows — and persist it.
+    /// Replace the entire in-memory state from a `coach_memory.json` payload — the shape
+    /// the debug view shows — and persist it.
     /// Sections missing from the file reset to their defaults: this is a full
     /// restore, not a merge. Performance scalars (FTP, CSS, …) carried by an
     /// exported/legacy profile stay on the in-memory `userProfile` so the caller
@@ -102,11 +102,10 @@ final class CoachMemory: ObservableObject {
 
     // MARK: - Debug helpers
 
-    /// Path of the SwiftData store now backing coach memory (debug display).
+    /// Path of the SwiftData store behind the coach memory (debug display).
     var storageFilePath: String { store.storeFilePath }
 
-    /// The current in-memory state serialized as pretty-printed JSON.
-    /// Falls back to the on-disk file if serialization fails.
+    /// The current in-memory state as pretty-printed JSON.
     var prettyPrintedJSON: String {
         let dict: [String: Any] = [
             "user_profile": userProfile.toDict(),

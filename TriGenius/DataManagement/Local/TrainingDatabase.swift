@@ -29,10 +29,6 @@ extension Notification.Name {
 // Planned workouts are owned locally and pushed to a write target; each row keeps
 // a map of per-target external ids (`externalRefsJSON`) so switching the write
 // target can re-push without losing anything.
-//
-// This is intentionally independent of `coach_memory.json`: the coach memory
-// stays the LLM prompt context, while this database is the structured,
-// queryable history.
 
 // MARK: - Store
 
@@ -380,9 +376,8 @@ final class TrainingDataStore {
         return WorkoutNormalizer.content(own, frozen: true) != WorkoutNormalizer.content(lighter, frozen: true)
     }
 
-    /// Delete every stored record — workouts and performance metrics. The
-    /// `coach_memory.json` profile/settings are NOT touched; this only clears the
-    /// local time-series database.
+    /// Delete every workout and metric; the season plan, the library and the coach memory
+    /// stay.
     func deleteAllData() {
         erasures += 1
         try? context.delete(model: WorkoutRecord.self)

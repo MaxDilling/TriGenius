@@ -44,10 +44,8 @@ nonisolated struct MetricPoint: Sendable, Identifiable {
 
     /// Cut a series into stretches a chart can draw as separate lines.
     ///
-    /// Needed because `lineStyle` in Swift Charts applies to a whole *series*: styling
-    /// each point individually makes one of them style the entire line, which drew a
-    /// three-month window fully dashed and a six-month one fully solid off the same
-    /// data. Each stretch becomes its own series instead.
+    /// `lineStyle` in Swift Charts applies to a whole *series*: styled per point, one of
+    /// them styles the entire line. So each stretch becomes its own series.
     ///
     /// An edge counts as provisional when **either** end is, so the approach to a
     /// carried value and the return from it are both drawn as what they are; that also

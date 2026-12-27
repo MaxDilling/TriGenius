@@ -107,10 +107,8 @@ final class BackgroundCoordinator {
         let pmc = PMCEngine.current(forecastDays: 0)
         var signals = ProactiveCoach.signals(from: pmc.snapshot)
 
-        // Weekly-target-at-risk warning: compare
-        // this week's per-discipline target against the projected close (completed
-        // + still-planned). The targets need the athlete's plan/structure; a fresh
-        // CoachMemory reads the persisted coach_memory.json on init.
+        // Weekly-target-at-risk warning: this week's per-discipline target against the
+        // projected close (completed + still-planned).
         let weeklyStructure = CoachMemory().weeklyStructure
         let week = WeeklyTargets.thisWeek(weeklyStructure: weeklyStructure,
                                           atpPlan: ATPEngine.current(pmc: pmc),

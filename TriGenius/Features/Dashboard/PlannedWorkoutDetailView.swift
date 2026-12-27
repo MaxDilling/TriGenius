@@ -95,9 +95,8 @@ struct PlannedWorkoutDetailView: View {
                 if !workout.notes.isEmpty {
                     notesCard
                 }
-                if !detailRowList.isEmpty {
-                    detailRows
-                }
+                let details = detailRows
+                if !details.isEmpty { DetailRows(rows: details).cardSurface() }
                 PreviousRunsCard(workout: workout)
             }
             .padding()
@@ -306,15 +305,13 @@ struct PlannedWorkoutDetailView: View {
 
     // Sport and date are already in the title and header and aren't repeated
     // here.
-    private var detailRowList: [DetailRow] {
+    private var detailRows: [DetailRow] {
         var rows: [DetailRow] = []
         if family == .swim, let pool = workout.poolLengthMeters, pool > 0 {
             rows.append(.init(label: "Pool", value: PlannedWorkoutFormat.distance(pool), icon: "ruler"))
         }
         if let startTimeText {
             rows.append(.init(label: "Start time", value: startTimeText, icon: "clock"))
-        } else if let segment = workout.startMinute.flatMap({ TimeOfDaySegment.containing(minute: $0) }) {
-            rows.append(.init(label: "Time of day", value: segment.label, icon: "clock"))
         }
         if let leg = workout.raceLoad?.first(where: { $0.bikeSpeed != nil }), let speed = leg.bikeSpeed {
             rows.append(.init(label: "Bike speed",
@@ -348,10 +345,6 @@ struct PlannedWorkoutDetailView: View {
         let total = week.reduce(0.0) { $0 + $1.plannedLoad.total }
         let share = total > 0 ? ordered[idx].plannedLoad.total / total : 0
         return (idx + 1, week.count, share)
-    }
-
-    private var detailRows: some View {
-        DetailRows(rows: detailRowList).cardSurface()
     }
 
     // MARK: Apple Watch (strength)
