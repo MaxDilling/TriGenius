@@ -113,7 +113,8 @@ struct TrainingDetailView: View {
         #endif
         .modifier(WorkoutActions(record: record, showsMapStyle: hasRoute && !isWide, editingTSS: $editingTSS))
         .sheet(isPresented: Binding(get: { editingSets != nil }, set: { if !$0 { editingSets = nil } })) {
-            StrengthSetsEditorSheet(activityId: record.id, rows: editingSets ?? [])
+            StrengthSetsEditorSheet(activityId: record.id, rows: editingSets ?? [],
+                                    plan: WorkoutPayloadBuilder.parseSteps(record.stepsJSON) ?? [])
         }
     }
 

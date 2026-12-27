@@ -88,6 +88,14 @@ nonisolated enum StrengthSets {
             return words.prefix(1).uppercased() + words.dropFirst()
         }
 
+        /// Name the set after a library exercise, Garmin's key beside its id, so an edited
+        /// set keeps the recorded shape.
+        mutating func identify(as exercise: Exercise) {
+            exerciseId = exercise.id
+            exerciseName = exercise.garminName ?? exercise.name
+            exerciseCategory = exercise.garminCategory
+        }
+
         /// Same exercise as `other`, i.e. the two sets belong in one group.
         func sameExercise(as other: SetRow) -> Bool {
             exerciseId == other.exerciseId && exerciseName == other.exerciseName
@@ -428,5 +436,20 @@ nonisolated enum StrengthSets {
             lines.insert(Line(plan: plan), at: last.map { $0 + 1 } ?? lines.endIndex)
         }
         return lines
+    }
+
+    /// The planned exercises nothing was recorded for, each with its prescribed sets as a
+    /// record holds them: without rests or a note, a library exercise by Garmin's key too.
+    static func unrecorded(planned steps: [[String: Any]], performed: [SetRow]) -> [[SetRow]] {
+        let recorded = Set(performed.compactMap(\.garminKey))
+        var out: [[SetRow]] = []
+        for plan in plannedSets(steps) {
+            guard let key = plan.garminKey, !recorded.contains(key) else { continue }
+            var row = plan
+            (row.rest, row.note) = (nil, nil)
+            if let exercise = plan.exerciseId.flatMap(ExerciseLibrary.find(id:)) { row.identify(as: exercise) }
+            if let index = out.firstIndex(where: { $0[0].sameExercise(as: row) }) { out[index].append(row) } else { out.append([row]) }
+        }
+        return out
     }
 }

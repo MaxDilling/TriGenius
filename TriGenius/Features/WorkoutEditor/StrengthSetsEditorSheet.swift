@@ -7,9 +7,12 @@ import SwiftUI
 // and the exercise itself re-matched for every set at once, e.g. a custom name
 // typed live to the library exercise it meant. Saving replaces the recorded
 // list through the override layer (`overrideStrengthSets`), so a resync keeps it.
+// A planned exercise nothing was recorded for is listed too, but its sets count as
+// done only once the athlete adds them.
 
 struct StrengthSetsEditorSheet: View {
     let activityId: String
+    let plan: [[String: Any]]
     @State private var sets: [EditableSet]
     /// The first set of the exercise being re-matched; nil while adding.
     @State private var rematching: UUID?
@@ -22,8 +25,9 @@ struct StrengthSetsEditorSheet: View {
         var row: StrengthSets.SetRow
     }
 
-    init(activityId: String, rows: [StrengthSets.SetRow]) {
+    init(activityId: String, rows: [StrengthSets.SetRow], plan: [[String: Any]]) {
         self.activityId = activityId
+        self.plan = plan
         _sets = State(initialValue: rows.map { EditableSet(row: $0) })
     }
 
@@ -62,6 +66,7 @@ struct StrengthSetsEditorSheet: View {
                         .buttonStyle(.borderless)
                     }
                 }
+                ForEach(StrengthSets.unrecorded(planned: plan, performed: sets.map(\.row)), id: \.self, content: unrecordedSection)
                 Section {
                     Button("Add Exercises", systemImage: "plus") {
                         rematching = nil
@@ -131,6 +136,23 @@ struct StrengthSetsEditorSheet: View {
         }
     }
 
+    private func unrecordedSection(_ rows: [StrengthSets.SetRow]) -> some View {
+        Section {
+            HStack(spacing: Theme.Spacing.m) {
+                ExerciseThumbnail(exercise: rows[0].exerciseId.flatMap(ExerciseLibrary.find(id:)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(rows[0].title).font(.headline)
+                    Text("Planned, not recorded").font(.caption)
+                }
+            }
+            .foregroundStyle(.secondary)
+            Button(rows.count == 1 ? "Add Planned Set" : "Add \(rows.count) Planned Sets", systemImage: "plus") {
+                sets += rows.map { EditableSet(row: $0) }
+            }
+            .buttonStyle(.borderless)
+        }
+    }
+
     private var columnHeader: some View {
         HStack(spacing: Theme.Spacing.s) {
             Text("Set").frame(width: 28, alignment: .leading)
@@ -185,15 +207,11 @@ struct StrengthSetsEditorSheet: View {
     }
 
     /// Re-matches every set of the group, or appends one set per new exercise.
-    /// A library exercise keeps Garmin's key beside its id, so an edited set
-    /// keeps the recorded shape (`StrengthSets.SetRow.exerciseName`).
     private func picked(_ choices: [ExerciseChoice]) {
         func apply(_ choice: ExerciseChoice, to row: inout StrengthSets.SetRow) {
             switch choice {
             case .library(let exercise):
-                row.exerciseId = exercise.id
-                row.exerciseName = exercise.garminName ?? exercise.name
-                row.exerciseCategory = exercise.garminCategory
+                row.identify(as: exercise)
             case .custom(let name):
                 row.exerciseId = nil
                 row.exerciseName = name

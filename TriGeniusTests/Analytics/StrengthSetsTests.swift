@@ -286,3 +286,17 @@ private func performedRounds(_ rounds: [(reps: Int, kg: Double?)]) -> [StrengthS
     #expect(StrengthSets.coachLines(performed: stored)
             == ["back_squat: 5×60kg, 4×62.5kg", "push_up: 12", "plank: 45s"])
 }
+
+@Test func aPlannedExerciseWithoutARecordedSetIsOfferedWithItsSets() {
+    let custom: [String: Any] = ["type": "exercise", "exercise_name": "Bauchmuskel Maschine", "note": "seat 4",
+                                 "sets": [["reps": 10, "weight_kg": 45.0, "rest_seconds": 60.0], ["reps": 11, "weight_kg": 45.0]]]
+    let performed = StrengthSets.rows(performed: [performedExercise("BARBELL_BACK_SQUAT", reps: [5])])
+    let missing = StrengthSets.unrecorded(planned: [plannedExercise("back_squat", reps: [5, 5]), custom,
+                                                    plannedExercise("push_up", reps: [12])], performed: performed)
+    #expect(missing.map { $0.map(\.reps) } == [[10, 11], [12]])
+    #expect(missing[0] == [StrengthSets.SetRow(exerciseName: "Bauchmuskel Maschine", reps: 10, weightKg: 45),
+                           StrengthSets.SetRow(exerciseName: "Bauchmuskel Maschine", reps: 11, weightKg: 45)])
+    // Once added, the sets pair with the plan and the exercise is no longer offered.
+    #expect(StrengthSets.unrecorded(planned: [custom], performed: missing[0]).isEmpty)
+    #expect(StrengthSets.unrecorded(planned: [plannedExercise("push_up", reps: [12])], performed: missing[1]).isEmpty)
+}
