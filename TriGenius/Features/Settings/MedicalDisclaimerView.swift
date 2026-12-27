@@ -8,18 +8,18 @@ struct MedicalDisclaimerView: View {
     let onAccept: () -> Void
 
     var body: some View {
-        VStack(spacing: Theme.Spacing.l) {
+        VStack(spacing: Theme.Spacing.xl) {
             Spacer(minLength: 0)
 
             Image(systemName: "cross.case")
-                .font(.system(size: 48))
+                .font(.system(size: 56))
                 .foregroundStyle(.tint)
 
             Text("Not a medical device")
                 .font(.title.bold())
                 .multilineTextAlignment(.center)
 
-            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                 point("TriGenius is a training-planning aid. Its coaching, numbers and suggestions are informational only and are not medical advice, diagnosis, or treatment.")
                 point("It cannot assess injuries or symptoms. For pain, illness, injury, or any health concern, always consult a doctor or another qualified professional.")
                 point("You are responsible for your own training decisions. Stop and seek help if something feels wrong.")
@@ -36,15 +36,18 @@ struct MedicalDisclaimerView: View {
             .controlSize(.large)
             .frame(maxWidth: 460)
         }
-        .padding()
+        .padding(.horizontal, Theme.Spacing.xl + Theme.Spacing.s)
+        .padding(.vertical, Theme.Spacing.l)
         .interactiveDismissDisabled()
     }
 
     private func point(_ text: String) -> some View {
-        HStack(alignment: .top, spacing: Theme.Spacing.s) {
+        HStack(alignment: .top, spacing: Theme.Spacing.l) {
             Image(systemName: "checkmark.circle.fill")
+                .font(.title2)
                 .foregroundStyle(.tint)
-            Text(text).foregroundStyle(.secondary)
+            Text(text).font(.subheadline).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
