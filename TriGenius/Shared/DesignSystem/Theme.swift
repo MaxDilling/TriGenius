@@ -46,7 +46,7 @@ enum Theme {
         static let warning = Color.orange
         static let success = Color.green
         static let info = Color.blue
-        static let danger = Color.red
+        nonisolated static let danger = Color.red
 
         /// PMC series identity — CTL / ATL / TSB wear these wherever they appear:
         /// tiles, chart lines and fills, legend, tooltip, the Form axis. Form is
@@ -70,7 +70,7 @@ enum Theme {
         static let recovery = Color.indigo
 
         /// Discipline accent colors — single source for every sport-tinted UI element.
-        static func sport(_ family: SportFamily) -> Color {
+        nonisolated static func sport(_ family: SportFamily) -> Color {
             switch family {
             case .swim: return .cyan
             case .bike: return .purple

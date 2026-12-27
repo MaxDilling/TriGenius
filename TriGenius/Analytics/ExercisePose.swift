@@ -344,7 +344,7 @@ nonisolated struct ExercisePose: Decodable, Sendable {
         }
         let pelvis = trunk.pelvis, front = trunk.front, shoulders = trunk.place([0, Body.torso, 0])
         let up = trunk.place([0, Body.torso + 1, 0]) - shoulders
-        let chest = trunk.place([cos(twist), Body.torso, sin(twist)]) - shoulders, lateral = trunk.place([-sin(twist), Body.torso, cos(twist)]) - shoulders
+        let lateral = trunk.place([-sin(twist), Body.torso, cos(twist)]) - shoulders
 
         let legs = [1.0, -1].enumerated().map { i, s in leg(Self.entry(k.feet, i), hint: Self.entry(knee, i), side: s, trunk: trunk, roll: roll) }
         trunk.flex = legs.map { min(1, max(0, dot(normalize($0.limb.joint - $0.hip), front))) }.reduce(0, +) / 2

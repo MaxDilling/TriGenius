@@ -439,7 +439,7 @@ struct KindPage: View {
     /// The share as a bar, with a notch where it starts to name a year.
     private func row(_ trait: YearTrait) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-            (Text("\(Int((trait.share * 100).rounded())) %").font(.title3.bold()).monospacedDigit() + Text(" " + trait.evidence).font(.subheadline.weight(.medium)))
+            Text("\(Text("\(Int((trait.share * 100).rounded())) %").font(.title3.bold()).monospacedDigit())\(Text(" " + trait.evidence).font(.subheadline.weight(.medium)))")
                 .fixedSize(horizontal: false, vertical: true)
             GeometryReader { proxy in
                 Capsule().fill(.white.opacity(0.18))

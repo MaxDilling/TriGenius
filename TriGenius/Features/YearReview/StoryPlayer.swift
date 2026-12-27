@@ -291,7 +291,7 @@ struct StoryGround: View {
                        startPoint: from, endPoint: to)
     }
 
-    static let night = Color(red: 0.07, green: 0.03, blue: 0.17)
+    nonisolated static let night = Color(red: 0.07, green: 0.03, blue: 0.17)
 }
 
 extension Double {

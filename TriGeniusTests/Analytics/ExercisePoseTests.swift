@@ -100,7 +100,7 @@ private func close<V: SIMD>(_ a: V, _ b: V, within tolerance: Double = 1e-9) -> 
 @Test func shouldersWithoutAHeightRestOnTheBench() throws {
     let lying = try pose(props: "\"bench\": { \"x\": 0, \"top\": 0.45, \"half_length\": 0.6, \"half_width\": 0.15 },",
                          pelvis: "\"shoulders\": [-0.2]", torso: [180])
-    let trunk = try lying.skeleton(at: 0).trunk, bench = try #require(lying.bench)
+    let trunk = lying.skeleton(at: 0).trunk, bench = try #require(lying.bench)
     #expect(close(try #require(bench.surface.map(trunk.distance).min()), -0.005, within: 1e-5))
 }
 

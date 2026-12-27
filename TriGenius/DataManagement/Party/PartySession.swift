@@ -57,10 +57,10 @@ final class PartySession {
         phase = .lobby
         round += 1
         searching = Task {
-            try? await PartyLink.browse(onProblem: { [weak self] in self?.isDenied = $0 == .notAllowed },
-                                        onChange: { [weak self] in
-                                            self?.offers = $0
-                                            self?.isDenied = false
+            try? await PartyLink.browse(onProblem: { self.isDenied = $0 == .notAllowed },
+                                        onChange: {
+                                            self.offers = $0
+                                            self.isDenied = false
                                         })
         }
     }
@@ -78,8 +78,8 @@ final class PartySession {
             // A device that fails to pair doesn't end the wait for the right one.
             while !Task.isCancelled, phase == .hosting {
                 do {
-                    try await PartyLink.host(summary, onProblem: { [weak self] in self?.isDenied = $0 == .notAllowed }) { [weak self] connection in
-                        guard let self, phase == .hosting else { return }
+                    try await PartyLink.host(summary, onProblem: { self.isDenied = $0 == .notAllowed }) { [self] connection in
+                        guard phase == .hosting else { return }
                         await serve(PartyChannel(connection: connection, isHost: true))
                         // Leaves the listener once a party has been held on it.
                         if phase != .hosting { party?.cancel() }

@@ -106,7 +106,7 @@ private struct PMCPanel: View {
     private func isForecast(_ p: PMCPoint) -> Bool { p.date > (points.last?.date ?? .distantFuture) }
 
     var body: some View {
-        if let p = scrubDate.flatMap { allPoints.nearest(to: $0, \.date) } ?? points.last { readout(p) }
+        if let p = scrubDate.flatMap({ allPoints.nearest(to: $0, \.date) }) ?? points.last { readout(p) }
         chart
     }
 

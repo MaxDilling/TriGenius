@@ -161,8 +161,7 @@ struct DistancePage: View {
         return HStack(spacing: Theme.Spacing.l) {
             Image(systemName: sport.family.icon).font(.system(.largeTitle, weight: .semibold)).frame(width: 56)
             Spacer(minLength: 0)
-            (Text(sport.distanceKm.yearKm).font(.system(.largeTitle, design: .rounded, weight: .heavy))
-             + Text(" km").font(.title3.bold()))
+            Text("\(Text(sport.distanceKm.yearKm).font(.system(.largeTitle, design: .rounded, weight: .heavy)))\(Text(" km").font(.title3.bold()))")
                 .monospacedDigit()
         }
         .padding(.horizontal, Theme.Spacing.xl)
