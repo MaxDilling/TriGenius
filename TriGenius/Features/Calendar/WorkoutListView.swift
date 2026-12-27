@@ -148,7 +148,8 @@ struct WorkoutListView: View {
     private func totals(_ week: ActivityWeek) -> String {
         let t = week.totals
         guard t.sessions > 0 else { return "" }
-        var parts = [durationHM(t.durationMinutes)]
+        // A strength plan has no duration of its own: a week of those only would read 0:00h.
+        var parts = t.durationMinutes.rounded() > 0 ? [durationHM(t.durationMinutes)] : []
         if !week.id.isUpcoming, let sport = filter.sport, t.distanceKm > 0 {
             parts.append(sport.distanceLabel(t.distanceKm, decimals: 1))
         }
