@@ -60,7 +60,7 @@ The Apple Health model: summaries in tiles, a tap pushes the full page.
 ## 5. Layout paradigms (Calendar & Workouts)
 
 - **Planned is pale, done is filled.** In a `WorkoutRow` the sport's icon stands on a tint while the session is open and on the full colour once it is done.
-- **Reduce vertical scrolling.** Prefer compact horizontal rows over bulky vertical cards in lists; separate entries with thin translucent dividers.
+- **Reduce vertical scrolling.** Prefer compact horizontal rows over bulky vertical cards in lists; separate entries with thin translucent dividers (`DividedRows`).
 - **Color tinting over icons.** Don't use large discipline icons (swim/bike/run). Use a small icon and lightly **tint** the row/glass with the discipline color.
 - **Life vs. training.** Non-training calendar events (Work, Uni) must be visually subordinate: colorless, flat, minimal height — so colored training sessions stand out as the day's anchors.
 - **Hero metrics.** In detail views, lift the 2–3 most important metrics (TL, Duration, IF/TE) into a hero row (`HeroMetricsRow`) at the top, left-aligned with the title and on the page background rather than a metric card — in the wide layout's rail inside the header card, under the title; keep secondary metrics in a compact list below.

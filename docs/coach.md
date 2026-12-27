@@ -29,7 +29,7 @@ An empty chat shows the greeting with four questions to tap (`exampleQuestions()
 
 ## Tools (`Coach/*Tools.swift`)
 
-`CoachToolHandler` + `CoachToolRegistry`, all `@MainActor`. Parameters are dicts literally shaped like JSON Schema — the same dict feeds the wire API and `CoachToolBridge`. All tool results serialize through `String(compactJSON:)` (`Shared/CompactJSON.swift`) — single-line, clean numbers, no IEEE float artifacts; human-facing debug/copy UIs keep `String(prettyJSON:)`.
+`CoachToolHandler` + `CoachToolRegistry`, all `@MainActor`. Parameters are dicts literally shaped like JSON Schema — the same dict feeds the wire API and `CoachToolBridge`. All tool results serialize through `String(compactJSON:)` (`Shared/CompactJSON.swift`) — single-line, clean numbers, no IEEE float artifacts; human-facing debug/copy UIs keep `String(prettyJSON:)`. Dates are read through `arguments.day(_:)` / `days(start:end:)`, which throw a `ToolInputError` the model can correct; never fall back to today on a date that doesn't parse.
 
 ### `ActivityReadToolHandler` (always on) — reads are source-agnostic
 - `get_power_curve` — from the stored per-ride curves (`PowerCurve.aggregate`, same aggregation as the Statistics chart), subsampled to ~9 coach-relevant durations + the longest effort.
