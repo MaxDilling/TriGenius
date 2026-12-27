@@ -68,7 +68,7 @@ struct StatCard: Hashable, Identifiable {
     /// whole line for a chart.
     func gridWidth(fitnessParts: Bool) -> CGFloat {
         if self == .ctl, fitnessParts { return FitnessCard.minWidth }
-        return metric != nil || Self.pmcTiles.contains(self) ? SummaryTile.compactMinWidth : SpanGrid.fullWidth
+        return metric != nil || self == .season || Self.pmcTiles.contains(self) ? SummaryTile.compactMinWidth : SpanGrid.fullWidth
     }
 }
 
@@ -81,6 +81,7 @@ struct StatCardView: View {
     @Bindable var stats: StatisticsViewModel
     /// The marker tiles' window when it differs from the view model's range.
     var markerRange: TimeRange?
+    @AppStorage(PaceCurve.Basis.storageKey) private var paceBasis = PaceCurve.Basis.gradeAdjusted
 
     /// Whether the card has something to show.
     static func hasData(_ card: StatCard, in stats: StatisticsViewModel) -> Bool {
@@ -97,7 +98,7 @@ struct StatCardView: View {
     @ViewBuilder var body: some View {
         switch card {
         case .season:
-            if let season = stats.season { SeasonCard(comparison: season) }
+            if let season = stats.season { SeasonTile(comparison: season) }
         case .ctl, .atl, .tsb, .ramp:
             if let pmc = stats.pmc {
                 PMCTile(card: card, result: pmc, range: stats.range, plan: stats.plan)
@@ -170,24 +171,33 @@ struct StatCardView: View {
     }
 
     private var paceCurveCard: some View {
-        NavigationLink { PaceCurveDetailView(range: stats.range) } label: {
+        let curve = paceBasis == .actual ? stats.paceCurve : stats.gradeAdjustedPaceCurve
+        return NavigationLink { PaceCurveDetailView(range: stats.range) } label: {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                if stats.paceCurve.points.isEmpty {
-                    Text(PaceCurveDetailView.emptyText(stats.paceCurve))
-                        .font(.subheadline).foregroundStyle(.secondary)
-                } else {
-                    PaceCurveChart(points: stats.paceCurve.points)
-                    let waiting = stats.paceCurve.notLoaded.values.reduce(0, +)
-                    if waiting > 0 {
-                        Text("\(PaceCurveDetailView.runs(waiting)) not loaded yet")
-                            .font(.footnote).foregroundStyle(.secondary)
+                if let curve {
+                    if curve.points.isEmpty {
+                        Text(PaceCurveDetailView.emptyText(curve))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        PaceCurveChart(points: curve.points)
+                        let waiting = curve.notLoaded.values.reduce(0, +)
+                        if waiting > 0 {
+                            Text("\(PaceCurveDetailView.runs(waiting)) not loaded yet")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 160)
                 }
             }
-            .cardTitle(card.title) { Chevron() }
-            .contentCard()
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .cardTitle(card.title) {
+            SegmentedPicker("Pace", selection: $paceBasis, options: PaceCurve.Basis.allCases, label: \.shortLabel)
+            NavigationLink { PaceCurveDetailView(range: stats.range) } label: { Chevron() }.buttonStyle(.plain)
+        }
+        .contentCard()
     }
 
     private func muscleVolumeCard(_ volume: MuscleVolume) -> some View {

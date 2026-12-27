@@ -26,6 +26,8 @@ struct SummaryTile: View {
     var series: [MetricPoint] = []
     /// A trend drawn over `series`, which then fades behind it.
     var trendLine: [MetricPoint]?
+    /// A series to compare with, on the same dates, as a grey line behind `series`.
+    var reference: [MetricPoint] = []
     /// The smallest value span the sparkline's height stands for.
     var minSpan = 0.0
     /// For a signed series (Form, ramp rate), whose sign is the reading: zero stays in
@@ -89,7 +91,7 @@ struct SummaryTile: View {
         if series.count >= 2, let first = series.first?.date, let last = series.last?.date, last > first {
             // Extra bottom buffer keeps the line floating above the card's lower
             // edge; the area still fills the gap beneath it.
-            let domain = tightDomain(series + (zeroLine ? [MetricPoint(date: first, value: 0)] : []),
+            let domain = tightDomain(series + reference + (zeroLine ? [MetricPoint(date: first, value: 0)] : []),
                                      minSpan: minSpan, topPad: 0.15, bottomPad: 0.45)
             let span = last.timeIntervalSince(first)
             let unitY = { (value: Double) in (value - domain.lowerBound) / (domain.upperBound - domain.lowerBound) }
@@ -102,6 +104,8 @@ struct SummaryTile: View {
                     SparkPath(points: [CGPoint(x: 0, y: zero), CGPoint(x: 1, y: zero)])
                         .stroke(color.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
                 }
+                SparkPath(points: reference.map(unit))
+                    .stroke(Theme.Palette.plan.opacity(0.45), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 SparkPath(points: readings)
                     .stroke(color.opacity(trendLine == nil ? 1 : 0.35), style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                 if let trendLine {

@@ -4,11 +4,18 @@ import Foundation
 //
 // The running counterpart of `PowerCurve`: the shortest time a run took for each
 // distance of a fixed grid, found by a window sliding over the recorded cumulative
-// distance. The pace is the one actually run, not grade-adjusted, and the clock keeps
-// running through pauses, so the times stand next to race times. Computed at ingest,
-// stored in `WorkoutRecord.paceCurveJSON`.
+// distance, on a clock that keeps running through pauses, so the times stand next to race
+// times. The pace actually run is computed at ingest and stored in
+// `WorkoutRecord.paceCurveJSON`; the grade-adjusted one comes from the stored streams
+// (`StreamCache.gradeAdjustedPace`).
 
 nonisolated enum PaceCurve {
+
+    enum Basis: String, CaseIterable, Sendable {
+        /// The time the same effort takes on the flat (`GradeAdjustedPace`).
+        case gradeAdjusted = "grade_adjusted"
+        case actual
+    }
 
     /// The distances (m, ascending) every run is measured over. Only the source has the
     /// recorded distance, so adding one later means re-fetching the whole history
@@ -53,6 +60,8 @@ nonisolated enum PaceCurve {
         case unrecorded
         /// Faster than anyone runs.
         case implausible
+        /// Nothing to adjust its pace by.
+        case noElevation = "no_elevation"
     }
 
     /// A run's fastest times, or why it has none.
@@ -65,6 +74,30 @@ nonisolated enum PaceCurve {
         return Efforts(best: distances.compactMap { meters in
             fastest(meters, over: readings).map { .init(meters: meters, seconds: ($0 * 10).rounded() / 10) }
         })
+    }
+
+    /// A run's fastest times at its flat-equivalent pace: every stretch between two readings
+    /// counts as the metres the same effort covers on the flat.
+    static func gradeAdjustedEfforts(_ streams: [WorkoutStreams.Metric: [Double?]]) -> Efforts {
+        let elevation = streams[.elevation] ?? []
+        guard var altitude = elevation.lazy.compactMap(\.self).first else { return Efforts(leftOut: .noElevation) }
+        // A second without a reading keeps the altitude of the one before.
+        let altitudes = elevation.map { value in altitude = value ?? altitude; return altitude }
+        let readings = advancing((streams[.distance] ?? []).enumerated().compactMap { second, meters in
+            meters.map { (Double(second), $0) }
+        })
+        guard let first = readings.first else { return Efforts(leftOut: .unrecorded) }
+        let stretches = zip(readings, readings.dropFirst()).map { a, b in
+            (speed: (b.meters - a.meters) / (b.seconds - a.seconds), seconds: b.seconds - a.seconds,
+             altitude: altitudes[min(Int(a.seconds), altitudes.count - 1)])
+        }
+        var flat = [Reading(first.seconds, 0)]
+        for (stretch, grade) in zip(stretches, GradeAdjustedPace.smoothedGrades(stretches)) {
+            let last = flat[flat.count - 1]
+            flat.append((last.seconds + stretch.seconds,
+                         last.meters + stretch.speed * stretch.seconds * GradeAdjustedPace.gradeFactor(grade)))
+        }
+        return efforts(flat, hasTrack: true)
     }
 
     /// The readings without the ones where the clock stands or the distance falls back.
@@ -114,11 +147,13 @@ nonisolated enum PaceCurve {
     }
 
     /// The run legs of a multisport session as one run, the fastest per distance; "" for none.
-    static func encode(legs: [Efforts]) -> String {
-        guard !legs.isEmpty else { return "" }
+    static func encode(legs: [Efforts]) -> String { merge(legs).map(encode) ?? "" }
+
+    static func merge(_ legs: [Efforts]) -> Efforts? {
+        guard !legs.isEmpty else { return nil }
         let best = Dictionary(legs.flatMap(\.best).map { ($0.meters, $0) }) { $0.seconds <= $1.seconds ? $0 : $1 }
-        guard !best.isEmpty else { return encode(Efforts(leftOut: legs.lazy.compactMap(\.leftOut).first)) }
-        return encode(Efforts(best: best.values.sorted { $0.meters < $1.meters }))
+        guard !best.isEmpty else { return Efforts(leftOut: legs.lazy.compactMap(\.leftOut).first) }
+        return Efforts(best: best.values.sorted { $0.meters < $1.meters })
     }
 
     /// Nil for "": not a run, or one stored before its times were.

@@ -74,12 +74,9 @@ struct StatisticsView: View {
 
     @ViewBuilder private var fitness: some View {
         VStack(spacing: Theme.Spacing.m) {
-            if has(.season) { card(.season) }
-            if let today = viewModel.pmc?.snapshot {
-                SpanGrid {
-                    ForEach(StatCard.pmcTiles) {
-                        card($0).gridWidth($0.gridWidth(fitnessParts: today.showsStrength))
-                    }
+            SpanGrid {
+                ForEach((StatCard.pmcTiles + [.season]).filter(has)) {
+                    card($0).gridWidth($0.gridWidth(fitnessParts: viewModel.pmc?.snapshot?.showsStrength == true))
                 }
             }
             if has(.fitnessPlan) { card(.fitnessPlan) }

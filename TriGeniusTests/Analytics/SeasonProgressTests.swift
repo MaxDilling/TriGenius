@@ -53,8 +53,8 @@ private func workout(_ day: Date, _ sport: String = "running", minutes: Double =
     #expect(volume.sports.map(\.distanceKm) == [40, 15])
     #expect(volume.days.count == 90)
     #expect(volume.days[0].hours == 0)
-    #expect(volume.days[5] == .init(date: date(2026, 1, 6), hours: 2.5, tss: 100))
-    #expect(volume.days.last == .init(date: date(2026, 3, 31), hours: 3, tss: 150))
+    #expect(volume.days[5] == .init(date: date(2026, 1, 6), hours: 2.5, points: 100))
+    #expect(volume.days.last == .init(date: date(2026, 3, 31), hours: 3, points: 150))
     #expect(abs(volume.weeklyMinutes - 14) < 1e-9)
     let week = try #require(volume.biggestWeek)
     #expect(week.start == TrainingVolume.weekStart(of: date(2026, 1, 6)))
@@ -74,8 +74,8 @@ private func workout(_ day: Date, _ sport: String = "running", minutes: Double =
     #expect(comparison.previousDays.count == 365)
     #expect(comparison.previousDays.first?.date == date(2026, 1, 1))
     #expect(comparison.previousDays.last?.hours == 545.0 / 60)
-    #expect(comparison.previousDays.last?.tss == 100)
-    #expect(comparison.hasComparableTSS)
+    #expect(comparison.previousDays.last?.points == 100)
+    #expect(comparison.hasComparableLoad)
 }
 
 @Test @MainActor func aYearTheHistoryOnlyHalfCoversIsNoComparison() {
@@ -84,22 +84,23 @@ private func workout(_ day: Date, _ sport: String = "running", minutes: Double =
                                       firstWorkout: first, today: today)
     #expect(comparison.previous == nil)
     #expect(comparison.previousDays.isEmpty)
-    #expect(!comparison.hasComparableTSS)
+    #expect(!comparison.hasComparableLoad)
 }
 
 // MARK: Load
 
-@Test @MainActor func aSeasonsTSSIsEnduranceOnly() {
+@Test @MainActor func aSeasonsLoadHoldsEverySport() {
     let strength = ActivityListItem(WorkoutRecord(id: "s", source: "garmin", date: date(2026, 1, 3), sport: "strength_training",
                                                   name: "Gym", durationMinutes: 60, tss: 30), strengthSets: [])
     let unscored = ActivityListItem(WorkoutRecord(id: "u", source: "garmin", date: date(2026, 1, 4), sport: "walking",
                                                   name: "Walk", durationMinutes: 40), strengthSets: nil)
     let volume = SeasonVolume([workout(date(2026, 1, 2)), workout(date(2026, 1, 5)), strength, unscored],
                               season: running, firstWorkout: date(2025, 12, 31))
-    #expect(volume.load.tss == 100)
-    #expect(volume.days.last?.tss == 100)
-    // 120 of 160 endurance minutes.
-    #expect(volume.load.coverage == 0.75)
+    #expect(volume.load.points == 130)
+    #expect(volume.days.last?.points == 130)
+    // 180 of 220 minutes.
+    #expect(abs(volume.load.coverage - 180.0 / 220) < 1e-9)
+    #expect(volume.hasStrengthLoad)
     #expect(volume.sports.first { $0.family == .strength }?.load == TrainingLoad(strengthTSS: 30))
 }
 
@@ -128,8 +129,15 @@ private let now = {
                                  stored(date(2025, 2, 2), ride(200), entered: true), stored(date(2025, 5, 1), ride(200))],
                                 season: running, snapshot: now)
     #expect(rescore.load == SeasonLoad([(60, 100)]))
-    #expect(rescore.previous.tss == 64)
+    #expect(rescore.previous.points == 64)
     #expect(rescore.previous.coverage == 0.5)
+}
+
+/// Twelve hard sets are 36 points whatever the thresholds.
+@Test func strengthPointsStayAsTheyAre() {
+    var gym = stored(date(2026, 2, 1), ["sport": "strength_training", "duration_minutes": 60])
+    gym.strengthPoints = 36
+    #expect(SeasonRescore([gym, stored(date(2026, 2, 2), ride(250))], season: running, snapshot: now).load == SeasonLoad([(120, 136)]))
 }
 
 @Test func onlyWhatReadsTodaysThresholdsIsRescored() {

@@ -79,7 +79,7 @@ struct PrivacyDataView: View {
         PainReportStore.shared.deleteAll()
         ReminderStore.shared.deleteAll()
         await ReminderScheduler.shared.reconcile()
-        RouteCache.clear()
+        StreamCaches.clear()
         TrainingDataStore.shared.builtCoachDatabase = nil
         DashboardInsight.clearCache()
         WeeklyTargetSnapshotWriter.delete()

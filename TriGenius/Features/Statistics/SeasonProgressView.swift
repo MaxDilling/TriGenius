@@ -67,24 +67,32 @@ private extension SeasonTechnique.Figure {
 
 // MARK: - Statistics card
 
-/// The running season's hours, leading to the whole page.
-struct SeasonCard: View {
+/// The running season's hours adding up, over the year before to the same day.
+struct SeasonTile: View {
     let comparison: SeasonComparison
 
     var body: some View {
+        let volume = comparison.volume, last = volume.days.last?.date ?? .distantPast
         NavigationLink { SeasonProgressView() } label: {
-            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                if comparison.volume.workouts > 0 {
-                    SeasonHours(comparison: comparison)
-                    SeasonChart(comparison: comparison, metric: .hours, height: 120)
-                } else {
-                    Text("No completed workouts yet.").font(.subheadline).foregroundStyle(.secondary)
-                }
+            SummaryTile(title: "\(String(comparison.season.year)) so far", color: Theme.Palette.fitness,
+                        value: durationHM(volume.minutes),
+                        delta: comparison.previous.flatMap { delta(volume.minutes - $0.minutes) },
+                        status: "\(volume.workouts) \(volume.workouts == 1 ? "workout" : "workouts")",
+                        series: Self.series(volume.days),
+                        reference: Self.series(comparison.previousDays.filter { $0.date <= last })) {
+                durationHM($0.value * 60)
             }
-            .cardTitle("\(String(comparison.season.year)) so far") { Chevron() }
-            .contentCard()
         }
         .buttonStyle(.plain)
+    }
+
+    private func delta(_ minutes: Double) -> SummaryTile.Delta? {
+        let hours = Int((abs(minutes) / 60).rounded())
+        return hours == 0 ? nil : .init(value: "\(hours)\u{00A0}h", isRise: minutes > 0, color: Theme.Palette.fitness)
+    }
+
+    private static func series(_ days: [SeasonVolume.Day]) -> [MetricPoint] {
+        days.map { MetricPoint(date: $0.date, value: $0.hours) }
     }
 }
 
@@ -110,14 +118,14 @@ private struct SeasonHours: View {
     }
 }
 
-/// What adds up over the year in `SeasonChart`.
+/// What the page adds up over the year. `unit` is the load's (`SeasonComparison.loadUnit`).
 private enum SeasonMetric: CaseIterable {
-    case hours, tss
+    case hours, load
 
-    var title: String { self == .hours ? "Hours" : "TSS" }
+    func title(unit: String) -> String { self == .hours ? "Hours" : unit == "TSS" ? unit : unit.capitalized }
 
-    func label(_ value: Double) -> String {
-        self == .hours ? durationHM(value * 60) : "\(Int(value.rounded()).formatted()) TSS"
+    func label(_ value: Double, unit: String) -> String {
+        self == .hours ? durationHM(value * 60) : "\(Int(value.rounded()).formatted()) \(unit)"
     }
 
     func axisLabel(_ value: Double) -> String { self == .hours ? "\(value.formatted()) h" : value.formatted() }
@@ -128,7 +136,6 @@ private enum SeasonMetric: CaseIterable {
 private struct SeasonChart: View {
     let comparison: SeasonComparison
     let metric: SeasonMetric
-    let height: CGFloat
     @State private var scrubDate: Date?
 
     private var domain: ClosedRange<Date> {
@@ -138,7 +145,7 @@ private struct SeasonChart: View {
 
     private var days: [SeasonVolume.Day] { comparison.volume.days }
     private var previousDays: [SeasonVolume.Day] {
-        metric == .hours || comparison.hasComparableTSS ? comparison.previousDays : []
+        metric == .hours || comparison.hasComparableLoad ? comparison.previousDays : []
     }
 
     var body: some View {
@@ -147,7 +154,7 @@ private struct SeasonChart: View {
                      series: .value("Series", "Before"))
                 .foregroundStyle(Theme.Palette.plan.opacity(0.45))
                 .lineStyle(StrokeStyle(lineWidth: 3))
-            LinePlot(days, x: .value("Date", \.date), y: .value(metric.title, valuePath),
+            LinePlot(days, x: .value("Date", \.date), y: .value(metric.title(unit: comparison.loadUnit), valuePath),
                      series: .value("Series", "Season"))
                 .foregroundStyle(Theme.Palette.fitness)
                 .lineStyle(StrokeStyle(lineWidth: 2.5))
@@ -172,14 +179,14 @@ private struct SeasonChart: View {
                 AxisValueLabel { if let value = value.as(Double.self) { Text(metric.axisLabel(value)) } }
             }
         }
-        .frame(height: height)
+        .frame(height: 180)
         .chartScrubbing($scrubDate) { date in
             let day = Calendar.current.startOfDay(for: date)
             return value(days, day) ?? value(previousDays, day) == nil ? nil : day
         }
     }
 
-    private var valuePath: KeyPath<SeasonVolume.Day, Double> { metric == .hours ? \.hours : \.tss }
+    private var valuePath: KeyPath<SeasonVolume.Day, Double> { metric == .hours ? \.hours : \.points }
 
     private func value(_ days: [SeasonVolume.Day], _ day: Date) -> Double? {
         days.first { $0.date == day }?[keyPath: valuePath]
@@ -189,50 +196,46 @@ private struct SeasonChart: View {
         let year = comparison.season.year
         let lines = [(year, days, Theme.Palette.fitness), (year - 1, previousDays, Theme.Palette.plan)]
         return ChartTooltip(title: day.formatted(.dateTime.day().month(.abbreviated)), rows: lines.compactMap { year, days, color in
-            value(days, day).map { .init(color: color, label: String(year), value: metric.label($0)) }
+            value(days, day).map { .init(color: color, label: String(year), value: metric.label($0, unit: comparison.loadUnit)) }
         })
     }
 }
 
-/// The season's hours or endurance TSS adding up, each beside the year before. The TSS is
-/// scored with the thresholds of its day, then both years with those the athlete has now.
+/// The season's hours or load adding up, each beside the year before. The load is scored with the thresholds of its day, then both years with those the athlete has now.
 private struct SeasonDoneCard: View {
     let comparison: SeasonComparison
     /// Nil without a year before, or while it is being computed.
     let rescore: SeasonRescore?
-    @State private var metric = SeasonMetric.hours
+    let metric: SeasonMetric
 
     var body: some View {
         let load = comparison.volume.load, previous = comparison.previous?.load
-        let isComparable = comparison.hasComparableTSS
+        let isComparable = comparison.hasComparableLoad
         VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-            if load.tss > 0 {
-                SegmentedPicker("Show", selection: $metric, options: SeasonMetric.allCases, fill: true) { $0.title }
-            }
             if metric == .hours {
                 SeasonHours(comparison: comparison)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Self.format(load.tss)).font(.title.bold()).monospacedDigit()
+                    Text(format(load.points)).font(.title.bold()).monospacedDigit()
                     if let previous, isComparable { difference(load, previous) }
                 }
             }
-            SeasonChart(comparison: comparison, metric: metric, height: 180)
+            SeasonChart(comparison: comparison, metric: metric)
             if metric == .hours ? comparison.previous != nil : isComparable {
                 HStack(spacing: Theme.Spacing.l) {
                     legend(comparison.season.year, Theme.Palette.fitness)
                     legend(comparison.season.year - 1, Theme.Palette.plan.opacity(0.6))
                 }
             }
-            if metric == .tss {
-                gaps(load, previous, "has no TSS")
+            if metric == .load {
+                gaps(load, previous, "has no \(comparison.loadUnit)")
                 if isComparable, let rescore {
                     Divider()
                     VStack(alignment: .leading, spacing: Theme.Spacing.s) {
                         HStack {
                             Text("With today's thresholds").font(.subheadline.weight(.semibold))
                             Spacer()
-                            InfoButton("The fitter you are, the less TSS the same workout gives. Here both years are scored with your thresholds of today, so the same work counts the same.")
+                            InfoButton("The fitter you are, the less TSS the same workout gives. Here both years are scored with your thresholds of today, so the same work counts the same. Strength points don't depend on a threshold.")
                         }
                         if rescore.load.isComparable(with: rescore.previous) {
                             difference(rescore.load, rescore.previous)
@@ -254,15 +257,15 @@ private struct SeasonDoneCard: View {
         }
     }
 
-    private static func format(_ tss: Double) -> String { SeasonMetric.tss.label(tss) }
+    private func format(_ points: Double) -> String { SeasonMetric.load.label(points, unit: comparison.loadUnit) }
 
-    /// What the totals miss: "9 % of the endurance time in 2026 has no TSS and is left out."
+    /// What the totals miss: "9 % of the training time in 2026 has no TSS and is left out."
     @ViewBuilder private func gaps(_ load: SeasonLoad, _ previous: SeasonLoad?, _ reason: String) -> some View {
         let year = comparison.season.year
         let missing = [(year, load)] + (previous.map { [(year - 1, $0)] } ?? [])
         let parts = missing.compactMap { year, load -> String? in
             let percent = Int(((1 - load.coverage) * 100).rounded())
-            return percent > 0 ? "\(percent)\u{00A0}% of the endurance time in \(String(year))" : nil
+            return percent > 0 ? "\(percent)\u{00A0}% of the training time in \(String(year))" : nil
         }
         if !parts.isEmpty {
             let isTooMuch = previous.map { !load.isComparable(with: $0) } ?? false
@@ -271,7 +274,7 @@ private struct SeasonDoneCard: View {
     }
 
     private func difference(_ load: SeasonLoad, _ previous: SeasonLoad) -> some View {
-        Text(SeasonComparison.difference(load.tss, previous.tss, Self.format)
+        Text(SeasonComparison.difference(load.points, previous.points, format)
                 .map { "\($0) than \(comparison.previousName)" } ?? "As much as \(comparison.previousName)")
             .font(.subheadline).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -279,8 +282,8 @@ private struct SeasonDoneCard: View {
 
     private func bars(_ load: SeasonLoad, _ previous: SeasonLoad) -> some View {
         Grid(alignment: .leading, horizontalSpacing: Theme.Spacing.s, verticalSpacing: Theme.Spacing.xs) {
-            bar(comparison.season.year, load, Theme.Palette.fitness, of: max(load.tss, previous.tss))
-            bar(comparison.season.year - 1, previous, Theme.Palette.plan.opacity(0.45), of: max(load.tss, previous.tss))
+            bar(comparison.season.year, load, Theme.Palette.fitness, of: max(load.points, previous.points))
+            bar(comparison.season.year - 1, previous, Theme.Palette.plan.opacity(0.45), of: max(load.points, previous.points))
         }
     }
 
@@ -288,10 +291,10 @@ private struct SeasonDoneCard: View {
         GridRow {
             Text(String(year)).font(.caption).foregroundStyle(.secondary)
             GeometryReader { proxy in
-                Capsule().fill(color).frame(width: most > 0 ? proxy.size.width * load.tss / most : 0)
+                Capsule().fill(color).frame(width: most > 0 ? proxy.size.width * load.points / most : 0)
             }
             .frame(height: 10)
-            Text(Int(load.tss.rounded()).formatted()).font(.subheadline.weight(.semibold))
+            Text(Int(load.points.rounded()).formatted()).font(.subheadline.weight(.semibold))
                 .gridColumnAlignment(.trailing)
         }
         .monospacedDigit()
@@ -312,6 +315,7 @@ struct SeasonProgressView: View {
     @State private var rescore: SeasonRescore?
     @State private var technique: SeasonTechnique?
     @State private var signals: [SeasonSignal] = []
+    @State private var metric = SeasonMetric.hours
     /// Nil while they are being computed.
     @State private var markers: [SeasonMarker]?
 
@@ -389,39 +393,56 @@ struct SeasonProgressView: View {
     // MARK: What you did
 
     private func did(_ comparison: SeasonComparison) -> some View {
-        section("What You Did") {
-            SeasonDoneCard(comparison: comparison, rescore: rescore)
+        // A year without any load has nothing to switch to.
+        let metric = comparison.volume.load.points > 0 ? metric : .hours
+        return VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            SectionHeading("What You Did") {
+                if comparison.volume.load.points > 0 {
+                    SegmentedPicker("Show", selection: $metric, options: SeasonMetric.allCases) { $0.title(unit: comparison.loadUnit) }
+                }
+            }
+            SeasonDoneCard(comparison: comparison, rescore: rescore, metric: metric)
             rows(comparison.volume.sports) { sport in
-                Button { router.openWorkoutList(.sport(sport.family)) } label: { sportRow(sport, comparison) }
+                Button { router.openWorkoutList(.sport(sport.family)) } label: { sportRow(sport, comparison, metric) }
                     .buttonStyle(.plain)
             }
         }
     }
 
-    private func sportRow(_ sport: SeasonVolume.Sport, _ comparison: SeasonComparison) -> some View {
-        // A sport without a distance is told by its time.
-        let byDistance = sport.distanceKm > 0 && SportFamily.triathlon.contains(sport.family)
-        let format: (Double) -> String = byDistance ? { sport.family.distanceLabel($0, decimals: 0) } : durationHM
-        func total(_ sport: SeasonVolume.Sport) -> Double { byDistance ? sport.distanceKm : sport.minutes }
-        let before = comparison.previous.map { $0.sports.first { $0.family == sport.family } }
-        let change = before.map { before in
-            before.map { SeasonComparison.difference(total(sport), total($0), format) ?? "As much" }
-                ?? "None \(comparison.previousName)"
+    private func sportRow(_ sport: SeasonVolume.Sport, _ comparison: SeasonComparison, _ metric: SeasonMetric) -> some View {
+        /// Nil for a sport without any load.
+        func total(_ sport: SeasonVolume.Sport) -> Double? {
+            metric == .hours ? sport.minutes / 60 : sport.load.total > 0 ? sport.load.total : nil
         }
-        // Strength is no part of the TSS above; what it adds stands here.
-        let load = sport.family == .strength ? sport.load.label() : nil
-        let sessions = ["\(sport.sessions) \(sport.sessions == 1 ? "session" : "sessions")", load].compactMap(\.self).joined(separator: " · ")
+        // A sport's own load is points only for strength.
+        let unit = sport.load.strengthPoints > 0 ? "points" : "TSS"
+        let format = { (value: Double) in metric.label(value, unit: unit) }
+        let isComparable = metric == .hours || comparison.hasComparableLoad
+        let change = comparison.previous.flatMap { previous -> String? in
+            guard isComparable, let now = total(sport) else { return nil }
+            guard let before = previous.sports.first(where: { $0.family == sport.family }).flatMap(total) else {
+                return "None \(comparison.previousName)"
+            }
+            return SeasonComparison.difference(now, before, format) ?? "As much"
+        }
+        let sessions = "\(sport.sessions) \(sport.sessions == 1 ? "session" : "sessions")"
+        let distance = sport.distanceKm > 0 && SportFamily.triathlon.contains(sport.family)
+            ? sport.family.distanceLabel(sport.distanceKm, decimals: 0) : nil
+        // Strength without sets counts by heart rate or as entered, which the points don't tell.
+        let parts = metric == .load && sport.load.strength > sport.load.strengthPoints ? sport.load.label() : nil
         return HStack(spacing: Theme.Spacing.m) {
             Image(systemName: sport.family.icon).foregroundStyle(sport.family.color).frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(sport.family.displayName).font(.subheadline.weight(.medium))
-                Text(change.map { "\($0) · \(sessions)" } ?? sessions).font(.caption).foregroundStyle(.secondary)
+                Text([change, sessions, parts].compactMap(\.self).joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: Theme.Spacing.s)
             VStack(alignment: .trailing, spacing: 2) {
-                Text(format(total(sport))).font(.subheadline.weight(.semibold))
-                if byDistance { Text(durationHM(sport.minutes)).font(.caption).foregroundStyle(.secondary) }
+                Text(total(sport).map(format) ?? "–").font(.subheadline.weight(.semibold))
+                if let caption = metric == .hours ? distance : durationHM(sport.minutes) {
+                    Text(caption).font(.caption).foregroundStyle(.secondary)
+                }
             }
             .monospacedDigit()
             Chevron()

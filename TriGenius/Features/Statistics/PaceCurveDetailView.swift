@@ -5,33 +5,49 @@ import SwiftUI
 // The range's fastest runs per distance: the curve on a log or linear distance axis,
 // then every best time as a row that opens the run behind it.
 
+extension PaceCurve.Basis {
+    static let storageKey = "pace_curve.basis"
+
+    var label: String { self == .gradeAdjusted ? "Grade-adjusted" : "Actual" }
+    var shortLabel: String { self == .gradeAdjusted ? "Adjusted" : "Actual" }
+}
+
 struct PaceCurveDetailView: View {
     @State var range: TimeRange
-    @State private var curve = PaceCurve.Curve()
+    /// Nil while it is being computed.
+    @State private var curve: PaceCurve.Curve?
+    @AppStorage(PaceCurve.Basis.storageKey) private var basis = PaceCurve.Basis.gradeAdjusted
     @State private var scale = CurveScale.log
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                if curve.points.isEmpty {
-                    Text(PaceCurveDetailView.emptyText(curve))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                SegmentedPicker("Pace", selection: $basis, options: PaceCurve.Basis.allCases, fill: true, label: \.label)
+                if let curve {
+                    if curve.points.isEmpty {
+                        Text(PaceCurveDetailView.emptyText(curve))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        PaceCurveChart(points: curve.points, scale: scale, height: 260)
+                    }
+                    if !curve.notLoaded.isEmpty { notLoadedCard(curve.notLoaded) }
+                    if !curve.points.isEmpty {
+                        SectionHeading(basis == .actual ? "Best times" : "Best times on the flat")
+                        bestTimes(curve.points)
+                    }
+                    if !curve.leftOut.isEmpty { leftOutNote(curve.leftOut) }
                 } else {
-                    PaceCurveChart(points: curve.points, scale: scale, height: 260)
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 260)
                 }
-                if !curve.notLoaded.isEmpty { notLoadedCard(curve.notLoaded) }
-                if !curve.points.isEmpty {
-                    SectionHeading("Best times")
-                    bestTimes(curve.points)
-                }
-                if !curve.leftOut.isEmpty { leftOutNote(curve.leftOut) }
                 SectionHeading("About the pace curve")
                 Text("""
                     The pace curve shows your fastest time over each distance, taken from any part of any run in the selected range: your best 5 km can sit in the middle of a 12 km run. Each distance is its own best, so neighbouring points often come from different runs. The longer the distance, the slower the pace you can hold. Where the curve drops steeply, you have most likely not yet run that distance all-out.
 
-                    It is the pace you actually ran, not adjusted for hills. The clock keeps running when you stop or pause, as in a race, so you can hold the times against your race results.
+                    Grade-adjusted times are what the same effort would have been on the flat: a climb counts for more than the distance you covered, a gentle descent for less. That makes hilly and flat runs comparable. They are calculated from the elevation your watch recorded, so they are estimates. Under Actual you see the times you really ran.
 
-                    The times come from the distance your watch recorded along the way, so they should match its own best times to within a second or so. Over 400 m and 800 m they are less certain, because GPS is less precise over short stretches.
+                    The clock keeps running when you stop or pause, as in a race, so you can hold the actual times against your race results.
+
+                    The actual times come from the distance your watch recorded along the way, so they should match its own best times to within a second or so. Over 400 m and 800 m they are less certain, because GPS is less precise over short stretches.
                     """)
                     .font(.subheadline).foregroundStyle(.secondary)
                     .contentCard()
@@ -47,14 +63,26 @@ struct PaceCurveDetailView: View {
         .toolbar {
             SegmentedToolbarItem("Scale", selection: $scale, options: CurveScale.allCases, label: \.label)
         }
-        .task(id: range) { load() }
-        .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in load() }
+        .task(id: Shown(range: range, basis: basis)) {
+            curve = nil
+            await load()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .trainingDataDidChange)) { _ in Task { await load() } }
     }
 
-    private func load() { curve = TrainingDataStore.shared.paceCurve(from: range.start(), to: .now) }
+    private struct Shown: Equatable {
+        let range: TimeRange, basis: PaceCurve.Basis
+    }
+
+    private func load() async {
+        let shown = Shown(range: range, basis: basis), store = TrainingDataStore.shared
+        let new = basis == .actual ? store.paceCurve(from: range.start(), to: .now)
+            : await store.gradeAdjustedPaceCurve(from: range.start(), to: .now)
+        if !Task.isCancelled, shown == Shown(range: range, basis: basis) { curve = new }
+    }
 
     static func emptyText(_ curve: PaceCurve.Curve) -> String {
-        curve.notLoaded.isEmpty ? "No runs with GPS in this range."
+        curve.notLoaded.isEmpty ? "No runs with \(curve.leftOut[.noElevation] == nil ? "GPS" : "an elevation profile") in this range."
             : "The best times of your runs in this range are not loaded yet."
     }
 
@@ -120,8 +148,9 @@ struct PaceCurveDetailView: View {
         let reasons = [
             counts[.implausible].map { "\(Self.runs($0)) with a stretch faster than the world record" },
             counts[.unrecorded].map { "\(Self.runs($0)) without GPS or a recorded distance, such as on a treadmill" },
+            counts[.noElevation].map { "\(Self.runs($0)) without a stored elevation profile" },
         ].compactMap { $0 }
-        return Text("Not counted: \(reasons.joined(separator: ", and ")).")
+        return Text("Not counted: \(reasons.formatted(.list(type: .and).locale(Locale(identifier: "en")))).")
             .font(.footnote).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }

@@ -82,6 +82,33 @@ private func best(_ times: (Double, Double)...) -> PaceCurve.Efforts {
     #expect(PaceCurve.efforts(run((200, 3), (1, 100), (200, 3)), hasTrack: true) == PaceCurve.Efforts(leftOut: .implausible))
 }
 
+// MARK: Grade-adjusted
+
+/// 1200 m at 4 m/s with a constant grade: every metre counts as `gradeFactor` metres.
+@Test(arguments: [0, 0.1, -0.1]) func aSlopeCountsAsItsFlatMetres(grade: Double) throws {
+    let meters = (0...300).map { Double($0) * 4 }
+    let efforts = PaceCurve.gradeAdjustedEfforts([.distance: meters, .elevation: meters.map { 100 + $0 * grade }])
+    let factor = GradeAdjustedPace.gradeFactor(grade)
+    let km = try #require(efforts.best.first { $0.meters == 400 })
+    #expect(abs(km.seconds - 100 / factor) < 0.06)
+    #expect(efforts.best.contains { $0.meters == 1500 } == (1200 * factor >= 1500))
+}
+
+/// Seconds without a reading: the distance runs on between its neighbours, the altitude stays.
+@Test func gapsInTheStreamsAreBridged() {
+    var meters: [Double?] = (0...300).map { Double($0) * 4 }, elevation: [Double?] = meters.map { _ in 80 }
+    for second in [0, 7, 8, 150] { elevation[second] = nil }
+    meters[20] = nil
+    #expect(PaceCurve.gradeAdjustedEfforts([.distance: meters, .elevation: elevation]) == best((400, 100), (800, 200), (1000, 250)))
+}
+
+@Test func aRunWithoutElevationIsNotAdjusted() {
+    let meters: [Double?] = (0...300).map { Double($0) * 4 }
+    #expect(PaceCurve.gradeAdjustedEfforts([.distance: meters]) == PaceCurve.Efforts(leftOut: .noElevation))
+    #expect(PaceCurve.gradeAdjustedEfforts([.distance: meters, .elevation: [nil, nil]]) == PaceCurve.Efforts(leftOut: .noElevation))
+    #expect(PaceCurve.gradeAdjustedEfforts([.elevation: [80, 80]]) == PaceCurve.Efforts(leftOut: .unrecorded))
+}
+
 // MARK: Codec
 
 @Test func paceCurveRoundTrips() {

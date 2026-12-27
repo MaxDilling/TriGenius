@@ -24,7 +24,7 @@ extension YearReview {
         if AppSettings.storedGamification() {
             sources.streak = store.planStreak(since: season.start, atpPlan: ATPEngine.current(store: store, today: today), isSynced: false).longest(in: season)
         }
-        sources.routes = await RouteCache.lines(since: season.start, before: season.end)
+        sources.routes = await StreamCache.routeLines(since: season.start, before: season.end)
         sources.markers = await markers
         (sources.totals, sources.technique) = await details
         return YearReview(comparison, firstWorkout: store.firstWorkoutDate, today: today, sources)

@@ -194,7 +194,7 @@ extension TrainingDataStore {
         record.streamsData = c.streamsData
         record.zoneHistogramData = c.zoneHistogramData
         record.segmentsJSON = c.segmentsJSON
-        RouteCache.invalidate(record.id)
+        StreamCaches.invalidate(record.id)
         record.submaxProfileJSON = c.submaxProfileJSON
         record.wPrimeFloorsJSON = c.wPrimeFloorsJSON
         record.steadyHR20 = c.steadyHR20
@@ -409,7 +409,7 @@ extension TrainingDataStore {
     /// folds the activity back in; plans and manual metrics stay.
     func deleteSourceData(_ source: String) {
         for (r, _) in completedActivities(of: source) {
-            RouteCache.invalidate(r.id)
+            StreamCaches.invalidate(r.id)
             if r.isPlanned { Self.clearCompleted(r) } else { context.delete(r) }
         }
         for m in (try? context.fetch(FetchDescriptor<PerformanceMetricRecord>(
@@ -625,19 +625,34 @@ extension TrainingDataStore {
     /// The fastest time per running distance within `[from, to]`, multisport run legs
     /// included. Fetches only the columns it reads, never the streams.
     func paceCurve(from: Date?, to: Date) -> PaceCurve.Curve {
+        PaceCurve.aggregate(paceRuns(from: from, to: to))
+    }
+
+    /// The same over the pace each run would have been on the flat, from its elevation
+    /// profile. A run whose recording can't vouch for its times has none here either.
+    func gradeAdjustedPaceCurve(from: Date?, to: Date) async -> PaceCurve.Curve {
+        let runs = paceRuns(from: from, to: to)
+        let adjusted = await StreamCache.gradeAdjustedPace.values(of: runs.filter { $0.efforts?.best.isEmpty == false }.map(\.id))
+        return PaceCurve.aggregate(runs.map { run in
+            guard let efforts = adjusted[run.id] else { return run }
+            return PaceCurve.Run(id: run.id, name: run.name, date: run.date, source: run.source, efforts: efforts)
+        })
+    }
+
+    private func paceRuns(from: Date?, to: Date) -> [PaceCurve.Run] {
         let start = from.map(Calendar.current.startOfDay) ?? .distantPast
         var descriptor = FetchDescriptor<WorkoutRecord>(
             predicate: #Predicate { $0.isCompleted && $0.date >= start && $0.date <= to },
             sortBy: [SortDescriptor(\.date, order: .reverse)])
         descriptor.propertiesToFetch = [\.id, \.date, \.sport, \.name, \.externalRefsJSON,
                                         \.paceCurveJSON, \.segmentsJSON]
-        return PaceCurve.aggregate(((try? context.fetch(descriptor)) ?? []).compactMap { r in
+        return ((try? context.fetch(descriptor)) ?? []).compactMap { r in
             let efforts = PaceCurve.decode(r.paceCurveJSON)
             guard efforts != nil || r.sportContributions.contains(where: { $0.family == .run }) else { return nil }
             let source = r.completedActivityId.prefix { $0 != ":" }
             return PaceCurve.Run(id: r.id, name: r.name, date: r.date,
                                  source: DataSource(storedSource: String(source)), efforts: efforts)
-        })
+        }
     }
 
     /// The day of the oldest completed workout.
@@ -674,13 +689,15 @@ extension TrainingDataStore {
     func seasonWorkouts(since: Date) -> [SeasonWorkout] {
         let perf = Perf.begin("seasonWorkouts"); defer { Perf.end(perf) }
         var descriptor = FetchDescriptor<WorkoutRecord>(predicate: #Predicate { $0.isCompleted && $0.date >= since })
-        descriptor.propertiesToFetch = [\.id, \.externalRefsJSON, \.date, \.startMinute, \.sport, \.durationMinutes, \.tssBasis,
+        descriptor.propertiesToFetch = [\.id, \.externalRefsJSON, \.date, \.startMinute, \.sport, \.durationMinutes, \.tss, \.tssBasis,
                                         \.detailsJSON, \.segmentsJSON, \.zoneHistogramData]
-        return ((try? context.fetch(descriptor)) ?? []).map {
-            SeasonWorkout(start: $0.date.addingTimeInterval(Double($0.startMinute ?? 0) * 60), family: $0.family,
-                          provider: String($0.completedActivityId.prefix { $0 != ":" }),
-                          minutes: $0.durationMinutes, detailsJSON: $0.detailsJSON, segmentsJSON: $0.segmentsJSON,
-                          zoneHistogramData: $0.zoneHistogramData, hasEnteredTSS: $0.hasEnteredTSS)
+        return ((try? context.fetch(descriptor)) ?? []).map { r in
+            let strengthPoints = r.family == .strength ? r.trainingLoad.strengthPoints : 0
+            return SeasonWorkout(start: r.date.addingTimeInterval(Double(r.startMinute ?? 0) * 60), family: r.family,
+                                 provider: String(r.completedActivityId.prefix { $0 != ":" }),
+                                 minutes: r.durationMinutes, detailsJSON: r.detailsJSON, segmentsJSON: r.segmentsJSON,
+                                 zoneHistogramData: r.zoneHistogramData, hasEnteredTSS: r.hasEnteredTSS,
+                                 strengthPoints: strengthPoints > 0 ? strengthPoints : nil)
         }
     }
 

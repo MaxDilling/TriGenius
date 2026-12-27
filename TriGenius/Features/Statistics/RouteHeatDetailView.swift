@@ -44,6 +44,6 @@ struct RouteHeatDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .rangeBar($range)
-            .task(id: range) { lines = await RouteCache.lines(since: range.start()) }
+            .task(id: range) { lines = await StreamCache.routeLines(since: range.start()) }
     }
 }
