@@ -143,6 +143,30 @@ final class CoachMemoryMergeTests {
         #expect(try lastUpdate(ATPEvent.self) == [\.priority])
     }
 
+    /// The goals of finished weeks are written once: other hours and a new season leave them.
+    @Test func finishedWeeksKeepTheirGoal() throws {
+        let cal = Calendar.current, monday = TrainingVolume.weekStart(of: .now)
+        func week(_ n: Int) throws -> Date { TrainingVolume.weekStart(of: try #require(cal.date(byAdding: .weekOfYear, value: n, to: monday))) }
+        store.saveATPParams(ATPParams(startDate: try week(-6), startingCTL: 40, methodology: .targetCTL, recoveryCycle: 4,
+                                      maxRampRate: 5, weeklyAverageTSS: 0))
+        store.keepFinishedWeeks()
+        let kept = store.finishedWeeks()
+        #expect(kept.map(\.weekStart) == (try (-6 ... -1).map(week)))
+        store.upsertATPEvent(ATPEventInput(id: "1", name: "Race", date: try week(20), eventType: .marathon, priority: .a, targetCTL: 60, notes: ""))
+        store.setATPOverride(weekStart: try week(-1), pinnedTSS: 0)
+        #expect(store.atpOverrides().isEmpty)
+        #expect(store.finishedWeeks() == kept)
+        let running = try #require(store.atpParams())
+        store.startATPSeason(running)
+        store.startATPSeason(running)
+        #expect(store.atpSeasons().map(\.startDate) == [running.startDate, monday])
+        #expect(store.atpParams()?.id == store.atpSeasons().last?.id)
+        #expect(store.finishedWeeks() == kept)
+        store.deleteATPSeason(id: try #require(store.atpParams()).id)
+        store.deleteATPSeason(id: running.id)
+        #expect(store.atpSeasons().map(\.id) == [running.id])
+    }
+
     /// One tap raises every number of the plan, once: a second one, or a second device's, changes nothing.
     @Test func strengthJoinsThePlanOnce() throws {
         let memory = CoachMemory(store: store), monday = TrainingVolume.weekStart(of: .now)

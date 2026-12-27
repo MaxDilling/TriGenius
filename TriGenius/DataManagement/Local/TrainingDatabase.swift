@@ -177,7 +177,7 @@ final class TrainingDataStore {
     /// inputs, the coach-memory rows and the workout library.
     static let schema = Schema([
         WorkoutRecord.self, PerformanceMetricRecord.self,
-        ATPConfig.self, ATPEvent.self, ATPWeekOverride.self,
+        ATPConfig.self, ATPEvent.self, ATPWeekOverride.self, FinishedWeekRecord.self,
         ProfileRecord.self, WeeklyStructureRecord.self, PreferencesRecord.self,
         SportProgressRecord.self, FeedbackRecord.self, WorkoutTemplate.self,
     ])
@@ -275,6 +275,7 @@ final class TrainingDataStore {
         dedupe(ATPConfig.self) { $0.id }
         dedupe(ATPEvent.self) { $0.id }
         dedupe(ATPWeekOverride.self) { DateFormatter.ymd.string(from: $0.weekStart) }
+        dedupe(FinishedWeekRecord.self, sortBy: [SortDescriptor(\.savedAt)]) { $0.id }
         mergeCoachMemoryRows()
         dedupe(FeedbackRecord.self) { $0.id }
         dedupe(WorkoutTemplate.self) { $0.id }
@@ -283,11 +284,11 @@ final class TrainingDataStore {
         return true
     }
 
-    /// Delete all but the first row per natural `key` for a model type. The kept row is
-    /// arbitrary — fine for the value-equivalent keys (a metric/day, an ATP input); the
+    /// Delete all but the first row per natural `key` for a model type. Without `sortBy` the
+    /// kept row is arbitrary — fine for the value-equivalent keys (a metric/day, an ATP input); the
     /// coach memory and workouts have merging passes of their own. Does not save.
-    func dedupe<T: PersistentModel>(_ type: T.Type, key: (T) -> String) {
-        let rows = (try? context.fetch(FetchDescriptor<T>())) ?? []
+    func dedupe<T: PersistentModel>(_ type: T.Type, sortBy: [SortDescriptor<T>] = [], key: (T) -> String) {
+        let rows = (try? context.fetch(FetchDescriptor<T>(sortBy: sortBy))) ?? []
         guard rows.count > 1 else { return }
         var seen = Set<String>()
         for row in rows where !seen.insert(key(row)).inserted { context.delete(row) }
@@ -401,6 +402,7 @@ final class TrainingDataStore {
         try? context.delete(model: ATPConfig.self)
         try? context.delete(model: ATPEvent.self)
         try? context.delete(model: ATPWeekOverride.self)
+        try? context.delete(model: FinishedWeekRecord.self)
         try? context.save()
         markChanged()
     }

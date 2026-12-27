@@ -200,6 +200,7 @@ final class DataSyncCoordinator {
             if await sync(source: source) == nil { allSucceeded = false }
         }
         store.syncRaceSlots()
+        store.keepFinishedWeeks()
         return allSucceeded
     }
 

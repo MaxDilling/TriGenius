@@ -20,11 +20,11 @@ struct ATPRaceWeekTests {
                       legs: legs ? [RaceLeg(sport: .run, distanceMeters: 21_097.5, goalMinutes: 100)] : [])
     }
 
-    private func plan(_ event: ATPEventInput, _ methodology: ATPMethodology, pin: Double? = nil) throws -> ATPPlan {
+    private func plan(_ event: ATPEventInput, _ methodology: ATPMethodology, pin: Double? = nil, ramp: Double = 5) throws -> ATPPlan {
         let params = ATPParams(startDate: start, startingCTL: 50, methodology: methodology, recoveryCycle: 4,
-                               maxRampRate: 5, weeklyAverageTSS: 400)
+                               maxRampRate: ramp, weeklyAverageTSS: 400)
         return try #require(ATPEngine.build(
-            params: params, events: [event], overrides: pin.map { [ATPWeekOverrideInput(weekStart: day(11, 0), pinnedTSS: $0, note: "")] } ?? [],
+            seasons: [params], events: [event], overrides: pin.map { [ATPWeekOverrideInput(weekStart: day(11, 0), pinnedTSS: $0, note: "")] } ?? [],
             thresholds: thresholds, history: [], today: start))
     }
 
@@ -53,7 +53,8 @@ struct ATPRaceWeekTests {
 
     @Test(arguments: [2, 5, 6]) func theTargetIsTheFitnessOnRaceMorning(weekday: Int) throws {
         let event = race(day: weekday, targetCTL: 70)
-        let plan = try plan(event, .targetCTL)
+        let plan = try plan(event, .targetCTL, ramp: 100)
+        #expect(plan.missedTargets.isEmpty)
         let morning = try #require(plan.raceMorning(event))
         // The weekly solver and the daily curve differ by the anchor day and rounding only.
         #expect(abs(morning.ctl - 70) < 1.5)
@@ -84,7 +85,7 @@ struct ATPRaceWeekTests {
             let event = race(day: 6, targetCTL: 70)
             let params = ATPParams(startDate: start, startingCTL: nil, methodology: .targetCTL, recoveryCycle: 4, maxRampRate: 5, weeklyAverageTSS: 0)
             let history = [PMCPoint(date: start, endurance: .init(ctl: 50, atl: 50), strength: .init(ctl: strength, atl: strength))]
-            let plan = try #require(ATPEngine.build(params: params, events: [event], overrides: [], thresholds: thresholds,
+            let plan = try #require(ATPEngine.build(seasons: [params], events: [event], overrides: [], thresholds: thresholds,
                                                     history: history, today: start))
             return try #require(plan.raceMorning(event))
         }

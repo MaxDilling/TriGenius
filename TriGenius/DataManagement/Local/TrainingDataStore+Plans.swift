@@ -256,24 +256,41 @@ extension TrainingDataStore {
         }
         let start = week(max(since, first))
 
-        let planned = asExpected(scheduledWorkouts(from: start, to: end).filter { !$0.isAdaptiveSuggestion })
-        let byWeek = Dictionary(grouping: planned) { week($0.date) }
-        let weeklyStructure = coachWeeklyStructure()
-        var goals: [Date: Double] = [:]
+        // A finished week counts with the goal it had; the ones not kept yet as they stand.
+        let kept = finishedWeeks().filter { $0.weekStart >= start && $0.weekStart < running }
+        let keptWeeks = Set(kept.map(\.weekStart))
+        var open: [Date] = []
         var monday = start
         while monday <= running {
-            goals[monday] = WeeklyTargets.goal(scheduled: byWeek[monday] ?? [], weeklyStructure: weeklyStructure,
-                                               atpPlan: atpPlan, weekOf: monday)
+            if !keptWeeks.contains(monday) { open.append(monday) }
             monday = week(cal.date(byAdding: .weekOfYear, value: 1, to: monday) ?? .distantFuture)
         }
+        let planned = scheduledForGoals(from: start, to: end)
+        let goals = weekGoals(open, scheduled: planned, atpPlan: atpPlan)
+            .merging(kept.map { ($0.weekStart, $0.goal) }) { _, kept in kept }
         let load = dailyLoad(from: start, to: today)
         let done = Dictionary(load.map { (week($0.date), $0.load.total) }, uniquingKeysWith: +)
-        let ahead = (byWeek[running] ?? []).filter { !$0.isCompleted && $0.date >= cal.startOfDay(for: today) }
+        let ahead = planned.filter { !$0.isCompleted && $0.date >= cal.startOfDay(for: today) }
             .reduce(0) { $0 + $1.plannedLoad.total }
-        let hasStrength = weeklyStructure.countsStrength || load.contains { $0.load.strength > 0 }
+        let hasStrength = coachWeeklyStructure().countsStrength || load.contains { $0.load.strength > 0 }
             || planned.contains { $0.family == .strength }
         return PlanStreak(goals: goals, done: done, breaks: planBreaks, ahead: ahead, isSynced: isSynced,
                           hasStrength: hasStrength, today: today)
+    }
+
+    /// The plans a week's goal reads.
+    func scheduledForGoals(from: Date, to: Date) -> [WorkoutRecord] {
+        asExpected(scheduledWorkouts(from: from, to: to).filter { !$0.isAdaptiveSuggestion })
+    }
+
+    /// The goal of each of `weeks` as the plans and settings stand now; none without one.
+    func weekGoals(_ weeks: [Date], scheduled: [WorkoutRecord], atpPlan: ATPPlan?) -> [Date: Double] {
+        let byWeek = Dictionary(grouping: scheduled) { TrainingVolume.weekStart(of: $0.date) }
+        let weeklyStructure = coachWeeklyStructure()
+        return Dictionary(uniqueKeysWithValues: weeks.compactMap { week in
+            WeeklyTargets.goal(scheduled: byWeek[week] ?? [], weeklyStructure: weeklyStructure, atpPlan: atpPlan, weekOf: week)
+                .map { (week, $0) }
+        })
     }
 
     /// What is still planned from `today` to the week's end, for `ThisWeek.message`. A
@@ -306,8 +323,14 @@ extension TrainingDataStore {
     }
 
     /// The weeks pinned to 0 in the season plan.
-    private var planBreaks: Set<Date> {
+    var pinnedBreaks: Set<Date> {
         Set(atpOverrides().filter { $0.pinnedTSS == 0 }.map { TrainingVolume.weekStart(of: $0.weekStart) })
+    }
+
+    /// The weeks that count as a break: a finished one as it was kept, the others by their pin.
+    var planBreaks: Set<Date> {
+        let kept = finishedWeeks()
+        return pinnedBreaks.subtracting(kept.map(\.weekStart)).union(kept.filter(\.isBreak).map(\.weekStart))
     }
 
     /// Planned against done over the last half year (`PlanAdherence`); like in the streak, a

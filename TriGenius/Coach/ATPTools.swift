@@ -30,17 +30,18 @@ final class ATPToolHandler: CoachToolHandler {
             ),
             ToolDefinition(
                 name: "set_atp",
-                description: "Set or update the ATP's season config (methodology + volume inputs). Call read_knowledge('trainingplan') first when seeding a new plan or choosing a methodology/ramp rate — it covers starting-CTL estimates, realistic volume ranges, and how to individualize recovery_cycle/max_ramp_rate. Merges with the existing config — only the fields you pass change. Does NOT touch events or week pins (use set_atp_event / pin_atp_week). methodology is required the first time. The engine re-periodizes from the config + events.",
+                description: "Set or update the ATP's season config (methodology + volume inputs). Call read_knowledge('trainingplan') first when seeding a new plan or choosing a methodology/ramp rate — it covers starting-CTL estimates, realistic volume ranges, and how to individualize recovery_cycle/max_ramp_rate. Merges with the running season's config — only the fields you pass change, and only from this week on: finished weeks keep the load and goal they had. When the athlete wants to start over from where they are now, or a new season with new goals, pass new_season: true. Does NOT touch events or week pins (use set_atp_event / pin_atp_week). methodology is required the first time. The engine re-periodizes from the config + events.",
                 parameters: [
                     "type": "object",
                     "properties": [
                         "methodology": ["type": "string", "enum": ["weekly_tss", "target_ctl"],
                                         "description": "weekly_tss: spread a season weekly-average load across the plan. target_ctl: back-solve the load so projected CTL reaches each A race's target_ctl."],
-                        "start_date": ["type": "string", "description": "Plan anchor date (YYYY-MM-DD). Defaults to today on first creation."],
+                        "new_season": ["type": "boolean", "description": "true starts a new season in the week of start_date (default: this week) from the athlete's actual fitness on that day. Fields you don't pass are taken over from the season before. The old season, its finished weeks and the streak stay as they are. Never in the past. Ask the athlete before you do this."],
+                        "start_date": ["type": "string", "description": "Start of the season (YYYY-MM-DD). Only for a first plan, with new_season, or for a season that has not started yet. Defaults to today."],
                         "recovery_cycle": ["type": "integer", "description": "An easier recovery week every N weeks (3 or 4)."],
                         "weekly_average_tss": ["type": "number", "description": "Season average weekly load (weekly_tss methodology). With strength_in_plan it includes the strength points: endurance TSS / (1 - strength share)."],
-                        "max_ramp_rate": ["type": "number", "description": "Max sustainable weekly CTL increase (target_ctl methodology)."],
-                        "starting_ctl": ["type": "number", "description": "Seed CTL at the start date; the total with strength_in_plan, else the endurance part. Omit to derive it from the athlete's actual fitness."]
+                        "max_ramp_rate": ["type": "number", "description": "Max sustainable weekly CTL increase (target_ctl methodology). The plan never ramps faster: a target_ctl that would need more is missed, see `missed_targets` in get_atp."],
+                        "starting_ctl": ["type": "number", "description": "Seed CTL at the start date; the total with strength_in_plan, else the endurance part. Omit to derive it from the athlete's actual fitness. Can't be changed once a season is under way."]
                     ],
                     "required": []
                 ]
@@ -122,6 +123,11 @@ final class ATPToolHandler: CoachToolHandler {
 
     private func setConfig(_ args: [String: Any]) -> String {
         let existing = store.atpParams()
+        let isNew = existing == nil || args["new_season"] as? Bool == true
+        let isUnderWay = existing.map { TrainingVolume.weekStart(of: $0.startDate) < TrainingVolume.weekStart(of: .now) } ?? false
+        if !isNew, isUnderWay, args["start_date"] != nil || args["starting_ctl"] != nil {
+            return "The season is under way, so its start_date and starting_ctl can't change. Pass new_season: true to start a new one."
+        }
 
         let methodologyToken = Coerce.token(Coerce.string(args["methodology"]))
         if !methodologyToken.isEmpty && ATPMethodology(rawValue: methodologyToken) == nil {
@@ -139,14 +145,22 @@ final class ATPToolHandler: CoachToolHandler {
         cycle = min(4, max(3, cycle))
 
         let params = ATPParams(
-            startDate: Self.parseDay(Coerce.string(args["start_date"])) ?? existing?.startDate ?? Calendar.current.startOfDay(for: Date()),
-            startingCTL: Coerce.double(args["starting_ctl"]) ?? existing?.startingCTL,
+            startDate: Self.parseDay(Coerce.string(args["start_date"])) ?? (isNew ? nil : existing?.startDate) ?? Calendar.current.startOfDay(for: Date()),
+            startingCTL: Coerce.double(args["starting_ctl"]) ?? (isNew ? nil : existing?.startingCTL),
             methodology: methodology,
             recoveryCycle: cycle,
             maxRampRate: Coerce.double(args["max_ramp_rate"]) ?? existing?.maxRampRate ?? 7,
-            weeklyAverageTSS: weeklyAvg)
-        store.saveATPParams(params)
-        return Self.reportJSON(message: "ATP config saved.")
+            weeklyAverageTSS: weeklyAvg,
+            id: existing?.id ?? ATPConfig.firstID)
+        guard let existing, isNew else {
+            store.saveATPParams(params)
+            return Self.reportJSON(message: "ATP config saved.")
+        }
+        guard TrainingVolume.weekStart(of: params.startDate) >= TrainingVolume.weekStart(of: .now) else {
+            return "A new season can't start in the past."
+        }
+        store.startATPSeason(params)
+        return Self.reportJSON(message: "New season started. The season from \(Self.iso(existing.startDate)) ends before it.")
     }
 
     // MARK: set_atp_event (upsert, merge-update)
@@ -258,14 +272,22 @@ final class ATPToolHandler: CoachToolHandler {
     private func pinWeek(_ args: [String: Any]) -> String {
         guard let week = Self.parseDay(Coerce.string(args["week"])) else { return "Provide a valid week date (YYYY-MM-DD)." }
         guard let tss = Coerce.double(args["tss"]), tss >= 0 else { return "Provide a non-negative tss to pin." }
+        guard !Self.isFinished(week) else { return Self.finishedMessage }
         store.setATPOverride(weekStart: week, pinnedTSS: tss.rounded())
         return Self.reportJSON(message: "Week of \(Self.iso(TrainingVolume.weekStart(of: week))) pinned to \(Int(tss.rounded())) \(store.coachWeeklyStructure().countsStrength ? "points" : "TSS").")
     }
 
     private func unpinWeek(_ args: [String: Any]) -> String {
         guard let week = Self.parseDay(Coerce.string(args["week"])) else { return "Provide a valid week date (YYYY-MM-DD)." }
+        guard !Self.isFinished(week) else { return Self.finishedMessage }
         store.clearATPOverride(weekStart: week)
         return Self.reportJSON(message: "Week of \(Self.iso(TrainingVolume.weekStart(of: week))) unpinned.")
+    }
+
+    private static let finishedMessage = "That week is finished and stays as it was planned. Only this week and later ones can be pinned."
+
+    private static func isFinished(_ day: Date) -> Bool {
+        TrainingVolume.weekStart(of: day) < TrainingVolume.weekStart(of: .now)
     }
 
     // MARK: Reports
@@ -309,6 +331,8 @@ final class ATPToolHandler: CoachToolHandler {
         root["methodology"] = params.methodology.rawValue
         root["recovery_cycle"] = params.recoveryCycle
         root["start_date"] = iso(params.startDate)
+        let later = store.atpSeasons().filter { $0.startDate > params.startDate }
+        if !later.isEmpty { root["next_seasons"] = later.map { iso($0.startDate) } }
         if let ctl = params.startingCTL { root["starting_ctl"] = Int(ctl.rounded()) }
         let strengthShare = store.coachWeeklyStructure().strengthShare
         root["strength_in_plan"] = strengthShare != nil
@@ -337,6 +361,12 @@ final class ATPToolHandler: CoachToolHandler {
             }
             let warn = plan.rampWarnings(asOf: today).count
             if warn > 0 { root["ramp_warnings"] = warn }
+            if !plan.missedTargets.isEmpty {
+                root["missed_targets"] = plan.missedTargets.map { missed -> [String: Any] in
+                    ["event_id": missed.event.id, "target_ctl": Int(missed.event.targetCTL ?? 0), "projected_ctl": Int(missed.ctl.rounded()),
+                     "reason": "max_ramp_rate or pinned weeks leave too little time"]
+                }
+            }
             if detailed {
                 let upcoming = plan.weeks.filter { $0.weekStart >= (cal.date(byAdding: .weekOfYear, value: -1, to: today) ?? today) }.prefix(8)
                 root["upcoming_weeks"] = upcoming.map { w -> [String: Any] in
@@ -427,6 +457,9 @@ final class ATPToolHandler: CoachToolHandler {
             }
         }
         let warn = plan.rampWarnings(asOf: today).count
+        for missed in plan.missedTargets {
+            lines.append("⚠️ \(missed.event.name): the target CTL \(Int(missed.event.targetCTL ?? 0)) is out of reach within the max ramp rate; the plan gets to \(Int(missed.ctl.rounded())).")
+        }
         if warn > 0 { lines.append("⚠️ \(warn) week(s) ramp faster than the max ramp rate (\(Int(params.maxRampRate)) CTL/wk).") }
         return lines.joined(separator: "\n")
     }

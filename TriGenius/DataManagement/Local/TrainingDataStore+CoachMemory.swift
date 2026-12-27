@@ -77,6 +77,7 @@ extension TrainingDataStore {
     }
 
     func saveCoachWeeklyStructure(_ w: WeeklyStructure) {
+        keepFinishedWeeks()
         let stored = coachWeeklyStructure()
         edit(FetchDescriptor<WeeklyStructureRecord>(), new: WeeklyStructureRecord.init) { r, isNew in
             Self.apply(w, to: r, over: isNew ? nil : stored)
@@ -88,6 +89,7 @@ extension TrainingDataStore {
     /// endurance keeps the load it had; a pinned race week only by its training, because the
     /// race is endurance. All in one save.
     func saveStrengthInPlan(_ structure: WeeklyStructure) {
+        keepFinishedWeeks()
         let stored = coachWeeklyStructure()
         let share = structure.strengthShare ?? 0, scale = StrengthInPlan.scale(share: share)
         let events = atpEvents()
@@ -110,6 +112,12 @@ extension TrainingDataStore {
         for week in (try? context.fetch(FetchDescriptor<ATPWeekOverride>())) ?? [] {
             let race = min(week.pinnedTSS, races[TrainingVolume.weekStart(of: week.weekStart)]?.tss ?? 0)
             week.pinnedTSS = (race + scale(week.pinnedTSS - race)).rounded()
+        }
+        // The plan's curve reads them in the new unit; the goals they had stay.
+        for week in (try? context.fetch(FetchDescriptor<FinishedWeekRecord>())) ?? [] {
+            guard let load = week.plannedLoad else { continue }
+            let race = min(load, races[TrainingVolume.weekStart(of: week.weekStart)]?.tss ?? 0)
+            week.plannedLoad = (race + scale(load - race)).rounded()
         }
         try? context.save(); markChanged(thresholdInputs: false)
     }

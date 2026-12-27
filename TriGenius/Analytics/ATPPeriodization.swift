@@ -10,10 +10,10 @@ import Foundation
 /// One week's period placement, before any TSS is assigned.
 struct ATPWeekShell: ATPWeek, Sendable {
     let weekStart: Date          // Monday, start of day
-    let period: ATPPeriod
-    let periodWeekIndex: Int     // 1-based within the contiguous run of this period
-    let isRecovery: Bool
-    let isTaper: Bool
+    var period: ATPPeriod
+    var periodWeekIndex: Int     // 1-based within the contiguous run of this period
+    var isRecovery: Bool
+    var isTaper: Bool
     let weeksToNextEvent: Int?
     let nextEventID: String?
 }
@@ -36,11 +36,52 @@ extension Sequence where Element: ATPWeek {
     }
 }
 
+/// One season with the weeks and events that are its own.
+struct ATPSeason: Sendable {
+    let params: ATPParams
+    /// The events the season trains for: up to the next season, or all to come when it has
+    /// none before that.
+    let events: [ATPEventInput]
+    /// May run past the next season's start, which ends it.
+    let shells: [ATPWeekShell]
+    /// The week the next season starts in; nil for the last one.
+    let end: Date?
+
+    func contains(_ week: Date) -> Bool { end.map { week < $0 } ?? true }
+}
+
 enum ATPPeriodization {
+
+    /// The seasons in order. A finished week keeps the place it had in the season, also when
+    /// the events around it have changed or gone since.
+    static func seasons(_ all: [ATPParams], events: [ATPEventInput], finished: [FinishedWeek]) -> [ATPSeason] {
+        let all = all.sorted { $0.startDate < $1.startDate }
+        return all.enumerated().compactMap { i, params in
+            let start = TrainingVolume.weekStart(of: params.startDate)
+            let end = i + 1 < all.count ? TrainingVolume.weekStart(of: all[i + 1].startDate) : nil
+            if let end, end <= start { return nil }
+            let ahead = events.filter { $0.date >= start }
+            let own = ahead.filter { event in end.map { event.date < $0 } ?? true }
+            let events = own.contains { $0.priority != .c } ? own : ahead
+            var shells = Dictionary(uniqueKeysWithValues: layout(params: params, events: events).map { ($0.weekStart, $0) })
+            for week in finished where week.weekStart >= start && end.map({ week.weekStart < $0 }) ?? true {
+                guard let plan = week.plan else { continue }
+                let laid = shells[week.weekStart]
+                shells[week.weekStart] = ATPWeekShell(
+                    weekStart: week.weekStart, period: plan.period, periodWeekIndex: 1, isRecovery: plan.isRecovery,
+                    isTaper: plan.isTaper, weeksToNextEvent: laid?.weeksToNextEvent, nextEventID: laid?.nextEventID)
+            }
+            var weeks = shells.values.sorted { $0.weekStart < $1.weekStart }
+            for i in weeks.indices {
+                weeks[i].periodWeekIndex = i > 0 && weeks[i - 1].period == weeks[i].period ? weeks[i - 1].periodWeekIndex + 1 : 1
+            }
+            return ATPSeason(params: params, events: events, shells: weeks, end: end)
+        }
+    }
 
     /// Lay out the season's weeks. Empty when there's nothing to periodize toward
     /// (no A/B event). C events are ignored entirely.
-    static func layout(params: ATPParams, events: [ATPEventInput], today: Date = Date()) -> [ATPWeekShell] {
+    static func layout(params: ATPParams, events: [ATPEventInput]) -> [ATPWeekShell] {
         let cal = Calendar.current
         let anchors = events.filter { $0.priority != .c }.sorted { $0.date < $1.date }
         guard let lastEvent = anchors.last else { return [] }

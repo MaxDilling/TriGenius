@@ -9,7 +9,7 @@ import SwiftUI
 
 struct ATPView: View {
 
-    // Setup draft (mirrors ATPConfig + events).
+    // Setup draft (mirrors one season's ATPConfig + the events).
     @State private var methodology: ATPMethodology = .weeklyTSS
     @State private var startDate = Date()
     @State private var recoveryCycle = 4
@@ -19,6 +19,12 @@ struct ATPView: View {
     @State private var maxRampRate = 7.0
     /// The setup as last read from the store: what the draft's changes are told from.
     @State private var openedParams: ATPParams?
+    @State private var seasons: [ATPParams] = []
+    /// The season the setup edits; nil for the running one.
+    @State private var seasonID: String?
+    /// The draft is a season yet to be started.
+    @State private var isNewSeason = false
+    @State private var confirmsDelete = false
     @State private var events: [ATPEventInput] = []
 
     @State private var plan: ATPPlan?
@@ -50,6 +56,8 @@ struct ATPView: View {
 
                     Each week's target becomes the weekly goal on your dashboard, and your coach plans your workouts around it. If a week will look different — a holiday, a work trip — pin its load, and the other weeks adjust to keep the season on track.
 
+                    A finished week keeps the goal it had: whatever you change applies from this week on, so your streak never changes afterwards. To start over from the fitness you have now, begin a new season in Setup.
+
                     \(aboutStrength)
                     """)
                     .font(.subheadline).foregroundStyle(.secondary)
@@ -65,7 +73,7 @@ struct ATPView: View {
         .toolbar {
             // A word, not a glyph: a pencil or gear leaves open whether it edits the
             // plan, an event or the app.
-            ToolbarItem(placement: .primaryAction) { Button("Setup") { load(); showingSetup = true } }
+            ToolbarItem(placement: .primaryAction) { Button("Setup") { openSetup(nil) } }
         }
         .sheet(isPresented: $showingSetup) { setupSheet }
         .sheet(item: $editingEvent) { draft in
@@ -102,15 +110,21 @@ struct ATPView: View {
     /// not here — they're the plan's content, not a setting.
     private var setupSheet: some View {
         NavigationStack {
-            ScrollView { setupCard.padding() }
+            ScrollView {
+                VStack(spacing: Theme.Spacing.m) {
+                    setupCard
+                    if !isNewSeason, openedParams != nil { newSeasonCard }
+                }
+                .padding(Theme.Spacing.l)
+            }
                 .background(Color.appBackground)
-                .navigationTitle("Plan Setup")
+                .navigationTitle(isNewSeason ? "New Season" : "Plan Setup")
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { showingSetup = false }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { showingSetup = false }
                     }
                 }
         }
@@ -121,19 +135,31 @@ struct ATPView: View {
 
     private var setupCard: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            if !isNewSeason, openSeasons.count > 1 {
+                Picker("Season", selection: Binding { openedParams?.id ?? "" } set: { openSetup($0) }) {
+                    ForEach(openSeasons, id: \.id) { Text("From \(Self.day($0.startDate))").tag($0.id) }
+                }
+                .pickerStyle(.segmented)
+            }
             Picker("Methodology", selection: $methodology) {
                 Text(strengthShare == nil ? "Weekly TSS" : "Weekly points").tag(ATPMethodology.weeklyTSS)
                 Text("Target CTL").tag(ATPMethodology.targetCTL)
             }
             .pickerStyle(.segmented)
 
-            DatePicker("Start", selection: $startDate, displayedComponents: .date)
+            if isUnderWay {
+                LabeledContent("Started", value: Self.day(startDate))
+            } else {
+                DatePicker("Start", selection: $startDate, in: TrainingVolume.weekStart(of: .now)..., displayedComponents: .date)
+            }
 
             Stepper("Recovery every \(recoveryCycle) weeks", value: $recoveryCycle, in: 3...4)
 
-            Toggle("Use current fitness as starting CTL", isOn: $autoCTL)
-            if !autoCTL {
-                numberRow("Starting CTL", value: $startingCTL)
+            if !isUnderWay {
+                Toggle("Start from my actual fitness", isOn: $autoCTL)
+                if !autoCTL {
+                    numberRow("Starting CTL", value: $startingCTL)
+                }
             }
 
             if methodology == .weeklyTSS {
@@ -148,12 +174,63 @@ struct ATPView: View {
             }
 
             Button(action: save) {
-                Text("Save").frame(maxWidth: .infinity)
+                Text(isNewSeason ? "Start Season" : "Save").frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
+
+            if !isNewSeason, seasons.count > 1, let season = openedParams {
+                Button("Delete This Season", role: .destructive) { confirmsDelete = true }
+                    .frame(maxWidth: .infinity)
+                    .confirmationDialog("Delete the season from \(Self.day(season.startDate))?", isPresented: $confirmsDelete, titleVisibility: .visible) {
+                        Button("Delete Season", role: .destructive) {
+                            TrainingDataStore.shared.deleteATPSeason(id: season.id)
+                            showingSetup = false
+                            seasonID = nil
+                            load()
+                        }
+                    } message: {
+                        Text("The season before it runs on instead. Your events and finished weeks stay.")
+                    }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface()
+    }
+
+    private var newSeasonCard: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+            Text("New Season").font(.headline)
+            Text("Starts over from the fitness you really have, this week or on a later day. The season so far, its weekly goals and your streak stay as they are.")
+                .font(.subheadline).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                startDate = max(.now, startDate)
+                autoCTL = true
+                withAnimation { isNewSeason = true }
+            } label: { Text("Set Up New Season").frame(maxWidth: .infinity) }
+                .buttonStyle(.bordered)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+    }
+
+    /// The running season and the ones to come.
+    private var openSeasons: [ATPParams] {
+        guard let running = TrainingDataStore.shared.atpParams() else { return [] }
+        return seasons.filter { $0.startDate >= running.startDate }
+    }
+
+    /// A season with finished weeks keeps the start it had.
+    private var isUnderWay: Bool {
+        !isNewSeason && openedParams.map { TrainingVolume.weekStart(of: $0.startDate) < TrainingVolume.weekStart(of: .now) } ?? false
+    }
+
+    private static func day(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated).year()) }
+
+    private func openSetup(_ season: String?) {
+        (seasonID, isNewSeason) = (season, false)
+        load()
+        showingSetup = true
     }
 
     // MARK: Events (below the chart)
@@ -162,7 +239,7 @@ struct ATPView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.m) {
             SectionHeading("Events") {
                 Button {
-                    editingEvent = ATPEventInput(id: UUID().uuidString, name: "", date: startDate,
+                    editingEvent = ATPEventInput(id: UUID().uuidString, name: "", date: max(.now, startDate),
                                                  eventType: .triOlympic, priority: .a, targetCTL: nil, notes: "",
                                                  legs: ATPEventType.triOlympic.defaultLegs)
                 } label: { Image(systemName: "plus") }
@@ -203,7 +280,7 @@ struct ATPView: View {
                     .font(.caption2).foregroundStyle(.secondary)
             }
             Spacer()
-            if let c = e.targetCTL { Text("\(Int(c)) CTL").font(.caption).foregroundStyle(.secondary) }
+            if methodology == .targetCTL, let c = e.targetCTL { Text("\(Int(c)) CTL").font(.caption).foregroundStyle(.secondary) }
             Chevron()
         }
         .contentShape(Rectangle())
@@ -250,6 +327,12 @@ struct ATPView: View {
             onUnpinWeek: { week in
                 TrainingDataStore.shared.clearATPOverride(weekStart: week)
             })
+        ForEach(plan.missedTargets, id: \.event.id) { missed in
+            Label("\(missed.event.name.isEmpty ? "Unnamed event" : missed.event.name): the target of \(Int(missed.event.targetCTL ?? 0)) CTL needs more time than your max ramp rate allows. The plan gets you to \(Int(missed.ctl.rounded())).",
+                  systemImage: "exclamationmark.triangle.fill")
+                .font(.caption).foregroundStyle(Theme.Palette.warning)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// Health-style readout: the fitness the plan builds for the next A race, and how
@@ -309,7 +392,10 @@ struct ATPView: View {
     private func load() {
         let perf = Perf.begin("ATP.load"); defer { Perf.end(perf) }
         let store = TrainingDataStore.shared
-        if let p = store.atpParams() {
+        seasons = store.atpSeasons()
+        let season = seasons.first { $0.id == seasonID } ?? store.atpParams()
+        openedParams = season
+        if let p = season {
             methodology = p.methodology
             startDate = p.startDate
             recoveryCycle = p.recoveryCycle
@@ -317,7 +403,6 @@ struct ATPView: View {
             weeklyAverageTSS = p.weeklyAverageTSS
             if let c = p.startingCTL { autoCTL = false; startingCTL = c } else { autoCTL = true }
         }
-        openedParams = draftParams
         events = store.atpEvents()
         plan = ATPEngine.current()
     }
@@ -325,7 +410,7 @@ struct ATPView: View {
     private var draftParams: ATPParams {
         ATPParams(startDate: startDate, startingCTL: autoCTL ? nil : startingCTL,
                   methodology: methodology, recoveryCycle: recoveryCycle,
-                  maxRampRate: maxRampRate, weeklyAverageTSS: weeklyAverageTSS)
+                  maxRampRate: maxRampRate, weeklyAverageTSS: weeklyAverageTSS, id: openedParams?.id ?? ATPConfig.firstID)
     }
 
     /// Save the methodology + volume config only — events persist on edit (see
@@ -334,12 +419,17 @@ struct ATPView: View {
     private func save() {
         let store = TrainingDataStore.shared
         var params = draftParams
-        if let openedParams, let stored = store.atpParams() {
-            params = params.changes(since: openedParams, onto: stored)
+        if isNewSeason {
+            store.startATPSeason(params)
+        } else {
+            if let openedParams, let stored = store.atpSeasons().first(where: { $0.id == openedParams.id }) {
+                params = params.changes(since: openedParams, onto: stored)
+            }
+            store.saveATPParams(params)
         }
-        store.saveATPParams(params)
-        plan = ATPEngine.current()
         showingSetup = false           // back to the chart, now showing the saved plan
+        seasonID = nil
+        load()
     }
 
     /// Upsert one event to the store and re-periodize — each event edit takes effect

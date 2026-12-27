@@ -8,7 +8,7 @@ import Foundation
 // dip, pins fixed); they differ only in how its level is set:
 //   • weeklyTSS  — scaled so the season mean ≈ weeklyAverageTSS.
 //   • targetCTL  — level solved (closed form; CTL is linear in it) so the forward-
-//     simulated CTL reaches each event target. Ramp is reported, not enforced.
+//     simulated CTL reaches each event target, as far as the max ramp rate allows.
 // Every load here is in points, whatever its name says: TSS plus, once strength has a share
 // of the plan (`strengthShare`), strength points. The solvers know only their sum; the
 // daily curve keeps the two parts apart, because race day is told from endurance alone. A
@@ -71,6 +71,11 @@ struct ATPPlan: Sendable {
     let maxRampRate: Double
     /// Strength's part of the planned load; nil when the plan doesn't count strength.
     let strengthShare: Double?
+    /// The weeks a new season starts in, the first season's aside.
+    var newSeasons: [Date] = []
+    /// The events whose target CTL the max ramp rate keeps out of reach, with the CTL the
+    /// plan gets to.
+    var missedTargets: [(event: ATPEventInput, ctl: Double)] = []
 
     var countsStrength: Bool { strengthShare != nil }
     /// What the planned load is called: only a sum that can hold strength is in points.
@@ -185,9 +190,11 @@ enum ATPEngine {
     /// Distribute the season budget by shape weight; pins are fixed and the free
     /// weeks absorb the slack (pin one week low → the neighbours rise to hold the
     /// average). Clamped to the easiest/hardest bounds.
-    /// A race's expected load is fixed like a pin, outside the bounds.
+    /// A race's expected load is fixed like a pin, outside the bounds. `finished` weeks keep
+    /// the load they had and don't move the others: a new average is meant for the weeks to
+    /// come, not to make up for the ones before.
     static func weeklyTSS(shells: [ATPWeekShell], params: ATPParams, overrides: [ATPWeekOverrideInput],
-                          races: [Date: ATPRaceWeek] = [:]) -> [ATPWeekPlan] {
+                          races: [Date: ATPRaceWeek] = [:], finished: [Date: Double] = [:]) -> [ATPWeekPlan] {
         let pins = pinMap(overrides)
         let avg = params.weeklyAverageTSS
         let easiest = avg * ATPConstants.easiestFraction
@@ -218,6 +225,7 @@ enum ATPEngine {
                 tss[i] = (raceTSS + min(hardest, max(floor, raw))).rounded()
             }
         }
+        for (i, s) in shells.enumerated() { tss[i] = finished[s.weekStart] ?? tss[i] }
         return assemble(shells: shells, tss: tss, pins: pins, races: races, params: params)
     }
 
@@ -236,11 +244,14 @@ enum ATPEngine {
     /// one: a close event's steep build carried on would climb with `loadProgression` far past
     /// every target. From there the rest are solved again. A lower event before a higher one
     /// needs less, so it never forces detraining — you train through.
-    /// The ramp is a reported consequence; a week over `maxRampRate` is flagged in assemble.
+    /// The level stops where a week would ramp faster than `maxRampRate`: the target is then
+    /// missed and said to be (`ATPPlan.missedTargets`), not chased with a load nobody can do.
+    /// `finished` weeks are fixed at the load they had, so a change applies from the running
+    /// week on.
     /// In a race week the target is the fitness on race morning: the race's own load, fixed
     /// like a pin, doesn't count towards it.
     static func targetCTL(shells: [ATPWeekShell], params: ATPParams, events: [ATPEventInput], overrides: [ATPWeekOverrideInput],
-                          races: [Date: ATPRaceWeek] = [:]) -> [ATPWeekPlan] {
+                          races: [Date: ATPRaceWeek] = [:], finished: [Date: Double] = [:]) -> [ATPWeekPlan] {
         let pins = pinMap(overrides)
         let beta = weeklyDecay
         let n = shells.count
@@ -258,6 +269,28 @@ enum ATPEngine {
             }
         }
         let raceWeeks = shells.map { races[$0.weekStart] }
+        // The ramp limit reads the season as laid out: with the finished weeks fixed it would
+        // loosen from week to week.
+        let laidOut = (alpha: alpha, konst: konst)
+        for (i, s) in shells.enumerated() {
+            if let load = finished[s.weekStart] { alpha[i] = 0; konst[i] = load }
+        }
+
+        /// The highest level at which no free week from `from` to `last` ramps faster than allowed.
+        func rampLimit(from: Int, last: Int, c: Double) -> Double {
+            guard params.maxRampRate > 0 else { return .infinity }
+            func ramps(level: Double) -> [Double] {
+                let load = (from...last).map { laidOut.konst[$0] + laidOut.alpha[$0] * level }
+                let ctl = forwardWeeklyCTL(tss: load, races: Array(raceWeeks[from...last]), c0: c, beta: beta)
+                return zip(ctl, [c] + ctl).map { $0 - $1 }
+            }
+            let base = ramps(level: 0), one = ramps(level: 1)
+            return zip(from...last, zip(base, one)).reduce(Double.infinity) { limit, week in
+                let (i, (base, one)) = week
+                guard laidOut.alpha[i] > 0, raceWeeks[i] == nil, one > base else { return limit }
+                return min(limit, max(0, (params.maxRampRate - base) / (one - base)))
+            }
+        }
 
         typealias Anchor = (aw: Int, day: Int, target: Double)
 
@@ -298,15 +331,16 @@ enum ATPEngine {
         }
         var from = 0, c = c0
         while let (binding, needed) = open.map({ ($0, level(for: $0, from: from, c: c)) }).max(by: { $0.1 < $1.1 }) {
+            let level = min(needed, rampLimit(from: from, last: binding.aw, c: c))
             // The weeks after the last event keep its level.
-            for i in from..<n { tss[i] = konst[i] + alpha[i] * needed }
+            for i in from..<n { tss[i] = konst[i] + alpha[i] * level }
             c = forwardWeeklyCTL(tss: Array(tss[from...binding.aw]), races: Array(raceWeeks[from...binding.aw]), c0: c, beta: beta).last ?? c
             from = binding.aw + 1
             open.removeAll { $0.aw < from }
         }
 
         // Pins are hard overrides; everything else rounds.
-        for i in 0..<n { tss[i] = (pins[shells[i].weekStart] ?? tss[i]).rounded() }
+        for i in 0..<n { tss[i] = (finished[shells[i].weekStart] ?? pins[shells[i].weekStart] ?? tss[i]).rounded() }
         return assemble(shells: shells, tss: tss, pins: pins, races: races, params: params)
     }
 
@@ -323,8 +357,9 @@ enum ATPEngine {
             out.append(ATPWeekPlan(
                 weekStart: s.weekStart, period: s.period, periodWeekIndex: s.periodWeekIndex,
                 isRecovery: s.isRecovery, isTaper: s.isTaper, plannedTSS: tss[i], rampRate: ramp,
-                // The jump of a race week is the race itself, not training to hold back on.
-                rampExceeded: params.maxRampRate > 0 && ramp > params.maxRampRate && races[s.weekStart] == nil,
+                // The jump of a race week is the race itself, not training to hold back on. A
+                // load in whole points can lie a hair over the limit it was solved for.
+                rampExceeded: params.maxRampRate > 0 && ramp > params.maxRampRate + 0.05 && races[s.weekStart] == nil,
                 pinned: pins[s.weekStart] != nil,
                 weeksToNextEvent: s.weeksToNextEvent, nextEventID: s.nextEventID,
                 race: races[s.weekStart]))
@@ -357,14 +392,15 @@ enum ATPEngine {
 
     // MARK: Build
 
-    /// Compose the full plan: layout → solve (by methodology) → daily CTL curves.
-    /// Pure. Returns nil when there's nothing to periodize toward (no A/B event).
+    /// Compose the full plan, season by season: layout → solve (by methodology) → daily CTL
+    /// curves. Pure. Returns nil when there's nothing to periodize toward (no A/B event).
     /// `history` holds both parts of Fitness; without a `strengthShare` the plan starts from
-    /// and is compared with the endurance part. An explicit starting CTL is split by the share.
+    /// and is compared with the endurance part.
     static func build(
-        params: ATPParams,
+        seasons: [ATPParams],
         events: [ATPEventInput],
         overrides: [ATPWeekOverrideInput],
+        finished: [FinishedWeek] = [],
         thresholds: PerformanceSnapshot = PerformanceSnapshot(),
         bikeSpeed: BikeRaceSpeed = .typical,
         history: [PMCPoint],
@@ -374,58 +410,75 @@ enum ATPEngine {
         today: Date = Date()
     ) -> ATPPlan? {
         let perf = Perf.begin("ATPEngine.build"); defer { Perf.end(perf) }
-        let shells = ATPPeriodization.layout(params: params, events: events, today: today)
-        guard !shells.isEmpty else { return nil }
+        let laidOut = ATPPeriodization.seasons(seasons, events: events, finished: finished)
         let share = strengthShare ?? 0
         let history = strengthShare == nil ? history.map(\.enduranceOnly) : history
-
-        // The curve's anchor: the explicit seed CTL, else the actual fitness on the anchor day.
-        // Fatigue is the actual one there (else steady-state = CTL), so the plan's Form
-        // (TSB = CTL − ATL) starts realistic instead of at +startingCTL.
-        let anchorDay = TrainingVolume.weekStart(of: params.startDate)
-        let atAnchor = history.last(where: { $0.date <= anchorDay })
-        func seed(_ part: KeyPath<PMCPoint, PMCValues>, share: Double) -> PMCValues {
-            let ctl = params.startingCTL.map { $0 * share } ?? (atAnchor ?? history.first)?[keyPath: part].ctl ?? 0
-            return PMCValues(ctl: ctl, atl: atAnchor?[keyPath: part].atl ?? ctl)
-        }
-        let anchor = PMCPoint(date: anchorDay, endurance: seed(\.endurance, share: 1 - share), strength: seed(\.strength, share: share))
-        // The weeks are solved from the endurance fitness and what the share adds to it, however
-        // much strength the athlete has done: a share they have yet to grow into must not raise
-        // their endurance weeks to make up for it.
-        let start = share < 1 ? anchor.endurance.ctl / (1 - share) : anchor.ctl
-        let resolved = ATPParams(startDate: params.startDate, startingCTL: params.startingCTL ?? start,
-                                 methodology: params.methodology, recoveryCycle: params.recoveryCycle,
-                                 maxRampRate: params.maxRampRate, weeklyAverageTSS: params.weeklyAverageTSS)
-
-        let races = raceWeeks(shells: shells, events: events, thresholds: thresholds, bikeSpeed: bikeSpeed)
-        let weeks: [ATPWeekPlan]
-        switch resolved.methodology {
-        case .weeklyTSS: weeks = weeklyTSS(shells: shells, params: resolved, overrides: overrides, races: races)
-        case .targetCTL: weeks = targetCTL(shells: shells, params: resolved, events: events, overrides: overrides, races: races)
-        }
-
+        let done = Dictionary(finished.compactMap { week in week.plan.map { (week.weekStart, $0.load) } }, uniquingKeysWith: { first, _ in first })
         let cal = Calendar.current
-        guard let lastWeek = weeks.last?.weekStart else { return nil }
-        // Curves run a few weeks past the last event so the post-event detraining /
-        // "Not-Set" decay is visible (the plan bars stop at the event).
-        let lastEventWeek = events.filter { $0.priority != .c }
-            .map { TrainingVolume.weekStart(of: $0.date) }.max() ?? lastWeek
-        let tailEnd = cal.date(byAdding: .weekOfYear, value: ATPConstants.chartTailWeeks, to: lastEventWeek) ?? lastWeek
-        guard let horizon = cal.date(byAdding: .day, value: 6, to: max(tailEnd, lastWeek)) else { return nil }
-
-        let planCurve = PMCEngine.simulate(
-            from: anchor, dailyLoad: dailyPlannedLoad(weeks: weeks, scheduled: scheduled, strengthShare: share), through: horizon)
-
         let todayDay = cal.startOfDay(for: today)
+
+        var weeks: [ATPWeekPlan] = [], planCurve: [PMCPoint] = []
+        var missed: [(event: ATPEventInput, ctl: Double)] = []
+        for season in laidOut where !season.shells.isEmpty {
+            let anchor = anchor(of: season.params, history: history, plan: planCurve, share: share, today: todayDay)
+            let races = raceWeeks(shells: season.shells, events: season.events, thresholds: thresholds, bikeSpeed: bikeSpeed)
+            // The weeks are solved from the endurance fitness and what the share adds to it, however
+            // much strength the athlete has done: a share they have yet to grow into must not raise
+            // their endurance weeks to make up for it.
+            var params = season.params
+            params.startingCTL = params.startingCTL ?? (share < 1 ? anchor.endurance.ctl / (1 - share) : anchor.ctl)
+            let solve = params.methodology == .weeklyTSS
+                ? weeklyTSS(shells: season.shells, params: params, overrides: overrides, races: races, finished: done)
+                : targetCTL(shells: season.shells, params: params, events: season.events, overrides: overrides, races: races, finished: done)
+            let own = solve.filter { season.contains($0.weekStart) }
+            guard let last = own.last?.weekStart else { continue }
+            // The last curve runs a few weeks past the last event so the post-event detraining /
+            // "Not-Set" decay is visible (the plan bars stop at the event).
+            let lastEvent = season.events.filter { $0.priority != .c }.map { TrainingVolume.weekStart(of: $0.date) }.max() ?? last
+            let tail = cal.date(byAdding: .weekOfYear, value: ATPConstants.chartTailWeeks, to: lastEvent) ?? last
+            guard let through = cal.date(byAdding: .day, value: season.end == nil ? 6 : -1, to: season.end ?? max(tail, last)) else { continue }
+            let curve = PMCEngine.simulate(
+                from: anchor, dailyLoad: dailyPlannedLoad(weeks: own, scheduled: scheduled, strengthShare: share), through: through)
+            planCurve += curve
+            weeks += own
+            guard params.methodology == .targetCTL else { continue }
+            missed += season.events.compactMap { event in
+                let week = TrainingVolume.weekStart(of: event.date)
+                guard let target = event.targetCTL, event.date >= todayDay, season.contains(week) else { return nil }
+                // Where the solver reads it: a race week's on race morning, else at the week's end.
+                let end = races[week] == nil ? cal.date(byAdding: .day, value: 7, to: week) ?? event.date : cal.startOfDay(for: event.date)
+                guard let ctl = curve.last(where: { $0.date < end })?.ctl, ctl < target - 1 else { return nil }
+                return (event, ctl)
+            }
+        }
+        guard let horizon = planCurve.last?.date, let first = weeks.first?.weekStart else { return nil }
+
         let now = history.last(where: { $0.date <= todayDay }) ?? history.last
         let detraining = PMCEngine.simulate(
             from: PMCPoint(date: todayDay, endurance: PMCValues(ctl: now?.endurance.ctl ?? 0),
                            strength: PMCValues(ctl: now?.strength.ctl ?? 0)),
             dailyLoad: [:], through: horizon)
 
+        let current = laidOut.last { TrainingVolume.weekStart(of: $0.params.startDate) <= todayDay } ?? laidOut.first
         return ATPPlan(weeks: weeks, planCurve: planCurve, detrainingCurve: detraining,
                        actualCurve: history, completedTSSByWeek: completedTSSByWeek, events: events,
-                       maxRampRate: params.maxRampRate, strengthShare: strengthShare)
+                       maxRampRate: current?.params.maxRampRate ?? 0, strengthShare: strengthShare,
+                       newSeasons: laidOut.map { TrainingVolume.weekStart(of: $0.params.startDate) }.filter { $0 > first },
+                       missedTargets: missed)
+    }
+
+    /// Where a season's curve starts: the explicit seed CTL, split by the share, else the
+    /// actual fitness on the day, or for a season to come what the `plan` before it reaches.
+    /// Fatigue is the one there too (else steady-state = CTL), so the plan's Form
+    /// (TSB = CTL − ATL) starts realistic instead of at +startingCTL.
+    private static func anchor(of params: ATPParams, history: [PMCPoint], plan: [PMCPoint], share: Double, today: Date) -> PMCPoint {
+        let day = TrainingVolume.weekStart(of: params.startDate)
+        let atAnchor = (day > today ? plan.last { $0.date <= day } : nil) ?? history.last { $0.date <= day }
+        func seed(_ part: KeyPath<PMCPoint, PMCValues>, share: Double) -> PMCValues {
+            let ctl = params.startingCTL.map { $0 * share } ?? (atAnchor ?? history.first)?[keyPath: part].ctl ?? 0
+            return PMCValues(ctl: ctl, atl: atAnchor?[keyPath: part].atl ?? ctl)
+        }
+        return PMCPoint(date: day, endurance: seed(\.endurance, share: 1 - share), strength: seed(\.strength, share: share))
     }
 
     /// Read the store + the actual PMC and build the current plan. Mirrors
@@ -434,7 +487,8 @@ enum ATPEngine {
     @MainActor
     static func current(store: TrainingDataStore? = nil, today: Date = Date(), pmc: PMCResult? = nil) -> ATPPlan? {
         let store = store ?? .shared
-        guard let params = store.atpParams() else { return nil }
+        let seasons = store.atpSeasons()
+        guard !seasons.isEmpty else { return nil }
         let pmc = pmc ?? PMCEngine.current(store: store, today: today, forecastDays: 0)
         let strengthShare = store.coachWeeklyStructure().strengthShare
         // Completed load per week, for the "done" bars over the plan.
@@ -443,7 +497,7 @@ enum ATPEngine {
             completed[TrainingVolume.weekStart(of: d.date), default: 0] += strengthShare == nil ? d.load.tss : d.load.total
         }
         let events = store.atpEvents()
-        return build(params: params, events: events, overrides: store.atpOverrides(),
+        return build(seasons: seasons, events: events, overrides: store.atpOverrides(), finished: store.finishedWeeks(),
                      thresholds: store.latestSnapshot(), bikeSpeed: store.bikeRaceSpeed(for: events.flatMap(\.legs)),
                      history: pmc.points, completedTSSByWeek: completed,
                      strengthShare: strengthShare, today: today)

@@ -168,13 +168,14 @@ nonisolated struct RaceLeg: Codable, Sendable, Hashable {
     }
 }
 
-/// Singleton ATP config — "the thing that computes target TSS". One athlete ⇒ one
-/// plan, so there is at most one row (no name / active flag); the constant unique
-/// `id` makes that structural. No `endDate`: the horizon rolls to the last event.
+/// One season of the plan — "the thing that computes target TSS". It runs from the week of
+/// its `startDate` until the next season starts; no `endDate`: the last one's horizon rolls
+/// to the last event. A later season's `id` names its first week, so two devices starting it
+/// end up with one.
 @Model
 final class ATPConfig {
-    static let singletonID = "atp_config"
-    var id: String = ATPConfig.singletonID
+    nonisolated static let firstID = "atp_config"
+    var id: String = ATPConfig.firstID
 
     /// Anchor day the plan-CTL projection starts from (start of day, local).
     var startDate: Date = Date.distantPast
@@ -189,8 +190,9 @@ final class ATPConfig {
     /// The ONLY weekly-TSS-mode input; easiest/hardest week + annual are derived.
     var weeklyAverageTSS: Double = 0
 
-    init(startDate: Date, startingCTL: Double? = nil, methodology: ATPMethodology,
+    init(id: String, startDate: Date, startingCTL: Double? = nil, methodology: ATPMethodology,
          recoveryCycle: Int = 4, maxRampRate: Double = 7, weeklyAverageTSS: Double = 0) {
+        self.id = id
         self.startDate = startDate
         self.startingCTL = startingCTL
         self.methodology = methodology
@@ -267,7 +269,56 @@ final class ATPWeekOverride {
     }
 }
 
+/// What a finished week asked for, kept so that no later change to the plan, the weekly hours
+/// or the events rewrites it: the streak reads its goal, the season plan its load. Written
+/// once, by `TrainingDataStore.keepFinishedWeeks`.
+@Model
+final class FinishedWeekRecord {
+    /// The Monday as yyyy-MM-dd.
+    var id: String = ""
+    var weekStart: Date = Date.distantPast
+    /// `WeeklyTargets.goal` over all sports; 0 without one.
+    var goal: Double = 0
+    /// Pinned to 0 in the season plan.
+    var isBreak: Bool = false
+    /// The season plan's load and place in the season; nil and "" for a week outside of it.
+    var plannedLoad: Double?
+    var period: String = ""
+    var isRecovery: Bool = false
+    var isTaper: Bool = false
+    /// Of two devices' rows the older stands: a new device may write its own before the
+    /// plan has reached it.
+    var savedAt: Date = Date.distantPast
+
+    init(_ week: FinishedWeek, savedAt: Date) {
+        id = DateFormatter.ymd.string(from: week.weekStart)
+        weekStart = week.weekStart
+        goal = week.goal
+        isBreak = week.isBreak
+        plannedLoad = week.plan?.load
+        period = week.plan?.period.rawValue ?? ""
+        isRecovery = week.plan?.isRecovery ?? false
+        isTaper = week.plan?.isTaper ?? false
+        self.savedAt = savedAt
+    }
+}
+
 // MARK: - Value DTOs (cross the actor boundary into the pure engine)
+
+/// Sendable mirror of `FinishedWeekRecord`.
+struct FinishedWeek: Sendable, Equatable {
+    struct Plan: Sendable, Equatable {
+        var load: Double
+        let period: ATPPeriod
+        let isRecovery: Bool
+        let isTaper: Bool
+    }
+
+    let weekStart: Date
+    let goal: Double
+    let isBreak: Bool
+    let plan: Plan?
+}
 
 /// Sendable mirror of `ATPConfig` fed to the pure ATP engine.
 struct ATPParams: Sendable, Equatable {
@@ -277,6 +328,7 @@ struct ATPParams: Sendable, Equatable {
     var recoveryCycle: Int
     var maxRampRate: Double
     var weeklyAverageTSS: Double
+    var id = ATPConfig.firstID
 
     /// `stored` with only what this edited copy changed since `opened`.
     func changes(since opened: Self, onto stored: Self) -> Self {

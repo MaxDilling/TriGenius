@@ -9,9 +9,10 @@ private let cal = Calendar.current
 private func monday() -> Date { TrainingVolume.weekStart(of: Date(timeIntervalSince1970: 1_700_000_000)) }
 private func weeks(_ from: Date, _ n: Int) -> Date { cal.date(byAdding: .weekOfYear, value: n, to: from)! }
 
-private func params(_ start: Date, ctl: Double? = nil, method: ATPMethodology = .weeklyTSS, avg: Double = 0) -> ATPParams {
+private func params(_ start: Date, ctl: Double? = nil, method: ATPMethodology = .weeklyTSS, avg: Double = 0,
+                    ramp: Double = 7) -> ATPParams {
     ATPParams(startDate: start, startingCTL: ctl, methodology: method,
-              recoveryCycle: 4, maxRampRate: 7, weeklyAverageTSS: avg)
+              recoveryCycle: 4, maxRampRate: ramp, weeklyAverageTSS: avg)
 }
 private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -> ATPEventInput {
     ATPEventInput(id: UUID().uuidString, name: "E", date: date, eventType: .triOlympic,
@@ -54,7 +55,7 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
 
 @Test func build_nilWithoutAnchorEvent() {
     let s = monday()
-    #expect(ATPEngine.build(params: params(s, ctl: 40, method: .weeklyTSS, avg: 600),
+    #expect(ATPEngine.build(seasons: [params(s, ctl: 40, method: .weeklyTSS, avg: 600)],
                             events: [], overrides: [], history: []) == nil)
 }
 
@@ -105,7 +106,7 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
     let s = monday()
     let early = weeks(s, 8), b = weeks(s, 16), a = weeks(s, 46)
     let plan = try #require(ATPEngine.build(
-        params: params(s, ctl: 55, method: .targetCTL),
+        seasons: [params(s, ctl: 55, method: .targetCTL, ramp: 100)],
         events: [event(early, .b, ctl: 60), event(b, .b, ctl: 53), event(a, .a, ctl: 60)],
         overrides: (1...11).filter { $0 != 7 }.map { ATPWeekOverrideInput(weekStart: weeks(s, $0), pinnedTSS: 350, note: "") },
         history: []))
@@ -122,9 +123,85 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
 @Test func targetCTL_aLowerTargetKeepsTraining() throws {
     let s = monday()
     let events = [event(weeks(s, 16), .a, ctl: 100), event(weeks(s, 22), .a, ctl: 50)]
-    let plan = try #require(ATPEngine.build(params: params(s, ctl: 60, method: .targetCTL), events: events, overrides: [], history: []))
+    let plan = try #require(ATPEngine.build(seasons: [params(s, ctl: 60, method: .targetCTL)], events: events, overrides: [], history: []))
     #expect(plan.weeks[17...22].allSatisfy { $0.plannedTSS > 0 })
     #expect(try #require(plan.plannedCTL(on: weeks(s, 22))) >= 49)
+}
+
+/// 53 in the running week from 31 would take over 1100 TSS. The plan ramps by the 7 allowed
+/// and says that the target is missed; the race eight months later is reached.
+@Test func targetCTL_neverRampsFasterThanAllowed() throws {
+    let s = monday()
+    let near = event(weeks(s, 0).addingTimeInterval(3 * 86_400), .b, ctl: 53), far = event(weeks(s, 30), .a, ctl: 60)
+    let plan = try #require(ATPEngine.build(seasons: [params(s, ctl: 31, method: .targetCTL)], events: [near, far],
+                                            overrides: [], history: [], today: s))
+    #expect(plan.weeks.allSatisfy { !$0.rampExceeded })
+    #expect(abs(plan.weeks[0].rampRate - 7) < 0.05)
+    #expect(plan.missedTargets.map(\.event.id) == [near.id])
+    // The curve's first day is the starting fitness itself, so the week adds six days of load.
+    #expect(abs(try #require(plan.missedTargets.first).ctl - 37) < 0.1)
+    #expect(abs(try #require(plan.plannedCTL(on: weeks(s, 31).addingTimeInterval(-43_200))) - 60) < 1)
+}
+
+// MARK: Seasons
+
+private func finished(_ plan: ATPPlan, before today: Date) -> [FinishedWeek] {
+    plan.weeks.filter { $0.weekStart < today }.map {
+        FinishedWeek(weekStart: $0.weekStart, goal: 0, isBreak: false,
+                     plan: .init(load: $0.plannedTSS, period: $0.period, isRecovery: $0.isRecovery, isTaper: $0.isTaper))
+    }
+}
+
+/// Weeks that end leave the ones to come as they were; a new target moves only those.
+@Test(arguments: [ATPMethodology.weeklyTSS, .targetCTL]) func aChangeAppliesFromTheRunningWeekOn(method: ATPMethodology) throws {
+    let s = monday(), today = weeks(s, 10)
+    func plan(_ target: Double, finished: [FinishedWeek] = []) throws -> ATPPlan {
+        try #require(ATPEngine.build(seasons: [params(s, ctl: 40, method: method, avg: target * 7)], events: [event(weeks(s, 24), .a, ctl: target)],
+                                     overrides: [], finished: finished, history: [], today: today))
+    }
+    let before = try plan(60), kept = finished(before, before: today)
+    #expect(kept.count == 10)
+    let same = try plan(60, finished: kept)
+    #expect(zip(before.weeks, same.weeks).allSatisfy { abs($0.plannedTSS - $1.plannedTSS) <= 2 })
+    #expect(before.weeks.map(\.periodWeekIndex) == same.weeks.map(\.periodWeekIndex))
+    let raised = try plan(70, finished: kept)
+    #expect(raised.weeks.prefix(10).map(\.plannedTSS) == before.weeks.prefix(10).map(\.plannedTSS))
+    #expect(zip(raised.weeks, before.weeks).dropFirst(10).allSatisfy { $0.plannedTSS > $1.plannedTSS })
+    if method == .targetCTL {
+        #expect(abs(try #require(raised.plannedCTL(on: weeks(s, 25).addingTimeInterval(-43_200))) - 70) < 1)
+    }
+}
+
+/// A new season starts from the actual 31, whatever the old one had planned, and trains for
+/// the events after its start.
+@Test func aNewSeasonStartsFromTheActualFitness() throws {
+    let s = monday(), start = weeks(s, 10)
+    var next = params(start, method: .targetCTL)
+    next.id = "season"
+    let old = event(weeks(s, 6), .a, ctl: 80), race = event(weeks(s, 30), .a, ctl: 60)
+    let history = (0..<70).map { day in
+        PMCPoint(date: cal.date(byAdding: .day, value: day, to: s)!, endurance: PMCValues(ctl: 31, atl: 31), strength: PMCValues())
+    } + [PMCPoint(date: start, endurance: PMCValues(ctl: 31, atl: 25), strength: PMCValues())]
+    let plan = try #require(ATPEngine.build(seasons: [next, params(s, ctl: 55, method: .targetCTL)], events: [old, race],
+                                            overrides: [], history: history, today: start))
+    #expect(plan.newSeasons == [start])
+    #expect(plan.weeks.map(\.weekStart) == plan.weeks.map(\.weekStart).sorted())
+    #expect(plan.weeks.count { $0.weekStart < start } == 8)   // up to the old race and its transition week
+    #expect(plan.weeks.first { $0.weekStart == start } != nil)
+    #expect(plan.plannedCTL(on: start) == 31)
+    #expect(plan.planCurve.map(\.date) == Array(Set(plan.planCurve.map(\.date))).sorted())
+    #expect(plan.missedTargets.isEmpty)
+    #expect(try #require(plan.planCurve.filter { $0.date > start }.map(\.ctl).max()) < 95)
+}
+
+/// The weeks of a season whose race was deleted stay.
+@Test func finishedWeeksOutliveTheirEvent() throws {
+    let s = monday(), today = weeks(s, 5)
+    let before = try #require(ATPEngine.build(seasons: [params(s, ctl: 40, method: .targetCTL)], events: [event(weeks(s, 12), .a, ctl: 60)],
+                                              overrides: [], history: [], today: today))
+    let after = try #require(ATPEngine.build(seasons: [params(s, ctl: 40, method: .targetCTL)], events: [], overrides: [],
+                                             finished: finished(before, before: today), history: [], today: today))
+    #expect(after.weeks.map(\.plannedTSS) == before.weeks.prefix(5).map(\.plannedTSS))
 }
 
 @Test func targetCTL_progressiveLoadWithRecoveryDips() {
@@ -148,7 +225,7 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
     let ev = weeks(s, 16)
     let restWeek = weeks(s, 4)
     let plan = try! #require(ATPEngine.build(
-        params: params(s, ctl: 40, method: .targetCTL),
+        seasons: [params(s, ctl: 40, method: .targetCTL)],
         events: [event(ev, .a, ctl: 70)],
         overrides: [ATPWeekOverrideInput(weekStart: restWeek, pinnedTSS: 0, note: "Urlaub")], history: []))
     // Pin honoured verbatim, and the free weeks re-solve around it so the target is still
@@ -163,7 +240,7 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
     let s = monday()
     let ev = weeks(s, 12)
     let plan = try! #require(ATPEngine.build(
-        params: params(s, ctl: 40, method: .targetCTL),
+        seasons: [params(s, ctl: 40, method: .targetCTL)],
         events: [event(ev, .a, ctl: 55)], overrides: [], history: []))
     // The plan-CTL curve should reach the target by the end of the event week.
     let weekEnd = cal.date(byAdding: .day, value: 6, to: TrainingVolume.weekStart(of: ev))!
@@ -188,7 +265,7 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
     let s = monday(), scale = StrengthInPlan.scale(share: 0.25)
     #expect(scale(450) == 600 && scale(30) == 40 && scale(60) == 80)
     func plan(_ scale: (Double) -> Double, share: Double?) throws -> ATPPlan {
-        try #require(ATPEngine.build(params: params(s, ctl: scale(30), method: method, avg: scale(450)),
+        try #require(ATPEngine.build(seasons: [params(s, ctl: scale(30), method: method, avg: scale(450), ramp: 7 / (1 - (share ?? 0)))],
                                      events: [event(weeks(s, 16), .a, ctl: scale(60))],
                                      overrides: [ATPWeekOverrideInput(weekStart: weeks(s, 5), pinnedTSS: scale(150), note: "")],
                                      history: [], strengthShare: share, today: s))
@@ -207,7 +284,7 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
 @Test func aShareToGrowIntoKeepsTheEnduranceOfEveryWeek() throws {
     let s = monday()
     func plan(target: Double, share: Double?) throws -> [ATPWeekPlan] {
-        try #require(ATPEngine.build(params: params(s, method: .targetCTL), events: [event(weeks(s, 9), .a, ctl: target)], overrides: [],
+        try #require(ATPEngine.build(seasons: [params(s, method: .targetCTL, ramp: 7 / (1 - (share ?? 0)))], events: [event(weeks(s, 9), .a, ctl: target)], overrides: [],
                                      history: [PMCPoint(date: s, endurance: .init(ctl: 30, atl: 30), strength: .init(ctl: 1, atl: 1))],
                                      strengthShare: share, today: s)).weeks
     }
@@ -221,7 +298,7 @@ private func event(_ date: Date, _ prio: ATPEventPriority, ctl: Double? = nil) -
     let s = monday()
     let history = [PMCPoint(date: s, endurance: .init(ctl: 40, atl: 40), strength: .init(ctl: 10, atl: 10))]
     func plan(_ share: Double?) throws -> ATPPlan {
-        try #require(ATPEngine.build(params: params(s, method: .targetCTL), events: [event(weeks(s, 10), .a, ctl: 60)], overrides: [],
+        try #require(ATPEngine.build(seasons: [params(s, method: .targetCTL)], events: [event(weeks(s, 10), .a, ctl: 60)], overrides: [],
                                      history: history, strengthShare: share, today: s))
     }
     #expect(try plan(0.2).planCurve.first?.ctl == 50)

@@ -159,7 +159,7 @@ private func mixedLoad(strength: Bool = true) -> [DailyLoad] {
         // No starting CTL: the plan takes it from the history it is given.
         let params = ATPParams(startDate: TrainingVolume.weekStart(of: daysAgo(30)), startingCTL: nil,
                                methodology: .targetCTL, recoveryCycle: 4, maxRampRate: 7, weeklyAverageTSS: 0)
-        return ATPEngine.build(params: params, events: [race], overrides: [],
+        return ATPEngine.build(seasons: [params], events: [race], overrides: [],
                                history: PMCEngine.compute(dailyLoad: load, today: today).points, today: today)
     }
     let with = plan(mixedLoad()), without = plan(mixedLoad(strength: false))

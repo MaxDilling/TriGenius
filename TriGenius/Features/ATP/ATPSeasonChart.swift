@@ -256,6 +256,15 @@ struct ATPSeasonChart: View {
     }
 
     @ChartContentBuilder private var eventMarks: some ChartContent {
+        // The plan's curves start anew here, from the fitness of the day.
+        ForEach(plan.newSeasons, id: \.self) { start in
+            RuleMark(x: .value("New season", start))
+                .foregroundStyle(Color.secondary)
+                .lineStyle(StrokeStyle(lineWidth: 1))
+                .annotation(position: .top, alignment: .center) {
+                    Image(systemName: "flag.fill").font(.caption2).foregroundStyle(Color.secondary)
+                }
+        }
         ForEach(plan.events, id: \.id) { e in
             RuleMark(x: .value("Event", e.date))
                 .foregroundStyle(e.priority.tint.opacity(0.5))
@@ -483,7 +492,8 @@ struct ATPSeasonChart: View {
         guard onPinWeek != nil else { return }
         if dragWeek == nil {
             guard let date = proxy.value(atX: startX, as: Date.self),
-                  let wk = plan.weeks.first(where: { date >= $0.weekStart && date <= weekEnd($0.weekStart) })
+                  let wk = plan.weeks.first(where: { date >= $0.weekStart && date <= weekEnd($0.weekStart) }),
+                  canPin(wk)
             else { return }
             dragWeek = wk.weekStart
         }
@@ -491,6 +501,9 @@ struct ATPSeasonChart: View {
             dragTSS = (min(max(tss, 0), tssMax) / 5).rounded() * 5
         }
     }
+
+    /// A finished week stays as it was.
+    private func canPin(_ week: ATPWeekPlan) -> Bool { week.weekStart >= TrainingVolume.weekStart(of: Date()) }
 
     private func commitDrag() {
         if let wk = dragWeek { onPinWeek?(wk, dragTSS) }
@@ -504,7 +517,7 @@ struct ATPSeasonChart: View {
                 guard onUnpinWeek != nil,
                       let date = proxy.value(atX: value.location.x, as: Date.self),
                       let wk = plan.weeks.first(where: { date >= $0.weekStart && date <= weekEnd($0.weekStart) }),
-                      wk.pinned
+                      wk.pinned, canPin(wk)
                 else { return }
                 onUnpinWeek?(wk.weekStart)
             }

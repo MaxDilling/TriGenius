@@ -3,43 +3,110 @@ import SwiftData
 
 // MARK: - Annual Training Plan (ATP) store API
 //
-// Only inputs persist: a singleton config, the events, and sparse per-week
-// overrides (see `ATPModels.swift`). Reads return Sendable DTOs for the pure
+// What persists: a config per season, the events, sparse per-week overrides, and the
+// finished weeks as they were planned (see `ATPModels.swift`). Reads return Sendable DTOs for the pure
 // engine; every mutation posts `trainingDataDidChange` so derived views recompute.
 // ATP is plan config, not time-series, so `deleteAllData()`
 // leaves it intact.
 extension TrainingDataStore {
 
-    // MARK: Config (singleton)
+    // MARK: Seasons
 
-    private func atpConfigRecord() -> ATPConfig? {
-        try? context.fetch(FetchDescriptor<ATPConfig>()).first
+    private func atpConfigs() -> [ATPConfig] {
+        (try? context.fetch(FetchDescriptor<ATPConfig>(sortBy: [SortDescriptor(\.startDate)]))) ?? []
     }
 
-    /// The ATP config as a DTO, or nil when no plan exists yet.
-    func atpParams() -> ATPParams? {
-        atpConfigRecord().map {
+    /// Every season of the plan, ascending by start.
+    func atpSeasons() -> [ATPParams] {
+        atpConfigs().map {
             ATPParams(startDate: $0.startDate, startingCTL: $0.startingCTL,
                       methodology: $0.methodology, recoveryCycle: $0.recoveryCycle,
-                      maxRampRate: $0.maxRampRate, weeklyAverageTSS: $0.weeklyAverageTSS)
+                      maxRampRate: $0.maxRampRate, weeklyAverageTSS: $0.weeklyAverageTSS, id: $0.id)
         }
     }
 
-    /// Create or update the singleton ATP config.
+    /// The running season, else the first to come; nil when no plan exists yet.
+    func atpParams(today: Date = .now) -> ATPParams? {
+        let seasons = atpSeasons()
+        return seasons.last { TrainingVolume.weekStart(of: $0.startDate) <= today } ?? seasons.first
+    }
+
+    /// Create or update the season `p.id`. The change applies from the running week on.
     func saveATPParams(_ p: ATPParams) {
-        let record: ATPConfig
-        if let existing = atpConfigRecord() {
-            record = existing
-        } else {
-            record = ATPConfig(startDate: p.startDate, methodology: p.methodology)
+        keepFinishedWeeks()
+        let record = atpConfigs().first { $0.id == p.id } ?? {
+            let record = ATPConfig(id: p.id, startDate: p.startDate, methodology: p.methodology)
             context.insert(record)
-        }
+            return record
+        }()
         record.startDate = p.startDate
         record.startingCTL = p.startingCTL
         record.methodology = p.methodology
         record.recoveryCycle = p.recoveryCycle
         record.maxRampRate = p.maxRampRate
         record.weeklyAverageTSS = p.weeklyAverageTSS
+        try? context.save()
+        markChanged(thresholdInputs: false)
+    }
+
+    /// Start a season in the week of `p.startDate`, never before the running one; it ends the
+    /// season before it. One that starts in the same week is replaced.
+    func startATPSeason(_ p: ATPParams, today: Date = .now) {
+        let monday = TrainingVolume.weekStart(of: max(p.startDate, today))
+        var season = p
+        season.startDate = monday
+        season.id = atpSeasons().first { TrainingVolume.weekStart(of: $0.startDate) == monday }?.id
+            ?? "season:\(DateFormatter.ymd.string(from: monday))"
+        saveATPParams(season)
+    }
+
+    /// Remove a season; the one before it runs on. The last one left stays.
+    func deleteATPSeason(id: String) {
+        let configs = atpConfigs()
+        guard configs.count > 1, let record = configs.first(where: { $0.id == id }) else { return }
+        keepFinishedWeeks()
+        context.delete(record)
+        try? context.save()
+        markChanged(thresholdInputs: false)
+    }
+
+    // MARK: Finished weeks
+
+    /// The weeks kept as they were planned, ascending.
+    func finishedWeeks() -> [FinishedWeek] {
+        ((try? context.fetch(FetchDescriptor<FinishedWeekRecord>(sortBy: [SortDescriptor(\.weekStart)]))) ?? []).map { r in
+            FinishedWeek(weekStart: r.weekStart, goal: r.goal, isBreak: r.isBreak, plan: r.plannedLoad.flatMap { load in
+                ATPPeriod(rawValue: r.period).map { .init(load: load, period: $0, isRecovery: r.isRecovery, isTaper: r.isTaper) }
+            })
+        }
+    }
+
+    /// Keep every finished week that isn't yet, with the goal and the plan it has now. Runs
+    /// after a sync and before whatever could change them: the seasons, events, pins and the
+    /// weekly hours.
+    func keepFinishedWeeks(today: Date = .now) {
+        let cal = Calendar.current
+        let running = TrainingVolume.weekStart(of: today)
+        guard let begin = [firstWorkoutDate, atpSeasons().first?.startDate].compactMap(\.self).min() else { return }
+        let kept = Set(finishedWeeks().map(\.weekStart))
+        var missing: [Date] = []
+        var monday = TrainingVolume.weekStart(of: begin)
+        while monday < running {
+            if !kept.contains(monday) { missing.append(monday) }
+            guard let next = cal.date(byAdding: .weekOfYear, value: 1, to: monday) else { break }
+            monday = TrainingVolume.weekStart(of: next)
+        }
+        guard let first = missing.first else { return }
+        let plan = ATPEngine.current(store: self, today: today)
+        let weeks = Dictionary(plan?.weeks.map { ($0.weekStart, $0) } ?? [], uniquingKeysWith: { first, _ in first })
+        let goals = weekGoals(missing, scheduled: scheduledForGoals(from: first, to: running), atpPlan: plan)
+        let breaks = pinnedBreaks
+        for week in missing {
+            context.insert(FinishedWeekRecord(FinishedWeek(
+                weekStart: week, goal: goals[week] ?? 0, isBreak: breaks.contains(week),
+                plan: weeks[week].map { .init(load: $0.plannedTSS, period: $0.period, isRecovery: $0.isRecovery, isTaper: $0.isTaper) }
+            ), savedAt: today))
+        }
         try? context.save()
         markChanged(thresholdInputs: false)
     }
@@ -55,7 +122,8 @@ extension TrainingDataStore {
     /// The season plan's weeks without their load, which alone needs the fitness history.
     /// Empty without a plan.
     func seasonLayout() -> [ATPWeekShell] {
-        atpParams().map { ATPPeriodization.layout(params: $0, events: atpEvents()) } ?? []
+        ATPPeriodization.seasons(atpSeasons(), events: atpEvents(), finished: finishedWeeks())
+            .flatMap { season in season.shells.filter { season.contains($0.weekStart) } }
     }
 
     /// The Mondays of the season plan's recovery weeks. Never a taper or race week. Resolved
@@ -74,6 +142,7 @@ extension TrainingDataStore {
 
     /// Insert a new event or update the existing one with the same id.
     func upsertATPEvent(_ e: ATPEventInput) {
+        keepFinishedWeeks()
         let id = e.id
         if let record = (try? context.fetch(
             FetchDescriptor<ATPEvent>(predicate: #Predicate { $0.id == id })))?.first {
@@ -88,6 +157,7 @@ extension TrainingDataStore {
     func deleteATPEvent(id: String) {
         guard let record = (try? context.fetch(
             FetchDescriptor<ATPEvent>(predicate: #Predicate { $0.id == id })))?.first else { return }
+        keepFinishedWeeks()
         context.delete(record)
         syncRaceSlots()
     }
@@ -216,9 +286,12 @@ extension TrainingDataStore {
     }
 
     /// Pin a week's TSS (0 = rest/vacation), upserting by week start. The week is
-    /// snapped to its Monday so the key is stable regardless of the day passed in.
+    /// snapped to its Monday so the key is stable regardless of the day passed in. A
+    /// finished week stays as it was.
     func setATPOverride(weekStart: Date, pinnedTSS: Double, note: String = "") {
         let monday = TrainingVolume.weekStart(of: weekStart)
+        guard monday >= TrainingVolume.weekStart(of: .now) else { return }
+        keepFinishedWeeks()
         if let existing = (try? context.fetch(
             FetchDescriptor<ATPWeekOverride>(predicate: #Predicate { $0.weekStart == monday })))?.first {
             existing.pinnedTSS = pinnedTSS
@@ -233,6 +306,8 @@ extension TrainingDataStore {
     /// Remove a week's pin. No-op if none.
     func clearATPOverride(weekStart: Date) {
         let monday = TrainingVolume.weekStart(of: weekStart)
+        guard monday >= TrainingVolume.weekStart(of: .now) else { return }
+        keepFinishedWeeks()
         guard let record = (try? context.fetch(
             FetchDescriptor<ATPWeekOverride>(predicate: #Predicate { $0.weekStart == monday })))?.first else { return }
         context.delete(record)
