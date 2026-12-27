@@ -59,9 +59,17 @@ enum WorkoutPayloadBuilder {
         return arr
     }
 
-    /// JSON-encode compact step dictionaries for storage in `stepsJSON`.
+    /// JSON-encode compact step dictionaries for storage in `stepsJSON` — sorted, so that
+    /// the same steps are the same string on the next sync.
     static func stepsJSON(_ steps: [[String: Any]]) -> String {
-        (try? JSONSerialization.data(withJSONObject: steps))
+        (try? JSONSerialization.data(withJSONObject: steps, options: .sortedKeys))
             .flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    }
+}
+
+extension PlannedWorkout {
+    /// A stored plan as its write target takes it.
+    init(_ plan: WorkoutRecord) {
+        self.init(workoutData: WorkoutPayloadBuilder.workoutData(from: plan), date: DateFormatter.ymd.string(from: plan.date))
     }
 }

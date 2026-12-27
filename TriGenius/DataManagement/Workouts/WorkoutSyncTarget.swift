@@ -29,6 +29,8 @@ struct WorkoutWriteResult {
     /// Human-readable single line for the coach to relay.
     let message: String
 
+    static let success = WorkoutWriteResult(success: true, externalId: nil, message: "")
+
     static func failure(_ message: String) -> WorkoutWriteResult {
         WorkoutWriteResult(success: false, externalId: nil, message: message)
     }
