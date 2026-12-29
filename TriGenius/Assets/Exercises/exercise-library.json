@@ -270,6 +270,26 @@
     "garmin_name": "BOX_JUMP"
   },
   {
+    "id": "jump_rope",
+    "name": "Jump rope",
+    "category": "plyometric",
+    "equipment": "bodyweight",
+    "is_time_based": true,
+    "loads_tendon": true,
+    "garmin_category": "CARDIO",
+    "garmin_name": "JUMP_ROPE"
+  },
+  {
+    "id": "burpee",
+    "name": "Burpee",
+    "category": "plyometric",
+    "equipment": "bodyweight",
+    "is_time_based": false,
+    "loads_tendon": true,
+    "garmin_category": "TOTAL_BODY",
+    "garmin_name": "BURPEE"
+  },
+  {
     "id": "cable_hip_adduction",
     "name": "Cable hip adduction",
     "category": "isolation",
@@ -291,7 +311,7 @@
   },
   {
     "id": "lateral_lunge",
-    "name": "Lateral lunge",
+    "name": "Dumbbell side lunge",
     "category": "compound",
     "equipment": "dumbbell",
     "is_time_based": false,
@@ -327,6 +347,16 @@
     "is_time_based": false,
     "primary_muscles": ["ABDUCTORS", "GLUTES"],
     "secondary_muscles": ["ADDUCTORS"],
+    "loads_tendon": false
+  },
+  {
+    "id": "hip_adduction_machine",
+    "name": "Hip adduction machine",
+    "category": "isolation",
+    "equipment": "machine",
+    "is_time_based": false,
+    "primary_muscles": ["ADDUCTORS"],
+    "secondary_muscles": [],
     "loads_tendon": false
   },
   {
@@ -470,6 +500,36 @@
     "garmin_name": "BARBELL_PUSH_PRESS"
   },
   {
+    "id": "thruster",
+    "name": "Thruster",
+    "category": "compound",
+    "equipment": "barbell",
+    "is_time_based": false,
+    "loads_tendon": true,
+    "garmin_category": "SQUAT",
+    "garmin_name": "THRUSTERS"
+  },
+  {
+    "id": "power_clean",
+    "name": "Power clean",
+    "category": "compound",
+    "equipment": "barbell",
+    "is_time_based": false,
+    "loads_tendon": true,
+    "garmin_category": "OLYMPIC_LIFT",
+    "garmin_name": "BARBELL_POWER_CLEAN"
+  },
+  {
+    "id": "snatch",
+    "name": "Snatch",
+    "category": "compound",
+    "equipment": "barbell",
+    "is_time_based": false,
+    "loads_tendon": true,
+    "garmin_category": "OLYMPIC_LIFT",
+    "garmin_name": "BARBELL_SNATCH"
+  },
+  {
     "id": "lateral_raise",
     "name": "Lateral raise",
     "category": "isolation",
@@ -571,7 +631,7 @@
   },
   {
     "id": "pallof_press",
-    "name": "Pallof press",
+    "name": "Cable core press",
     "category": "core",
     "equipment": "cable",
     "is_time_based": false,
@@ -618,6 +678,66 @@
     "loads_tendon": false,
     "garmin_category": "CORE",
     "garmin_name": "RUSSIAN_TWIST"
+  },
+  {
+    "id": "crunch",
+    "name": "Crunch",
+    "category": "core",
+    "equipment": "bodyweight",
+    "is_time_based": false,
+    "loads_tendon": false,
+    "garmin_category": "CRUNCH",
+    "garmin_name": "CRUNCH"
+  },
+  {
+    "id": "cable_crunch",
+    "name": "Cable crunch",
+    "category": "core",
+    "equipment": "cable",
+    "is_time_based": false,
+    "loads_tendon": false,
+    "garmin_category": "CRUNCH",
+    "garmin_name": "CABLE_CRUNCH"
+  },
+  {
+    "id": "sit_up",
+    "name": "Sit-up",
+    "category": "core",
+    "equipment": "bodyweight",
+    "is_time_based": false,
+    "loads_tendon": false,
+    "garmin_category": "SIT_UP",
+    "garmin_name": "SIT_UP"
+  },
+  {
+    "id": "mountain_climber",
+    "name": "Mountain climber",
+    "category": "core",
+    "equipment": "bodyweight",
+    "is_time_based": true,
+    "loads_tendon": false,
+    "garmin_category": "PLANK",
+    "garmin_name": "MOUNTAIN_CLIMBER"
+  },
+  {
+    "id": "ab_wheel",
+    "name": "Ab wheel",
+    "category": "core",
+    "equipment": "bodyweight",
+    "is_time_based": false,
+    "loads_tendon": false,
+    "garmin_category": "CORE",
+    "garmin_name": "KNEELING_AB_WHEEL"
+  },
+  {
+    "id": "superman",
+    "name": "Superman",
+    "category": "core",
+    "equipment": "bodyweight",
+    "is_time_based": false,
+    "loads_tendon": false,
+    "garmin_category": "HYPEREXTENSION",
+    "garmin_name": "SUPERMAN_FROM_FLOOR"
   },
   {
     "id": "ab_crunch_machine",

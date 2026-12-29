@@ -174,7 +174,7 @@ Practitioner consensus values; direct RCT evidence is sparse. Elite reference: H
 
 ## 9. Strength training for swimmers — including paddle caveat
 
-(General strength-training principles in the system prompt.)
+(Exercises for swimmers with the reason for each, sets, reps and timing: `read_knowledge("strength")`.)
 
 **Swim-specific evidence:**
 - Crowley, Harrison & Lyons 2017 meta-analysis: resistance training improves swim performance — strongest for sprints, starts, and turns; modest for middle/long distance

@@ -15,7 +15,11 @@ import simd
 nonisolated struct ExercisePose: Decodable, Sendable {
     typealias Point = SIMD3<Double>
 
-    nonisolated enum Prop: String, Decodable, Sendable { case barbell, dumbbell, dumbbells, goblet, kettlebell, trapBar = "trap_bar" }
+    nonisolated enum Prop: String, Decodable, Sendable { 
+        case barbell, dumbbell, dumbbells, goblet, kettlebell, trapBar = "trap_bar", abWheel = "ab_wheel"
+        /// Turns once around the body from the first keyframe to the last, overhead at both.
+        case jumpRope = "jump_rope"
+    }
     nonisolated enum Grip: String, Decodable, Sendable {
         /// `neutral` turns with the forearm, square to it with the thumb up.
         case across, along, up, neutral
@@ -401,14 +405,14 @@ nonisolated struct ExercisePose: Decodable, Sendable {
             headFront: lean.act(face * cos(roll + twist) + across * sin(roll + twist)), headUp: headUp, sides: sides,
             bar: prop == .barbell ? [(sides[0].hand.x + sides[1].hand.x) / 2, (sides[0].hand.y + sides[1].hand.y) / 2, 0] : nil,
             bells: [], blocks: [], rods: (tubes ?? []).map { .init(a: $0.from, b: $0.to, r: $0.r ?? 0.022) })
-        addProp(to: &skeleton)
+        addProp(to: &skeleton, at: progress)
         skeleton.blocks = (pads ?? []).map { block($0, on: skeleton, key: k) } + (bench?.blocks ?? [])
         addRods(to: &skeleton)
         return skeleton
     }
 
     /// What the hands hold, except a barbell: the skeleton carries it as `bar`.
-    private func addProp(to s: inout Skeleton) {
+    private func addProp(to s: inout Skeleton, at progress: Double) {
         switch prop {
         case .goblet: s.bells = [((s.sides[0].hand + s.sides[1].hand) / 2, s.chestUp)]
         case .dumbbell: s.bells = [(s.sides[0].hand, s.sides[0].grip)]
@@ -428,6 +432,20 @@ nonisolated struct ExercisePose: Decodable, Sendable {
                 rod([-0.32 * (0.48 - z) / 0.28, 0, z * side], [0.32 * (0.48 - z) / 0.28, 0, z * side])
                 rod([0, 0, 0.48 * side], [0, 0, 0.9 * side], 0.025)
             }
+        case .abWheel:
+            // The tyre as a ring of rods, the axle through both fists.
+            let hub = (s.sides[0].hand + s.sides[1].hand) / 2, axle: Point = [0, 0, abs(s.sides[0].hand.z - hub.z) + 0.05]
+            s.rods.append(.init(a: hub - axle, b: hub + axle, r: 0.015))
+            s.rods += (0..<10).map { .init(a: hub + Self.direction(Double($0) * 36) * 0.07, b: hub + Self.direction(Double($0 + 1) * 36) * 0.07, r: 0.02, isDark: true) }
+        case .jumpRope:
+            // A wide loop from fist to fist, long enough to brush the floor.
+            let hands = (s.sides[0].hand + s.sides[1].hand) / 2, half = abs(s.sides[0].hand.z - hands.z)
+            let out = Self.direction(90 - 360 * progress) * (hands.y - 0.01)
+            let loop = (0...14).map { n -> Point in
+                let a = Double(n) / 14 * .pi, z = cos(a)
+                return hands + out * pow(max(0, sin(a)), 0.6) + [0, 0, half * copysign(pow(abs(z), 0.6), z)]
+            }
+            s.rods += zip(loop, loop.dropFirst()).map { .init(a: $0, b: $1, r: 0.008, isDark: true) }
         case .barbell, nil: break
         }
     }

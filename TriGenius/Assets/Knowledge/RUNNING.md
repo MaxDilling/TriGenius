@@ -132,6 +132,8 @@ The 10% rule itself has thin direct evidence (Buist 2008 found no difference bet
 
 ## 7. Strength training for runners — not optional
 
+(Exercises for runners with the reason for each, sets, reps and timing: `read_knowledge("strength")`.)
+
 If the athlete does no strength training:
 - **Running economy improvement: 2–8% in 8–12 weeks** (meta-analyses) — not replaceable by running alone
 - **Injury risk reduced ~60–66%** (Lauersen et al. meta-analyses)

@@ -121,6 +121,7 @@ result.
 | `hip_thrust` | Glute strength for hip extension, which drives the push-off, above all uphill |
 | `bulgarian_split_squat`, `step_up` | One leg carries the load, as in running: quads and glutes plus pelvic control |
 | `box_jump` | Explosive: trains fast force and tendon stiffness, the mechanism behind better running economy. Only when fresh, few reps, and with calf work already established |
+| `jump_rope` | Many small, quick push-offs: calves and Achilles tendon learn to store and return energy with little ground contact. Sets of 20–40 s, at most 3–4, and with calf work already established |
 
 **Cycling** — priority: quads, glutes, low back.
 
@@ -141,7 +142,10 @@ result.
 | `single_arm_dumbbell_row`, `seated_cable_row` | Upper back; keeps the shoulder blade controlled during the pull |
 | `face_pull` | Rear shoulder and external rotation: balances the many inward-rotating pulls. Pair it with every pulling exercise |
 | `triceps_pushdown` | Elbow extension at the end of the pull |
+| `push_up` | Serratus and shoulder control: at the top, push the shoulder blades apart (tell the athlete this in your reply). Balances the pulling and is part of the shoulder work every swimmer needs |
 | `dead_bug`, `hollow_body_hold` | Trunk tension for a straight body position in the water |
+| `ab_wheel` | The trunk holds straight while the arms reach far overhead, as in the front of the stroke. Only once `dead_bug` and `hollow_body_hold` are easy; stop before the low back arches |
+| `back_squat`, `box_jump` | Leg power for the push-off at the start and at every turn. Second choice after the pulling and shoulder work; `box_jump` only when fresh, few reps, and with squats already established |
 
 **Everyone:** one anti-rotation core exercise (`pallof_press`, `dead_bug`) and one
 single-leg exercise; both carry more transfer than crunches.

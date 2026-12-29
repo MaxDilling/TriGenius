@@ -1,4 +1,3 @@
-#if DEBUG
 import SwiftUI
 
 /// Every exercise that has an animation, to page through: hold the rep at any point,
@@ -103,4 +102,3 @@ struct ExerciseGalleryView: View {
         }
     }
 }
-#endif

@@ -39,13 +39,11 @@ struct DeveloperView: View {
                 } label: {
                     Label("Test Reminders", systemImage: "bell.badge.waveform")
                 }
-                #if DEBUG
                 NavigationLink {
                     ExerciseGalleryView()
                 } label: {
                     Label("Exercise Animations", systemImage: "figure.strengthtraining.traditional")
                 }
-                #endif
                 NavigationLink {
                     ToolDebugView(brain: brain)
                 } label: {

@@ -113,6 +113,11 @@ struct PoseCheck {
             keep("the trunk is inside pads[\(n)]", spine.map { Self.distance($0, pad) }.min()! - 0.075, above: -0.012, step)
         }
         if let bench = pose.bench { keep("the trunk is inside the bench", bench.surface.map(s.trunk.distance).min()!, above: -0.02, step) }
+        if let cable = pose.cable {
+            let q = cable.pulley, hands = s.sides.map(\.hand)
+            let reach = s.sides.flatMap { Self.points($0.shoulder, $0.elbow) + Self.points($0.elbow, $0.hand) } + (cable.hand == .both ? Self.points(hands[0], hands[1]) : [])
+            keep("the arms or the handle are inside the cable's column", reach.map { ExercisePose.cone($0, [q.x, 0, q.z], q, 0.026, 0.026) }.min()! - 0.05, above: 0, step)
+        }
         if let cable = s.cable {
             keep("the cable runs through the trunk", Self.points(cable.a, mix(cable.a, cable.b, t: 0.9), 40).map(s.trunk.distance).min()!, above: 0, step)
         }

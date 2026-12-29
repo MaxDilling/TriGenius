@@ -20,7 +20,10 @@ Elbows and knees are computed (IK). You never give them, only the side they bend
 - `tempo`: seconds [first key → last key, hold, back to the first key, hold]
 - `prop` (optional): "barbell" (along z, centred between the hands), "dumbbells", "dumbbell" (near hand only),
   "goblet" (one dumbbell upright between both hands), "kettlebell" (held by both hands, 0.075 or less from the middle;
-  the ball hangs 0.17 beyond them in line with the forearms), "trap_bar" (a hexagon around the legs, grip along, hands at z 0.28 to 0.35)
+  the ball hangs 0.17 beyond them in line with the forearms), "trap_bar" (a hexagon around the legs, grip along, hands at z 0.28 to 0.35),
+  "ab_wheel" (a wheel between the hands, both on its axle: hands at y 0.09, grip across), "jump_rope" (a loop from hand to hand
+  that turns once around the body from the first key to the last, overhead at both and under the feet halfway: the jump
+  peaks in the middle key, the last key equals the first and `tempo` is [turn, 0, 0, 0])
 - `elbow`, `knee`: direction [x, y, z] the joint bends to
 - `contacts`: what must touch through the whole rep: "feet:floor", "near_foot:floor", "far_foot:floor",
   "near_foot:bench", "far_foot:bench", "near_shin:bench", "far_shin:bench", "near_hand:bench", "far_hand:bench",
@@ -92,5 +95,5 @@ Equipment, all optional:
 3. `Scripts/pose-sheet.sh <id>` draws it into one PNG and prints the bend of elbows and knees at every key, 0° = straight:
    a straight arm is under 20°. The chin is 0.07 in front of and 0.07 below the head centre.
 4. The check proves geometry, not good form. Compare your angles with how the exercise is really done, and look at the
-   sheet. Every pose is reviewed by eye before it ships — in motion in a debug build under Settings → Developer →
+   sheet. Every pose is reviewed by eye before it ships — in motion under Settings → Developer →
    Exercise Animations.

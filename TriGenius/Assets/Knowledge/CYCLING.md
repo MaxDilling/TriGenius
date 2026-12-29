@@ -198,6 +198,8 @@ Cycling-specific application — as rough orientation, not study thresholds:
 
 ## 8. Strength training for cyclists — not optional
 
+(Exercises for cyclists with the reason for each, sets, reps and timing: `read_knowledge("strength")`.)
+
 If the athlete does no strength training:
 - **Time-trial performance: ~2–7% improvement** in trained cyclists from 8–25 weeks of heavy strength training (Rønnestad et al. multiple RCTs; Llanos-Lagos 2025 meta-analysis)
 - **Injury risk reduced ~66%** across sports (Lauersen et al. 2018) — though cycling itself has low overuse injury rates; for triathletes, this benefit mostly accrues to the run leg
